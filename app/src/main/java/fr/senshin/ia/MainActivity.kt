@@ -1,18 +1,17 @@
 package fr.senshin.ia
 
 import android.Manifest
-import android.app.AlarmManager
-import android.app.NotificationChannel
-import android.app.NotificationManager
-import android.app.PendingIntent
-import android.content.BroadcastReceiver
-import android.content.Context
-import android.content.Intent
+import android.app.*
+import android.content.*
 import android.content.pm.PackageManager
 import android.os.Build
 import android.os.Bundle
+import android.speech.RecognizerIntent
+import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -22,21 +21,31 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
+import org.json.JSONArray
+import org.json.JSONObject
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 import java.util.concurrent.TimeUnit
 
 private const val CHANNEL_ID = "senshin_rounds"
-private const val PREFS = "senshin_round_settings"
+private const val PREFS = "senshin_local_data"
 private const val KEY_INTERVAL = "interval_minutes"
 private const val KEY_ADVANCE = "advance_minutes"
 private const val KEY_ACTIVE = "rounds_active"
+private const val KEY_NEXT_TARGET = "next_round_target"
+private const val KEY_NOTES = "quick_notes"
+private var ttsLanguageReady = false
+
+data class QuickNote(val id: Long, val createdAt: Long, val text: String)
 
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         createNotificationChannel(this)
-        if (Build.VERSION.SDK_INT >= 33 && ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED) {
-            requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 10)
-        }
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 10)
         setContent { SenshinScreen(this) }
     }
 }
@@ -49,100 +58,267 @@ private fun SenshinScreen(context: Context) {
     var active by remember { mutableStateOf(prefs.getBoolean(KEY_ACTIVE, false)) }
     var status by remember { mutableStateOf(if (active) "Rappels de ronde activés" else "Aucun rappel programmé") }
     var custom by remember(interval) { mutableStateOf(interval.toString()) }
+    var noteText by remember { mutableStateOf("") }
+    val notes = remember { mutableStateListOf<QuickNote>().apply { addAll(loadNotes(context)) } }
+    val tts = remember {
+        TextToSpeech(context) { state -> ttsLanguageReady = state == TextToSpeech.SUCCESS }
+    }
+    DisposableEffect(tts) {
+        onDispose { tts.stop(); tts.shutdown(); ttsLanguageReady = false }
+    }
+    LaunchedEffect(tts) { tts.language = Locale.FRANCE }
+
+    fun speak(message: String) {
+        if (ttsLanguageReady) tts.speak(message, TextToSpeech.QUEUE_FLUSH, null, "senshin-reply")
+    }
+    fun saveNote(raw: String) {
+        val cleaned = raw.trim()
+            .removePrefix("note que ").removePrefix("Note que ")
+            .removePrefix("note moi ").removePrefix("Note moi ").trim()
+        if (cleaned.isBlank()) {
+            status = "La note est vide."
+            speak(status)
+        } else {
+            val now = System.currentTimeMillis()
+            notes.add(0, QuickNote(now, now, cleaned))
+            persistNotes(context, notes)
+            noteText = ""
+            status = "Note enregistrée."
+            speak(status)
+        }
+    }
+
+    val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
+            if (spoken.isNotBlank()) saveNote(spoken)
+        }
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted) speechLauncher.launch(speechIntent())
+        else status = "Autorisation du microphone refusée."
+    }
+
     MaterialTheme {
-        Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(22.dp), verticalArrangement = Arrangement.spacedBy(16.dp)) {
+        Column(
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(22.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
+        ) {
             Text("SENSHIN IA", style = MaterialTheme.typography.headlineMedium)
-            Text("Assistant de service — version de démarrage")
+            Text("Assistant de service — fonctions locales")
             HorizontalDivider()
             Text("Rappels de ronde", style = MaterialTheme.typography.titleLarge)
             Text("Intervalle : $interval minutes")
-            OutlinedTextField(value = custom, onValueChange = { custom = it.filter(Char::isDigit).take(4) }, label = { Text("Intervalle personnalisé en minutes") }, singleLine = true)
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedTextField(
+                value = custom,
+                onValueChange = { custom = it.filter(Char::isDigit).take(4) },
+                label = { Text("Intervalle personnalisé en minutes") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
                 listOf(45, 60, 90, 120, 180).forEach { value ->
-                    OutlinedButton(onClick = { interval = value; custom = value.toString() }) { Text("$value min") }
+                    OutlinedButton(onClick = { interval = value; custom = value.toString() }) { Text("$value") }
                 }
             }
-            Text("Rappel avant la ronde")
+            Text("Rappel avant l'heure prévue")
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 listOf(0, 5, 10, 15).forEach { value ->
-                    FilterChip(selected = advance == value, onClick = { advance = value }, label = { Text(if (value == 0) "À l'heure" else "$value min") })
+                    FilterChip(
+                        selected = advance == value,
+                        onClick = { advance = value },
+                        label = { Text(if (value == 0) "À l'heure" else "$value min") }
+                    )
                 }
             }
             Button(onClick = {
                 val parsed = custom.toIntOrNull()
-                if (parsed == null || parsed !in 1..1440) {
-                    status = "Entre 1 et 1 440 minutes."
-                } else {
-                    interval = parsed
-                    prefs.edit().putInt(KEY_INTERVAL, interval).putInt(KEY_ADVANCE, advance).putBoolean(KEY_ACTIVE, true).apply()
-                    scheduleNext(context, interval, advance)
-                    active = true
-                    status = "Rappels activés : toutes les $interval minutes."
+                when {
+                    parsed == null || parsed !in 1..1440 -> status = "Entre 1 et 1 440 minutes."
+                    advance >= parsed -> status = "L'avance doit être inférieure à l'intervalle."
+                    else -> {
+                        interval = parsed
+                        prefs.edit().putInt(KEY_INTERVAL, interval).putInt(KEY_ADVANCE, advance)
+                            .putBoolean(KEY_ACTIVE, true).apply()
+                        scheduleFirstRound(context, interval, advance)
+                        active = true
+                        status = "Rappels activés toutes les $interval minutes."
+                    }
                 }
             }, modifier = Modifier.fillMaxWidth()) { Text("Démarrer les rappels") }
             OutlinedButton(onClick = {
                 cancelAlarm(context)
                 active = false
-                prefs.edit().putBoolean(KEY_ACTIVE, false).apply()
+                prefs.edit().putBoolean(KEY_ACTIVE, false).remove(KEY_NEXT_TARGET).apply()
                 status = "Rappels arrêtés."
             }, modifier = Modifier.fillMaxWidth()) { Text("Arrêter les rappels") }
-            Text(status, style = MaterialTheme.typography.bodyLarge)
+            Text(status)
+
             HorizontalDivider()
-            Text("Étapes suivantes", style = MaterialTheme.typography.titleMedium)
-            Text("• Assistant vocal français et réponses parlées\n• Main courante horodatée\n• Contacts et appels avec confirmation\n• Mode urgence et accès GPS\n• Notes rapides et diagnostics")
-            Text("Les rappels dépendent des autorisations Android et des réglages d'économie d'énergie. Vérifie toujours les rondes selon les consignes de ton site.")
+            Text("Notes personnelles", style = MaterialTheme.typography.titleLarge)
+            Text("Les notes restent sur ce téléphone. Ce n'est pas une main courante officielle.")
+            OutlinedTextField(
+                value = noteText,
+                onValueChange = { noteText = it },
+                label = { Text("Information à garder") },
+                minLines = 2,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Button(
+                onClick = { saveNote(noteText) },
+                enabled = noteText.isNotBlank(),
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Enregistrer la note") }
+            OutlinedButton(onClick = {
+                if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                    speechLauncher.launch(speechIntent())
+                } else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            }, modifier = Modifier.fillMaxWidth()) { Text("Dicter une note") }
+            OutlinedButton(onClick = {
+                if (notes.isEmpty()) {
+                    status = "Tu n'as pas encore de note."
+                    speak(status)
+                } else {
+                    val latest = notes.take(5).joinToString(". ") { it.text }
+                    speak("Tes dernières notes : $latest")
+                    status = "Lecture des dernières notes."
+                }
+            }, enabled = notes.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
+                Text("Lire mes dernières notes à voix haute")
+            }
+            if (notes.isEmpty()) Text("Aucune note enregistrée.")
+            notes.forEach { note ->
+                Card(Modifier.fillMaxWidth()) {
+                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                        Text(formatDate(note.createdAt), style = MaterialTheme.typography.labelMedium)
+                        Text(note.text, style = MaterialTheme.typography.bodyLarge)
+                        TextButton(onClick = {
+                            notes.remove(note)
+                            persistNotes(context, notes)
+                            status = "Note supprimée."
+                        }) { Text("Supprimer cette note") }
+                    }
+                }
+            }
+            HorizontalDivider()
+            Text("À savoir", style = MaterialTheme.typography.titleMedium)
+            Text("Les notifications peuvent être retardées par l'économie de batterie. Vérifie toujours les rondes selon les consignes de ton site.")
+            Text("La dictée dépend du service vocal configuré sur Android. Le mot-clé permanent « Senshin » en arrière-plan n'est pas encore intégré.")
         }
     }
 }
 
-private fun scheduleNext(context: Context, intervalMinutes: Int, advanceMinutes: Int) {
-    val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-    val intent = Intent(context, RoundAlarmReceiver::class.java)
-    val pending = PendingIntent.getBroadcast(context, 1, intent, PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-    val delay = (intervalMinutes - advanceMinutes).coerceAtLeast(1)
-    val triggerAt = System.currentTimeMillis() + TimeUnit.MINUTES.toMillis(delay.toLong())
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !alarmManager.canScheduleExactAlarms()) {
-        alarmManager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
-    } else {
-        alarmManager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
+private fun speechIntent() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
+    putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+    putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fr-FR")
+    putExtra(RecognizerIntent.EXTRA_PROMPT, "Dicte ta note à Senshin")
+    putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+}
+
+private fun loadNotes(context: Context): List<QuickNote> {
+    val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_NOTES, "[]") ?: "[]"
+    return try {
+        val array = JSONArray(raw)
+        (0 until array.length()).map { i ->
+            val item = array.getJSONObject(i)
+            QuickNote(item.getLong("id"), item.getLong("createdAt"), item.getString("text"))
+        }.sortedByDescending { it.createdAt }
+    } catch (_: Exception) { emptyList() }
+}
+
+private fun persistNotes(context: Context, notes: List<QuickNote>) {
+    val array = JSONArray()
+    notes.forEach { note ->
+        array.put(JSONObject().put("id", note.id).put("createdAt", note.createdAt).put("text", note.text))
     }
+    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_NOTES, array.toString()).apply()
+}
+
+private fun formatDate(timestamp: Long) =
+    SimpleDateFormat("dd/MM/yyyy à HH:mm", Locale.FRANCE).format(Date(timestamp))
+
+private fun scheduleFirstRound(context: Context, interval: Int, advance: Int) {
+    val target = System.currentTimeMillis() + TimeUnit.MINUTES.toMillis(interval.toLong())
+    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_NEXT_TARGET, target).apply()
+    scheduleAt(context, target - TimeUnit.MINUTES.toMillis(advance.toLong()))
+}
+
+private fun scheduleNextRound(context: Context) {
+    val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    if (!prefs.getBoolean(KEY_ACTIVE, false)) return
+    val interval = prefs.getInt(KEY_INTERVAL, 90)
+    val advance = prefs.getInt(KEY_ADVANCE, 5)
+    val step = TimeUnit.MINUTES.toMillis(interval.toLong())
+    var target = prefs.getLong(KEY_NEXT_TARGET, System.currentTimeMillis()) + step
+    while (target - TimeUnit.MINUTES.toMillis(advance.toLong()) <= System.currentTimeMillis()) target += step
+    prefs.edit().putLong(KEY_NEXT_TARGET, target).apply()
+    scheduleAt(context, target - TimeUnit.MINUTES.toMillis(advance.toLong()))
+}
+
+private fun scheduleAt(context: Context, triggerAt: Long) {
+    val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+    val pending = PendingIntent.getBroadcast(
+        context, 1, Intent(context, RoundAlarmReceiver::class.java),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !manager.canScheduleExactAlarms()) {
+        manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
+    } else manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
+}
+
+private fun restoreRoundAlarm(context: Context) {
+    val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    if (!prefs.getBoolean(KEY_ACTIVE, false)) return
+    val interval = prefs.getInt(KEY_INTERVAL, 90)
+    val advance = prefs.getInt(KEY_ADVANCE, 5)
+    val step = TimeUnit.MINUTES.toMillis(interval.toLong())
+    val now = System.currentTimeMillis()
+    var target = prefs.getLong(KEY_NEXT_TARGET, 0L)
+    if (target <= now) {
+        target = if (target == 0L) now + step else target + step
+        while (target - TimeUnit.MINUTES.toMillis(advance.toLong()) <= now) target += step
+        prefs.edit().putLong(KEY_NEXT_TARGET, target).apply()
+    }
+    scheduleAt(context, (target - TimeUnit.MINUTES.toMillis(advance.toLong())).coerceAtLeast(now + 1000))
 }
 
 private fun cancelAlarm(context: Context) {
-    val pending = PendingIntent.getBroadcast(context, 1, Intent(context, RoundAlarmReceiver::class.java), PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE)
+    val pending = PendingIntent.getBroadcast(
+        context, 1, Intent(context, RoundAlarmReceiver::class.java),
+        PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+    )
     if (pending != null) (context.getSystemService(Context.ALARM_SERVICE) as AlarmManager).cancel(pending)
 }
 
 private fun createNotificationChannel(context: Context) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        val manager = context.getSystemService(NotificationManager::class.java)
-        manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Rappels de ronde", NotificationManager.IMPORTANCE_HIGH))
+        context.getSystemService(NotificationManager::class.java)
+            .createNotificationChannel(NotificationChannel(CHANNEL_ID, "Rappels de ronde", NotificationManager.IMPORTANCE_HIGH))
     }
 }
 
 class RoundAlarmReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         createNotificationChannel(context)
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val advance = prefs.getInt(KEY_ADVANCE, 5)
+        val message = if (advance == 0) "C'est l'heure de ta ronde." else "Ta ronde est prévue dans $advance minutes."
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-            .setContentTitle("Senshin IA — ronde")
-            .setContentText("C'est bientôt l'heure de ta ronde.")
+            .setContentTitle("Senshin IA — rappel de ronde")
+            .setContentText(message)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
             .setAutoCancel(true)
             .build()
         if (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
             context.getSystemService(NotificationManager::class.java).notify(1001, notification)
         }
-        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-        if (prefs.getBoolean(KEY_ACTIVE, false)) scheduleNext(context, prefs.getInt(KEY_INTERVAL, 90), prefs.getInt(KEY_ADVANCE, 5))
+        scheduleNextRound(context)
     }
 }
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
-            val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            if (prefs.getBoolean(KEY_ACTIVE, false)) scheduleNext(context, prefs.getInt(KEY_INTERVAL, 90), prefs.getInt(KEY_ADVANCE, 5))
-        }
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED) restoreRoundAlarm(context)
     }
 }
