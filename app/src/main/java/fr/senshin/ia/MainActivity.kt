@@ -84,6 +84,7 @@ private fun SenshinScreen(context: Context) {
     var status by remember { mutableStateOf(if (active) "Rappels de ronde activés" else "Aucun rappel programmé") }
     var custom by remember(interval) { mutableStateOf(interval.toString()) }
     var noteText by remember { mutableStateOf("") }
+    var pendingMicrophoneMode by remember { mutableStateOf("command") }
     var trustName by remember { mutableStateOf(prefs.getString("trust_contact_name", "") ?: "") }
     var trustPhone by remember { mutableStateOf(prefs.getString("trust_contact_phone", "") ?: "") }
     var numberToDial by remember { mutableStateOf<String?>(null) }
@@ -174,8 +175,10 @@ private fun SenshinScreen(context: Context) {
         }
     }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) voiceCommandLauncher.launch(speechIntent())
-        else status = "Autorisation du microphone refusée."
+        if (granted) {
+            if (pendingMicrophoneMode == "note") speechLauncher.launch(speechIntent())
+            else voiceCommandLauncher.launch(speechIntent())
+        } else status = "Autorisation du microphone refusée."
     }
 
     LaunchedEffect(voiceRequestToken) {
@@ -185,7 +188,10 @@ private fun SenshinScreen(context: Context) {
             kotlinx.coroutines.delay(900)
             if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                 voiceCommandLauncher.launch(speechIntent())
-            } else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            } else {
+                pendingMicrophoneMode = "command"
+                permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            }
         }
     }
 
@@ -342,14 +348,20 @@ private fun SenshinScreen(context: Context) {
             OutlinedButton(onClick = {
                 if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                     speechLauncher.launch(speechIntent())
-                } else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                } else {
+                    pendingMicrophoneMode = "note"
+                    permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                }
             }, modifier = Modifier.fillMaxWidth()) { Text("Dicter une note") }
             Surface(
                 modifier = Modifier.fillMaxWidth().pointerInput(Unit) {
                     detectTapGestures(onLongPress = {
                         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                             voiceCommandLauncher.launch(speechIntent())
-                        } else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        } else {
+                            pendingMicrophoneMode = "command"
+                            permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                        }
                     })
                 },
                 shape = MaterialTheme.shapes.medium,
