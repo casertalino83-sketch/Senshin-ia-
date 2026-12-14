@@ -52,8 +52,6 @@ Le workflow produit toujours un APK de débogage. Dès que les quatre secrets de
 
 Secrets à créer une seule fois dans **Settings → Secrets and variables → Actions → New repository secret** :
 - `SENSHIN_KEYSTORE_BASE64` : contenu du fichier Base64 privé fourni séparément.
-- `SENSHIN_KEYSTORE_PASSWORD` : mot de passe du keystore.
-- `SENSHIN_KEY_ALIAS` : `senshin-release`.
-- `SENSHIN_KEY_PASSWORD` : mot de passe de la clé.
+- `SENSHIN_KEYSTORE_PASSWORD` : mot de passe du keystore et de la clé. L'alias fixe est `senshin-release`.
 
 Le fichier `.p12` original doit rester sauvegardé par le propriétaire dans un emplacement sûr. Ne jamais le committer, ni publier son contenu Base64, ni inscrire les mots de passe dans le code ou les journaux. Le workflow ne téléverse jamais le keystore ; seul l'APK signé est publié comme artefact.
