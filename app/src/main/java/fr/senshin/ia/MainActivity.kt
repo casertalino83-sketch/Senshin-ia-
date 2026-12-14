@@ -48,18 +48,35 @@ data class QuickNote(val id: Long, val createdAt: Long, val text: String)
 
 class MainActivity : ComponentActivity() {
     companion object { const val EXTRA_START_VOICE = "fr.senshin.ia.START_VOICE" }
+    var voiceRequestToken by mutableIntStateOf(0)
+        private set
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (intent?.getBooleanExtra(EXTRA_START_VOICE, false) == true) {
+            intent.removeExtra(EXTRA_START_VOICE)
+            voiceRequestToken++
+        }
         createNotificationChannel(this)
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
         ) requestPermissions(arrayOf(Manifest.permission.POST_NOTIFICATIONS), 10)
         setContent { SenshinScreen(this) }
     }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        if (intent.getBooleanExtra(EXTRA_START_VOICE, false)) {
+            intent.removeExtra(EXTRA_START_VOICE)
+            voiceRequestToken++
+        }
+    }
 }
 
 @Composable
 private fun SenshinScreen(context: Context) {
+    val voiceRequestToken = (context as? MainActivity)?.voiceRequestToken ?: 0
     val prefs = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
     var interval by remember { mutableIntStateOf(prefs.getInt(KEY_INTERVAL, 90)) }
     var advance by remember { mutableIntStateOf(prefs.getInt(KEY_ADVANCE, 5)) }
@@ -132,9 +149,26 @@ private fun SenshinScreen(context: Context) {
                     status = "Il est $time."
                     speak(status)
                 }
-                else -> {
-                    status = "Commande non reconnue. Tu peux demander une note, la lecture ou la suppression de la dernière note."
+                command.contains("ouvre chatgpt") || command.contains("ouvre chat gpt") ||
+                    command.contains("lance chatgpt") || command.contains("lance chat gpt") -> {
+                    status = "J'ouvre ChatGPT."
                     speak(status)
+                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                        if (!openChatGpt(context)) {
+                            status = "Impossible d'ouvrir ChatGPT sur ce téléphone."
+                            speak(status)
+                        }
+                    }, 800L)
+                }
+                else -> {
+                    status = "Je ne sais pas traiter cette demande. Je passe sur ChatGPT."
+                    speak(status)
+                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                        if (!openChatGpt(context)) {
+                            status = "Impossible d'ouvrir ChatGPT sur ce téléphone."
+                            speak(status)
+                        }
+                    }, 1000L)
                 }
             }
         }
@@ -144,11 +178,11 @@ private fun SenshinScreen(context: Context) {
         else status = "Autorisation du microphone refusée."
     }
 
-    LaunchedEffect((context as? Activity)?.intent?.getBooleanExtra(MainActivity.EXTRA_START_VOICE, false)) {
-        val activity = context as? Activity
-        if (activity?.intent?.getBooleanExtra(MainActivity.EXTRA_START_VOICE, false) == true) {
-            activity.intent.removeExtra(MainActivity.EXTRA_START_VOICE)
-            kotlinx.coroutines.delay(500)
+    LaunchedEffect(voiceRequestToken) {
+        if (voiceRequestToken > 0) {
+            kotlinx.coroutines.delay(300)
+            speak("Oui, qu'est-ce qu'il y a ?")
+            kotlinx.coroutines.delay(900)
             if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                 voiceCommandLauncher.launch(speechIntent())
             } else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
@@ -360,6 +394,21 @@ private fun SenshinScreen(context: Context) {
     }
 }
 
+private fun openChatGpt(context: Context): Boolean {
+    return try {
+        val launchIntent = context.packageManager.getLaunchIntentForPackage("com.openai.chatgpt")
+        if (launchIntent != null) {
+            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(launchIntent)
+        } else {
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://chatgpt.com")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        }
+        true
+    } catch (_: Exception) {
+        false
+    }
+}
+
 private fun openDialer(context: Context, number: String) {
     if (number.isBlank()) return
     try {
@@ -418,7 +467,7 @@ private fun speechIntent() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).ap
     putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
     putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fr-FR")
     putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-    putExtra(RecognizerIntent.EXTRA_PROMPT, "Dicte ta note à Senshin")
+    putExtra(RecognizerIntent.EXTRA_PROMPT, "Parle à Senshin")
     putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
 }
 
