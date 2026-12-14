@@ -31,9 +31,9 @@ Le workflow GitHub Actions \`.github/workflows/android.yml\` compile un APK de d
 
 ## Signature et propriété
 
-La clé de signature définitive n'est pas encore créée. Elle sera créée une seule fois avant la première version de diffusion signée.
+La clé de signature définitive a été créée une seule fois au format PKCS#12 et fournie au propriétaire dans un fichier séparé.
 
-Le propriétaire doit conserver une copie du fichier de keystore, son alias et ses mots de passe dans un endroit sûr. La même clé devra être utilisée pour toutes les mises à jour futures. Ne jamais déposer le fichier de keystore ni ses mots de passe en clair dans ce dépôt public.
+Le propriétaire doit conserver une copie du fichier de keystore et son mot de passe dans des emplacements sûrs. La même clé devra être utilisée pour toutes les mises à jour futures. Ne jamais déposer le fichier de keystore, son contenu Base64, ni ses mots de passe dans ce dépôt.
 
 Ne pas changer l'identifiant \`fr.senshin.ia\` après la première installation distribuée.
 
