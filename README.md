@@ -1,0 +1,38 @@
+# Senshin IA — application Android native
+
+## État du projet
+
+Le projet Android est développé sur la branche \`android-native\`. La branche \`main\` et l'ancienne version web/PWA sont laissées intactes.
+
+- Identifiant Android prévu : \`fr.senshin.ia\`
+- Langue : français
+- Stockage des notes : local sur l'appareil
+- Aucun compte Senshin requis
+- Aucune API IA payante intégrée
+- Aucun abonnement ou paiement automatique prévu
+
+## Fonctions actuellement présentes dans le prototype Android
+
+- Rappels de ronde configurables, avec intervalle libre en minutes.
+- Réglage du délai d'avertissement avant la ronde.
+- Restauration des rappels après redémarrage du téléphone.
+- Notes personnelles horodatées, écrites ou dictées.
+- Lecture vocale des dernières notes et suppression d'une note.
+
+Les rappels dépendent des autorisations Android et des restrictions de batterie du fabricant. L'application doit être testée sur le téléphone réel avant de s'y fier pendant un service.
+
+La dictée de note utilise le service de reconnaissance vocale Android. Elle n'est pas encore un mot-clé d'écoute permanente. L'écoute « Senshin » en arrière-plan reste à concevoir et tester avec un service microphone visible et les restrictions Android récentes.
+
+Les notes personnelles ne constituent pas une main courante officielle et ne remplacent pas le PDA ni les procédures du site.
+
+## Compilation de test
+
+Le workflow GitHub Actions \`.github/workflows/android.yml\` compile un APK de débogage lors d'un push sur \`android-native\` et le publie comme artefact temporaire. Cet APK sert aux essais ; il ne s'agit pas encore de la version de diffusion signée.
+
+## Signature et propriété
+
+La clé de signature définitive n'est pas encore créée. Elle sera créée une seule fois avant la première version de diffusion signée.
+
+Le propriétaire doit conserver une copie du fichier de keystore, son alias et ses mots de passe dans un endroit sûr. La même clé devra être utilisée pour toutes les mises à jour futures. Ne jamais déposer le fichier de keystore ni ses mots de passe en clair dans ce dépôt public.
+
+Ne pas changer l'identifiant \`fr.senshin.ia\` après la première installation distribuée.
