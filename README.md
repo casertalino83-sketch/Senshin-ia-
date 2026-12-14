@@ -36,3 +36,11 @@ La clé de signature définitive n'est pas encore créée. Elle sera créée une
 Le propriétaire doit conserver une copie du fichier de keystore, son alias et ses mots de passe dans un endroit sûr. La même clé devra être utilisée pour toutes les mises à jour futures. Ne jamais déposer le fichier de keystore ni ses mots de passe en clair dans ce dépôt public.
 
 Ne pas changer l'identifiant \`fr.senshin.ia\` après la première installation distribuée.
+
+
+## Intégration assistant Android (en cours)
+
+- Service Android `VoiceInteractionService` déclaré pour permettre à l'utilisateur de choisir Senshin IA comme assistant numérique par défaut lorsque l'appareil le permet.
+- Session d'assistant qui ouvre Senshin en mode commande vocale.
+- Bouton de demande de rôle assistant dans l'application.
+- Cette intégration doit encore passer la compilation et être validée sur un appareil réel ; elle ne garantit pas encore le déclenchement par un bouton Bluetooth ni le mot de réveil permanent.
