@@ -17,8 +17,8 @@ android {
         create("release") {
             storeFile = System.getenv("SENSHIN_KEYSTORE_PATH")?.let { file(it) }
             storePassword = System.getenv("SENSHIN_KEYSTORE_PASSWORD")
-            keyAlias = System.getenv("SENSHIN_KEY_ALIAS")
-            keyPassword = System.getenv("SENSHIN_KEY_PASSWORD")
+            keyAlias = "senshin-release"
+            keyPassword = System.getenv("SENSHIN_KEYSTORE_PASSWORD")
         }
     }
     buildTypes {
