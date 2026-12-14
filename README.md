@@ -43,3 +43,5 @@ La version de diffusion conserve l'identifiant `fr.senshin.ia` et utilise unique
 Le workflow produit un APK signé de diffusion lorsque les secrets `SENSHIN_KEYSTORE_BASE64` et `SENSHIN_KEYSTORE_PASSWORD` sont configurés dans GitHub Actions. L'alias fixe est `senshin-release`.
 
 Ne pas changer l'identifiant `fr.senshin.ia` ni remplacer la clé de production après la première installation distribuée.
+
+<!-- CI preview package uses a persistent test signing identity. -->
