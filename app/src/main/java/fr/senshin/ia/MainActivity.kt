@@ -19,13 +19,16 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
-import androidx.compose.ui.input.pointer.pointerInput
-import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.ui.unit.sp
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import org.json.JSONArray
@@ -45,6 +48,10 @@ private const val KEY_NOTES = "quick_notes"
 private var ttsLanguageReady = false
 
 data class QuickNote(val id: Long, val createdAt: Long, val text: String)
+private data class ChatMessage(val fromUser: Boolean, val text: String)
+private enum class SenshinTab(val title: String, val symbol: String) {
+    HOME("Accueil", "⌂"), ROUNDS("Rondes", "◷"), NOTES("Notes", "▤"), TOOLS("Outils", "⚙")
+}
 
 class MainActivity : ComponentActivity() {
     companion object { const val EXTRA_START_VOICE = "fr.senshin.ia.START_VOICE" }
@@ -78,17 +85,22 @@ class MainActivity : ComponentActivity() {
 private fun SenshinScreen(context: Context) {
     val voiceRequestToken = (context as? MainActivity)?.voiceRequestToken ?: 0
     val prefs = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
+    var selectedTab by remember { mutableStateOf(SenshinTab.HOME) }
     var interval by remember { mutableIntStateOf(prefs.getInt(KEY_INTERVAL, 90)) }
     var advance by remember { mutableIntStateOf(prefs.getInt(KEY_ADVANCE, 5)) }
     var active by remember { mutableStateOf(prefs.getBoolean(KEY_ACTIVE, false)) }
-    var status by remember { mutableStateOf(if (active) "Rappels de ronde activés" else "Aucun rappel programmé") }
+    var status by remember { mutableStateOf(if (active) "Rappels de ronde activés" else "Prêt") }
     var custom by remember(interval) { mutableStateOf(interval.toString()) }
     var noteText by remember { mutableStateOf("") }
+    var chatInput by remember { mutableStateOf("") }
     var pendingMicrophoneMode by remember { mutableStateOf("command") }
     var trustName by remember { mutableStateOf(prefs.getString("trust_contact_name", "") ?: "") }
     var trustPhone by remember { mutableStateOf(prefs.getString("trust_contact_phone", "") ?: "") }
     var numberToDial by remember { mutableStateOf<String?>(null) }
     val notes = remember { mutableStateListOf<QuickNote>().apply { addAll(loadNotes(context)) } }
+    val chat = remember {
+        mutableStateListOf(ChatMessage(false, "Bonjour. Je suis Senshin. Je peux gérer tes rondes, tes notes et quelques commandes vocales."))
+    }
     val tts = remember {
         TextToSpeech(context) { state -> ttsLanguageReady = state == TextToSpeech.SUCCESS }
     }
@@ -105,6 +117,7 @@ private fun SenshinScreen(context: Context) {
             .removePrefix("note moi ").removePrefix("Note moi ").trim()
         if (cleaned.isBlank()) {
             status = "La note est vide."
+            chat.add(ChatMessage(false, status))
             speak(status)
         } else {
             val now = System.currentTimeMillis()
@@ -112,86 +125,119 @@ private fun SenshinScreen(context: Context) {
             persistNotes(context, notes)
             noteText = ""
             status = "Note enregistrée."
+            chat.add(ChatMessage(false, "Note enregistrée : $cleaned"))
             speak(status)
         }
     }
-
-    val speechLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty()
-            if (spoken.isNotBlank()) saveNote(spoken)
-        }
+    fun startRounds() {
+        prefs.edit().putInt(KEY_INTERVAL, interval).putInt(KEY_ADVANCE, advance)
+            .putBoolean(KEY_ACTIVE, true).apply()
+        scheduleFirstRound(context, interval, advance)
+        active = true
+        status = "Rappels activés toutes les $interval minutes."
+        chat.add(ChatMessage(false, status))
+        speak(status)
     }
-    val voiceCommandLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty().trim()
-            val command = spoken.lowercase(Locale.FRANCE)
-            when {
-                command.startsWith("note que ") || command.startsWith("note ") || command.startsWith("garde en mémoire ") -> saveNote(spoken)
-                command.contains("lis mes notes") || command.contains("relis mes notes") || command.contains("lire mes notes") -> {
-                    if (notes.isEmpty()) {
-                        status = "Tu n'as pas encore de note."
-                        speak(status)
-                    } else {
-                        speak("Tes dernières notes : " + notes.take(5).joinToString(". ") { it.text })
-                        status = "Lecture des dernières notes."
-                    }
-                }
-                command.contains("supprime") && (command.contains("dernière note") || command.contains("dernier note")) -> {
-                    if (notes.isNotEmpty()) {
-                        notes.removeAt(0)
-                        persistNotes(context, notes)
-                        status = "Dernière note supprimée."
-                    } else status = "Aucune note à supprimer."
+    fun stopRounds() {
+        cancelAlarm(context)
+        active = false
+        prefs.edit().putBoolean(KEY_ACTIVE, false).remove(KEY_NEXT_TARGET).apply()
+        status = "Rappels arrêtés."
+        chat.add(ChatMessage(false, status))
+        speak(status)
+    }
+    fun processMessage(raw: String) {
+        val message = raw.trim()
+        if (message.isBlank()) return
+        chat.add(ChatMessage(true, message))
+        val command = message.lowercase(Locale.FRANCE)
+        when {
+            command.startsWith("note que ") || command.startsWith("note ") || command.startsWith("garde en mémoire ") -> saveNote(message)
+            command.contains("lis mes notes") || command.contains("relis mes notes") || command.contains("lire mes notes") -> {
+                if (notes.isEmpty()) {
+                    status = "Tu n'as pas encore de note."
+                    chat.add(ChatMessage(false, status))
                     speak(status)
-                }
-                command.contains("quelle heure") || command.contains("donne-moi l'heure") -> {
-                    val time = SimpleDateFormat("HH:mm", Locale.FRANCE).format(Date())
-                    status = "Il est $time."
-                    speak(status)
-                }
-                command.contains("ouvre chatgpt") || command.contains("ouvre chat gpt") ||
-                    command.contains("lance chatgpt") || command.contains("lance chat gpt") -> {
-                    status = "J'ouvre ChatGPT."
-                    speak(status)
-                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                        if (!openChatGpt(context)) {
-                            status = "Impossible d'ouvrir ChatGPT sur ce téléphone."
-                            speak(status)
-                        }
-                    }, 800L)
-                }
-                else -> {
-                    status = "Je ne sais pas traiter cette demande. Je passe sur ChatGPT."
-                    speak(status)
-                    android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                        if (!openChatGpt(context)) {
-                            status = "Impossible d'ouvrir ChatGPT sur ce téléphone."
-                            speak(status)
-                        }
-                    }, 1000L)
+                } else {
+                    val latest = notes.take(5).joinToString(". ") { it.text }
+                    status = "Lecture des dernières notes."
+                    chat.add(ChatMessage(false, "Voici tes dernières notes : $latest"))
+                    speak("Tes dernières notes : $latest")
                 }
             }
+            command.contains("supprime") && (command.contains("dernière note") || command.contains("derniere note")) -> {
+                if (notes.isNotEmpty()) {
+                    notes.removeAt(0)
+                    persistNotes(context, notes)
+                    status = "Dernière note supprimée."
+                } else status = "Aucune note à supprimer."
+                chat.add(ChatMessage(false, status))
+                speak(status)
+            }
+            command.contains("quelle heure") || command.contains("donne-moi l'heure") || command.contains("donne moi l'heure") -> {
+                status = "Il est ${SimpleDateFormat("HH:mm", Locale.FRANCE).format(Date())}."
+                chat.add(ChatMessage(false, status))
+                speak(status)
+            }
+            command.contains("démarre les rondes") || command.contains("demarre les rondes") || command.contains("active les rondes") || command.contains("démarre les rappels") -> startRounds()
+            command.contains("arrête les rondes") || command.contains("arrete les rondes") || command.contains("arrête les rappels") -> stopRounds()
+            command.contains("ouvre chatgpt") || command.contains("ouvre chat gpt") || command.contains("lance chatgpt") -> {
+                status = "J'ouvre ChatGPT."
+                chat.add(ChatMessage(false, status))
+                speak(status)
+                openChatGpt(context)
+            }
+            else -> {
+                val answer = "Je peux exécuter mes commandes locales, mais je n'ai pas encore de moteur de conversation IA intégré. Je transmets ta demande à ChatGPT."
+                status = "Ouverture de ChatGPT."
+                chat.add(ChatMessage(false, answer))
+                speak("Je transmets ta demande à ChatGPT.")
+                sharePromptToChatGPT(context, message)
+            }
+        }
+    }
+
+    val voiceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty().trim()
+            if (spoken.isNotBlank()) {
+                if (pendingMicrophoneMode == "note") saveNote(spoken) else processMessage(spoken)
+            } else {
+                status = "Je n'ai pas compris. Réessaie en parlant distinctement."
+            }
+        } else {
+            status = "Écoute terminée. Appuie sur le micro pour recommencer."
         }
     }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
-            if (pendingMicrophoneMode == "note") speechLauncher.launch(speechIntent())
-            else voiceCommandLauncher.launch(speechIntent())
-        } else status = "Autorisation du microphone refusée."
+            try {
+                voiceLauncher.launch(speechIntent())
+                status = "J'écoute…"
+            } catch (_: Exception) {
+                status = "Le service de reconnaissance vocale Android n'est pas disponible."
+            }
+        } else {
+            status = "Autorisation du microphone refusée. Active-la dans les réglages de l'application."
+        }
     }
-
+    fun startListening(mode: String = "command") {
+        pendingMicrophoneMode = mode
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+            try {
+                voiceLauncher.launch(speechIntent())
+                status = "J'écoute…"
+            } catch (_: Exception) {
+                status = "Aucun service vocal disponible. Vérifie la saisie vocale Google dans Android."
+            }
+        } else {
+            permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
     LaunchedEffect(voiceRequestToken) {
         if (voiceRequestToken > 0) {
-            kotlinx.coroutines.delay(300)
-            speak("Oui, qu'est-ce qu'il y a ?")
-            kotlinx.coroutines.delay(900)
-            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                voiceCommandLauncher.launch(speechIntent())
-            } else {
-                pendingMicrophoneMode = "command"
-                permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-            }
+            kotlinx.coroutines.delay(250)
+            startListening("command")
         }
     }
 
@@ -217,192 +263,248 @@ private fun SenshinScreen(context: Context) {
     }
 
     MaterialTheme {
-        Column(
-            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(22.dp),
-            verticalArrangement = Arrangement.spacedBy(14.dp)
-        ) {
-            Text("SENSHIN IA", style = MaterialTheme.typography.headlineMedium)
-            Text("Assistant de service — fonctions locales")
-            Button(onClick = {
-                if (Build.VERSION.SDK_INT >= 29) {
-                    val roleManager = context.getSystemService(RoleManager::class.java)
-                    if (roleManager.isRoleAvailable(RoleManager.ROLE_ASSISTANT)) {
-                        val intent = roleManager.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT)
-                        context.startActivity(intent)
-                    } else {
-                        context.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
-                    }
-                } else {
-                    context.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
-                }
-            }, modifier = Modifier.fillMaxWidth()) { Text("Définir Senshin IA comme assistant vocal") }
-            Text("Android te demandera de confirmer ce choix dans ses réglages.")
-            HorizontalDivider()
-            Text("Rappels de ronde", style = MaterialTheme.typography.titleLarge)
-            Text("Intervalle : $interval minutes")
-            OutlinedTextField(
-                value = custom,
-                onValueChange = { custom = it.filter(Char::isDigit).take(4) },
-                label = { Text("Intervalle personnalisé en minutes") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Row(horizontalArrangement = Arrangement.spacedBy(7.dp)) {
-                listOf(45, 60, 90, 120, 180).forEach { value ->
-                    OutlinedButton(onClick = { interval = value; custom = value.toString() }) { Text("$value") }
-                }
-            }
-            Text("Rappel avant l'heure prévue")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                listOf(0, 5, 10, 15).forEach { value ->
-                    FilterChip(
-                        selected = advance == value,
-                        onClick = { advance = value },
-                        label = { Text(if (value == 0) "À l'heure" else "$value min") }
-                    )
-                }
-            }
-            Button(onClick = {
-                val parsed = custom.toIntOrNull()
-                when {
-                    parsed == null || parsed !in 1..1440 -> status = "Entre 1 et 1 440 minutes."
-                    advance >= parsed -> status = "L'avance doit être inférieure à l'intervalle."
-                    else -> {
-                        interval = parsed
-                        prefs.edit().putInt(KEY_INTERVAL, interval).putInt(KEY_ADVANCE, advance)
-                            .putBoolean(KEY_ACTIVE, true).apply()
-                        scheduleFirstRound(context, interval, advance)
-                        active = true
-                        status = "Rappels activés toutes les $interval minutes."
+        Scaffold(
+            bottomBar = {
+                NavigationBar {
+                    SenshinTab.values().forEach { tab ->
+                        NavigationBarItem(
+                            selected = selectedTab == tab,
+                            onClick = { selectedTab = tab },
+                            icon = { Text(tab.symbol, fontSize = 20.sp) },
+                            label = { Text(tab.title) }
+                        )
                     }
                 }
-            }, modifier = Modifier.fillMaxWidth()) { Text("Démarrer les rappels") }
-            OutlinedButton(onClick = {
-                cancelAlarm(context)
-                active = false
-                prefs.edit().putBoolean(KEY_ACTIVE, false).remove(KEY_NEXT_TARGET).apply()
-                status = "Rappels arrêtés."
-            }, modifier = Modifier.fillMaxWidth()) { Text("Arrêter les rappels") }
-            Text(status)
-
-            HorizontalDivider()
-            Text("Urgence", style = MaterialTheme.typography.titleLarge)
-            Text("Chaque bouton demande confirmation puis ouvre le composeur. L'appel n'est jamais lancé automatiquement.")
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { numberToDial = "112" }, modifier = Modifier.weight(1f)) { Text("112") }
-                OutlinedButton(onClick = { numberToDial = "17" }, modifier = Modifier.weight(1f)) { Text("Police 17") }
             }
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                OutlinedButton(onClick = { numberToDial = "18" }, modifier = Modifier.weight(1f)) { Text("Pompiers 18") }
-                OutlinedButton(onClick = { numberToDial = "15" }, modifier = Modifier.weight(1f)) { Text("SAMU 15") }
-            }
-
-            HorizontalDivider()
-            Text("Contact de confiance", style = MaterialTheme.typography.titleLarge)
-            OutlinedTextField(
-                value = trustName,
-                onValueChange = { trustName = it },
-                label = { Text("Nom du contact") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            OutlinedTextField(
-                value = trustPhone,
-                onValueChange = { trustPhone = it.filter { ch -> ch.isDigit() || ch == '+' || ch == ' ' }.take(20) },
-                label = { Text("Numéro de téléphone") },
-                singleLine = true,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Button(onClick = {
-                prefs.edit().putString("trust_contact_name", trustName.trim())
-                    .putString("trust_contact_phone", trustPhone.trim()).apply()
-                status = "Contact enregistré sur le téléphone."
-            }, modifier = Modifier.fillMaxWidth()) { Text("Enregistrer le contact") }
-            OutlinedButton(
-                onClick = { numberToDial = trustPhone.trim() },
-                enabled = trustPhone.trim().isNotBlank(),
-                modifier = Modifier.fillMaxWidth()
-            ) { Text(if (trustName.isBlank()) "Appeler le contact enregistré" else "Appeler $trustName") }
-            OutlinedButton(onClick = {
-                val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
-                val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
-                if (fine || coarse) sharePosition(context) { status = it }
-                else locationLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
-            }, modifier = Modifier.fillMaxWidth()) { Text("Partager volontairement ma position") }
-
-            HorizontalDivider()
-            Text("Notes personnelles", style = MaterialTheme.typography.titleLarge)
-            Text("Les notes restent sur ce téléphone. Ce n'est pas une main courante officielle.")
-            OutlinedTextField(
-                value = noteText,
-                onValueChange = { noteText = it },
-                label = { Text("Information à garder") },
-                minLines = 2,
-                modifier = Modifier.fillMaxWidth()
-            )
-            Button(
-                onClick = { saveNote(noteText) },
-                enabled = noteText.isNotBlank(),
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Enregistrer la note") }
-            OutlinedButton(onClick = {
-                if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                    speechLauncher.launch(speechIntent())
-                } else {
-                    pendingMicrophoneMode = "note"
-                    permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-                }
-            }, modifier = Modifier.fillMaxWidth()) { Text("Dicter une note") }
-            Surface(
-                modifier = Modifier.fillMaxWidth().pointerInput(Unit) {
-                    detectTapGestures(onLongPress = {
-                        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                            voiceCommandLauncher.launch(speechIntent())
-                        } else {
-                            pendingMicrophoneMode = "command"
-                            permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        ) { innerPadding ->
+            when (selectedTab) {
+                SenshinTab.HOME -> HomePage(
+                    modifier = Modifier.padding(innerPadding),
+                    chat = chat,
+                    chatInput = chatInput,
+                    onChatInputChange = { chatInput = it },
+                    onSend = { val value = chatInput; chatInput = ""; processMessage(value) },
+                    onSpeak = { startListening("command") },
+                    status = status,
+                    onRounds = { selectedTab = SenshinTab.ROUNDS },
+                    onNotes = { selectedTab = SenshinTab.NOTES }
+                )
+                SenshinTab.ROUNDS -> RoundsPage(
+                    modifier = Modifier.padding(innerPadding), interval = interval, custom = custom,
+                    advance = advance, active = active, status = status,
+                    onCustomChange = { custom = it.filter(Char::isDigit).take(4) },
+                    onPreset = { interval = it; custom = it.toString() },
+                    onAdvance = { advance = it },
+                    onStart = {
+                        val parsed = custom.toIntOrNull()
+                        when {
+                            parsed == null || parsed !in 1..1440 -> status = "Entre 1 et 1 440 minutes."
+                            advance >= parsed -> status = "L'avance doit être inférieure à l'intervalle."
+                            else -> { interval = parsed; startRounds() }
                         }
-                    })
-                },
-                shape = MaterialTheme.shapes.medium,
-                color = MaterialTheme.colorScheme.primaryContainer
-            ) {
-                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Maintenir appuyé pour parler", style = MaterialTheme.typography.titleMedium)
-                    Text("Dicte une note, demande la lecture de tes notes ou l'heure. Garde le doigt appuyé pour démarrer l'écoute.", style = MaterialTheme.typography.bodySmall)
-                }
-            }
-            OutlinedButton(onClick = {
-                if (notes.isEmpty()) {
-                    status = "Tu n'as pas encore de note."
-                    speak(status)
-                } else {
-                    val latest = notes.take(5).joinToString(". ") { it.text }
-                    speak("Tes dernières notes : $latest")
-                    status = "Lecture des dernières notes."
-                }
-            }, enabled = notes.isNotEmpty(), modifier = Modifier.fillMaxWidth()) {
-                Text("Lire mes dernières notes à voix haute")
-            }
-            if (notes.isEmpty()) Text("Aucune note enregistrée.")
-            notes.forEach { note ->
-                Card(Modifier.fillMaxWidth()) {
-                    Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                        Text(formatDate(note.createdAt), style = MaterialTheme.typography.labelMedium)
-                        Text(note.text, style = MaterialTheme.typography.bodyLarge)
-                        TextButton(onClick = {
-                            notes.remove(note)
-                            persistNotes(context, notes)
-                            status = "Note supprimée."
-                        }) { Text("Supprimer cette note") }
+                    },
+                    onStop = { stopRounds() }
+                )
+                SenshinTab.NOTES -> NotesPage(
+                    modifier = Modifier.padding(innerPadding), notes = notes, noteText = noteText,
+                    onTextChange = { noteText = it }, onSave = { saveNote(noteText) },
+                    onDictate = { startListening("note") }, onRead = {
+                        if (notes.isEmpty()) status = "Tu n'as pas encore de note."
+                        else speak("Tes dernières notes : " + notes.take(5).joinToString(". ") { it.text })
+                    }, onDelete = { note -> notes.remove(note); persistNotes(context, notes); status = "Note supprimée." }
+                )
+                SenshinTab.TOOLS -> ToolsPage(
+                    modifier = Modifier.padding(innerPadding),
+                    trustName = trustName, trustPhone = trustPhone,
+                    onNameChange = { trustName = it }, onPhoneChange = { trustPhone = it.filter { ch -> ch.isDigit() || ch == '+' || ch == ' ' }.take(20) },
+                    onSaveContact = {
+                        prefs.edit().putString("trust_contact_name", trustName.trim()).putString("trust_contact_phone", trustPhone.trim()).apply()
+                        status = "Contact enregistré sur le téléphone."
+                    },
+                    onCallContact = { numberToDial = trustPhone.trim() },
+                    onDial = { numberToDial = it },
+                    onShareLocation = {
+                        val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                        val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                        if (fine || coarse) sharePosition(context) { status = it }
+                        else locationLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                    },
+                    onSetAssistant = {
+                        try {
+                            if (Build.VERSION.SDK_INT >= 29) {
+                                val roleManager = context.getSystemService(RoleManager::class.java)
+                                if (roleManager != null && roleManager.isRoleAvailable(RoleManager.ROLE_ASSISTANT)) {
+                                    context.startActivity(roleManager.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT))
+                                } else context.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+                            } else context.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+                        } catch (_: Exception) { status = "Impossible d'ouvrir les réglages de l'assistant Android." }
                     }
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun HomePage(
+    modifier: Modifier,
+    chat: List<ChatMessage>,
+    chatInput: String,
+    onChatInputChange: (String) -> Unit,
+    onSend: () -> Unit,
+    onSpeak: () -> Unit,
+    status: String,
+    onRounds: () -> Unit,
+    onNotes: () -> Unit
+) {
+    Column(
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 18.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Text("SENSHIN IA", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Text("Ton assistant de service", style = MaterialTheme.typography.bodyLarge)
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Assistant prêt", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(status, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+        Text("Conversation", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
+        chat.takeLast(8).forEach { line ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = if (line.fromUser) Arrangement.End else Arrangement.Start) {
+                Surface(
+                    color = if (line.fromUser) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
+                    shape = RoundedCornerShape(18.dp),
+                    modifier = Modifier.widthIn(max = 320.dp)
+                ) {
+                    Text(line.text, Modifier.padding(horizontal = 14.dp, vertical = 10.dp), style = MaterialTheme.typography.bodyMedium)
                 }
             }
-            HorizontalDivider()
-            Text("À savoir", style = MaterialTheme.typography.titleMedium)
-            Text("Les notifications peuvent être retardées par l'économie de batterie. Vérifie toujours les rondes selon les consignes de ton site.")
-            Text("La dictée dépend du service vocal configuré sur Android. Le mot-clé permanent « Senshin » en arrière-plan n'est pas encore intégré.")
         }
+        Button(
+            onClick = onSpeak,
+            modifier = Modifier.fillMaxWidth().height(66.dp),
+            shape = RoundedCornerShape(20.dp)
+        ) {
+            Text("🎙  Parler à Senshin", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+        }
+        Text("Appuie une fois, parle, puis valide la dictée Android.", style = MaterialTheme.typography.bodySmall)
+        OutlinedTextField(
+            value = chatInput, onValueChange = onChatInputChange,
+            label = { Text("Écrire à Senshin…") },
+            modifier = Modifier.fillMaxWidth(), minLines = 1, maxLines = 4
+        )
+        Button(onClick = onSend, enabled = chatInput.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Envoyer") }
+        HorizontalDivider()
+        Text("Accès rapide", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onRounds, modifier = Modifier.weight(1f)) { Text("◷  Mes rondes") }
+            OutlinedButton(onClick = onNotes, modifier = Modifier.weight(1f)) { Text("▤  Mes notes") }
+        }
+        Text(
+            "Les commandes locales fonctionnent sans abonnement. Pour une conversation libre avec une IA, Senshin transmet la demande à ChatGPT : aucun moteur IA payant n'est intégré dans l'application.",
+            style = MaterialTheme.typography.bodySmall
+        )
+    }
+}
+
+@Composable
+private fun RoundsPage(
+    modifier: Modifier, interval: Int, custom: String, advance: Int, active: Boolean, status: String,
+    onCustomChange: (String) -> Unit, onPreset: (Int) -> Unit, onAdvance: (Int) -> Unit,
+    onStart: () -> Unit, onStop: () -> Unit
+) {
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text("Rondes", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Text("Configure tes rappels de ronde indépendamment de la conversation.")
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text(if (active) "Rappels actifs" else "Rappels désactivés", style = MaterialTheme.typography.titleMedium)
+                Text(status)
+            }
+        }
+        Text("Intervalle", style = MaterialTheme.typography.titleLarge)
+        Text("Intervalle sélectionné : $interval minutes")
+        OutlinedTextField(value = custom, onValueChange = onCustomChange, label = { Text("Minutes personnalisées") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(45, 60, 90).forEach { value -> FilterChip(selected = interval == value, onClick = { onPreset(value) }, label = { Text("$value min") }) }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(120, 180).forEach { value -> FilterChip(selected = interval == value, onClick = { onPreset(value) }, label = { Text("$value min") }) }
+        }
+        HorizontalDivider()
+        Text("Avertissement avant la ronde", style = MaterialTheme.typography.titleLarge)
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            listOf(0, 5, 10, 15).forEach { value ->
+                FilterChip(selected = advance == value, onClick = { onAdvance(value) }, label = { Text(if (value == 0) "À l'heure" else "$value min") })
+            }
+        }
+        Button(onClick = onStart, modifier = Modifier.fillMaxWidth().height(54.dp)) { Text("Démarrer les rappels") }
+        OutlinedButton(onClick = onStop, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Arrêter les rappels") }
+        Text("Les notifications peuvent être retardées par l'économie de batterie. Vérifie toujours les consignes de ton site.", style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+private fun NotesPage(
+    modifier: Modifier, notes: List<QuickNote>, noteText: String,
+    onTextChange: (String) -> Unit, onSave: () -> Unit, onDictate: () -> Unit,
+    onRead: () -> Unit, onDelete: (QuickNote) -> Unit
+) {
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Notes", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Text("Tes notes restent enregistrées localement sur ce téléphone. Elles ne constituent pas une main courante officielle.")
+        OutlinedTextField(value = noteText, onValueChange = onTextChange, label = { Text("Information à garder") }, minLines = 3, modifier = Modifier.fillMaxWidth())
+        Button(onClick = onSave, enabled = noteText.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Enregistrer la note") }
+        OutlinedButton(onClick = onDictate, modifier = Modifier.fillMaxWidth()) { Text("🎙  Dicter une note") }
+        OutlinedButton(onClick = onRead, enabled = notes.isNotEmpty(), modifier = Modifier.fillMaxWidth()) { Text("Lire mes dernières notes à voix haute") }
+        HorizontalDivider()
+        Text("Notes enregistrées (${notes.size})", style = MaterialTheme.typography.titleLarge)
+        if (notes.isEmpty()) Text("Aucune note pour le moment.")
+        notes.forEach { note ->
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(formatDate(note.createdAt), style = MaterialTheme.typography.labelMedium)
+                    Text(note.text, style = MaterialTheme.typography.bodyLarge)
+                    TextButton(onClick = { onDelete(note) }) { Text("Supprimer") }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ToolsPage(
+    modifier: Modifier, trustName: String, trustPhone: String,
+    onNameChange: (String) -> Unit, onPhoneChange: (String) -> Unit,
+    onSaveContact: () -> Unit, onCallContact: () -> Unit, onDial: (String) -> Unit,
+    onShareLocation: () -> Unit, onSetAssistant: () -> Unit
+) {
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+        Text("Outils", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Text("Urgence", style = MaterialTheme.typography.titleLarge)
+        Text("Chaque bouton demande confirmation puis ouvre le composeur. Aucun appel n'est lancé automatiquement.")
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { onDial("112") }, modifier = Modifier.weight(1f)) { Text("112") }
+            OutlinedButton(onClick = { onDial("17") }, modifier = Modifier.weight(1f)) { Text("Police 17") }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = { onDial("18") }, modifier = Modifier.weight(1f)) { Text("Pompiers 18") }
+            OutlinedButton(onClick = { onDial("15") }, modifier = Modifier.weight(1f)) { Text("SAMU 15") }
+        }
+        HorizontalDivider()
+        Text("Contact de confiance", style = MaterialTheme.typography.titleLarge)
+        OutlinedTextField(value = trustName, onValueChange = onNameChange, label = { Text("Nom du contact") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = trustPhone, onValueChange = onPhoneChange, label = { Text("Numéro de téléphone") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        Button(onClick = onSaveContact, modifier = Modifier.fillMaxWidth()) { Text("Enregistrer le contact") }
+        OutlinedButton(onClick = onCallContact, enabled = trustPhone.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
+            Text(if (trustName.isBlank()) "Appeler le contact enregistré" else "Appeler $trustName")
+        }
+        OutlinedButton(onClick = onShareLocation, modifier = Modifier.fillMaxWidth()) { Text("Partager volontairement ma position") }
+        HorizontalDivider()
+        Text("Assistant Android", style = MaterialTheme.typography.titleLarge)
+        Text("Ce réglage permet de choisir Senshin comme assistant système. Il est indépendant du bouton micro sur l'accueil.")
+        OutlinedButton(onClick = onSetAssistant, modifier = Modifier.fillMaxWidth()) { Text("Définir Senshin comme assistant Android") }
     }
 }
 
@@ -416,18 +518,27 @@ private fun openChatGpt(context: Context): Boolean {
             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://chatgpt.com")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
         }
         true
+    } catch (_: Exception) { false }
+}
+
+private fun sharePromptToChatGPT(context: Context, prompt: String): Boolean {
+    return try {
+        val send = Intent(Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(Intent.EXTRA_TEXT, prompt)
+            setPackage("com.openai.chatgpt")
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        context.startActivity(send)
+        true
     } catch (_: Exception) {
-        false
+        openChatGpt(context)
     }
 }
 
 private fun openDialer(context: Context, number: String) {
     if (number.isBlank()) return
-    try {
-        context.startActivity(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null)))
-    } catch (_: Exception) {
-        // Keep the app open if no dialer is available.
-    }
+    try { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null))) } catch (_: Exception) { }
 }
 
 private fun sharePosition(context: Context, onStatus: (String) -> Unit) {
@@ -454,11 +565,8 @@ private fun sharePosition(context: Context, onStatus: (String) -> Unit) {
             if (location != null) sendPosition(context, location, onStatus)
             else onStatus("Position indisponible sur cette version Android.")
         }
-    } catch (_: SecurityException) {
-        onStatus("L'autorisation de localisation est nécessaire.")
-    } catch (_: Exception) {
-        onStatus("Impossible de récupérer la position.")
-    }
+    } catch (_: SecurityException) { onStatus("L'autorisation de localisation est nécessaire.") }
+    catch (_: Exception) { onStatus("Impossible de récupérer la position.") }
 }
 
 private fun sendPosition(context: Context, location: Location, onStatus: (String) -> Unit) {
@@ -470,15 +578,12 @@ private fun sendPosition(context: Context, location: Location, onStatus: (String
     try {
         context.startActivity(Intent.createChooser(send, "Partager ma position"))
         onStatus("Position prête à être partagée. Choisis toi-même le destinataire.")
-    } catch (_: Exception) {
-        onStatus("Impossible d'ouvrir le partage de position.")
-    }
+    } catch (_: Exception) { onStatus("Impossible d'ouvrir le partage de position.") }
 }
 
 private fun speechIntent() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
     putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
     putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fr-FR")
-    putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
     putExtra(RecognizerIntent.EXTRA_PROMPT, "Parle à Senshin")
     putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
 }
@@ -496,14 +601,11 @@ private fun loadNotes(context: Context): List<QuickNote> {
 
 private fun persistNotes(context: Context, notes: List<QuickNote>) {
     val array = JSONArray()
-    notes.forEach { note ->
-        array.put(JSONObject().put("id", note.id).put("createdAt", note.createdAt).put("text", note.text))
-    }
+    notes.forEach { note -> array.put(JSONObject().put("id", note.id).put("createdAt", note.createdAt).put("text", note.text)) }
     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_NOTES, array.toString()).apply()
 }
 
-private fun formatDate(timestamp: Long) =
-    SimpleDateFormat("dd/MM/yyyy à HH:mm", Locale.FRANCE).format(Date(timestamp))
+private fun formatDate(timestamp: Long) = SimpleDateFormat("dd/MM/yyyy à HH:mm", Locale.FRANCE).format(Date(timestamp))
 
 private fun scheduleFirstRound(context: Context, interval: Int, advance: Int) {
     val target = System.currentTimeMillis() + TimeUnit.MINUTES.toMillis(interval.toLong())
@@ -525,10 +627,7 @@ private fun scheduleNextRound(context: Context) {
 
 private fun scheduleAt(context: Context, triggerAt: Long) {
     val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-    val pending = PendingIntent.getBroadcast(
-        context, 1, Intent(context, RoundAlarmReceiver::class.java),
-        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-    )
+    val pending = PendingIntent.getBroadcast(context, 1, Intent(context, RoundAlarmReceiver::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !manager.canScheduleExactAlarms()) {
         manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
     } else manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
@@ -551,10 +650,7 @@ private fun restoreRoundAlarm(context: Context) {
 }
 
 private fun cancelAlarm(context: Context) {
-    val pending = PendingIntent.getBroadcast(
-        context, 1, Intent(context, RoundAlarmReceiver::class.java),
-        PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
-    )
+    val pending = PendingIntent.getBroadcast(context, 1, Intent(context, RoundAlarmReceiver::class.java), PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE)
     if (pending != null) (context.getSystemService(Context.ALARM_SERVICE) as AlarmManager).cancel(pending)
 }
 
