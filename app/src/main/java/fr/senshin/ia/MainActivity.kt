@@ -4,8 +4,12 @@ import android.Manifest
 import android.app.*
 import android.content.*
 import android.content.pm.PackageManager
+import android.location.Location
+import android.location.LocationManager
+import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.provider.Settings
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
@@ -59,6 +63,9 @@ private fun SenshinScreen(context: Context) {
     var status by remember { mutableStateOf(if (active) "Rappels de ronde activés" else "Aucun rappel programmé") }
     var custom by remember(interval) { mutableStateOf(interval.toString()) }
     var noteText by remember { mutableStateOf("") }
+    var trustName by remember { mutableStateOf(prefs.getString("trust_contact_name", "") ?: "") }
+    var trustPhone by remember { mutableStateOf(prefs.getString("trust_contact_phone", "") ?: "") }
+    var numberToDial by remember { mutableStateOf<String?>(null) }
     val notes = remember { mutableStateListOf<QuickNote>().apply { addAll(loadNotes(context)) } }
     val tts = remember {
         TextToSpeech(context) { state -> ttsLanguageReady = state == TextToSpeech.SUCCESS }
@@ -97,6 +104,27 @@ private fun SenshinScreen(context: Context) {
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) speechLauncher.launch(speechIntent())
         else status = "Autorisation du microphone refusée."
+    }
+
+    val locationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+        if (grants.values.any { it }) sharePosition(context) { status = it }
+        else status = "Autorisation de localisation refusée."
+    }
+
+    if (numberToDial != null) {
+        AlertDialog(
+            onDismissRequest = { numberToDial = null },
+            title = { Text("Confirmer l'appel") },
+            text = { Text("Senshin va ouvrir le composeur avec le numéro $numberToDial. L'appel ne sera pas lancé automatiquement.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    val number = numberToDial.orEmpty()
+                    numberToDial = null
+                    openDialer(context, number)
+                }) { Text("Ouvrir le composeur") }
+            },
+            dismissButton = { TextButton(onClick = { numberToDial = null }) { Text("Annuler") } }
+        )
     }
 
     MaterialTheme {
@@ -155,6 +183,51 @@ private fun SenshinScreen(context: Context) {
             Text(status)
 
             HorizontalDivider()
+            Text("Urgence", style = MaterialTheme.typography.titleLarge)
+            Text("Chaque bouton demande confirmation puis ouvre le composeur. L'appel n'est jamais lancé automatiquement.")
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { numberToDial = "112" }, modifier = Modifier.weight(1f)) { Text("112") }
+                OutlinedButton(onClick = { numberToDial = "17" }, modifier = Modifier.weight(1f)) { Text("Police 17") }
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                OutlinedButton(onClick = { numberToDial = "18" }, modifier = Modifier.weight(1f)) { Text("Pompiers 18") }
+                OutlinedButton(onClick = { numberToDial = "15" }, modifier = Modifier.weight(1f)) { Text("SAMU 15") }
+            }
+
+            HorizontalDivider()
+            Text("Contact de confiance", style = MaterialTheme.typography.titleLarge)
+            OutlinedTextField(
+                value = trustName,
+                onValueChange = { trustName = it },
+                label = { Text("Nom du contact") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = trustPhone,
+                onValueChange = { trustPhone = it.filter { ch -> ch.isDigit() || ch == '+' || ch == ' ' }.take(20) },
+                label = { Text("Numéro de téléphone") },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            Button(onClick = {
+                prefs.edit().putString("trust_contact_name", trustName.trim())
+                    .putString("trust_contact_phone", trustPhone.trim()).apply()
+                status = "Contact enregistré sur le téléphone."
+            }, modifier = Modifier.fillMaxWidth()) { Text("Enregistrer le contact") }
+            OutlinedButton(
+                onClick = { numberToDial = trustPhone.trim() },
+                enabled = trustPhone.trim().isNotBlank(),
+                modifier = Modifier.fillMaxWidth()
+            ) { Text(if (trustName.isBlank()) "Appeler le contact enregistré" else "Appeler $trustName") }
+            OutlinedButton(onClick = {
+                val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                if (fine || coarse) sharePosition(context) { status = it }
+                else locationLauncher.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+            }, modifier = Modifier.fillMaxWidth()) { Text("Partager volontairement ma position") }
+
+            HorizontalDivider()
             Text("Notes personnelles", style = MaterialTheme.typography.titleLarge)
             Text("Les notes restent sur ce téléphone. Ce n'est pas une main courante officielle.")
             OutlinedTextField(
@@ -208,9 +281,64 @@ private fun SenshinScreen(context: Context) {
     }
 }
 
+private fun openDialer(context: Context, number: String) {
+    if (number.isBlank()) return
+    try {
+        context.startActivity(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null)))
+    } catch (_: Exception) {
+        // Keep the app open if no dialer is available.
+    }
+}
+
+private fun sharePosition(context: Context, onStatus: (String) -> Unit) {
+    try {
+        val manager = context.getSystemService(Context.LOCATION_SERVICE) as LocationManager
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            val provider = when {
+                manager.isProviderEnabled(LocationManager.GPS_PROVIDER) -> LocationManager.GPS_PROVIDER
+                manager.isProviderEnabled(LocationManager.NETWORK_PROVIDER) -> LocationManager.NETWORK_PROVIDER
+                else -> null
+            }
+            if (provider == null) {
+                onStatus("Active la localisation du téléphone pour obtenir ta position.")
+                return
+            }
+            manager.getCurrentLocation(provider, null, context.mainExecutor) { location ->
+                if (location != null) sendPosition(context, location, onStatus)
+                else onStatus("Position indisponible pour le moment. Réessaie dehors.")
+            }
+        } else {
+            val location = manager.getProviders(true).mapNotNull { name ->
+                try { manager.getLastKnownLocation(name) } catch (_: SecurityException) { null }
+            }.maxByOrNull { it.time }
+            if (location != null) sendPosition(context, location, onStatus)
+            else onStatus("Position indisponible sur cette version Android.")
+        }
+    } catch (_: SecurityException) {
+        onStatus("L'autorisation de localisation est nécessaire.")
+    } catch (_: Exception) {
+        onStatus("Impossible de récupérer la position.")
+    }
+}
+
+private fun sendPosition(context: Context, location: Location, onStatus: (String) -> Unit) {
+    val mapUrl = "https://maps.google.com/?q=" + location.latitude + "," + location.longitude
+    val send = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, "Ma position : " + mapUrl)
+    }
+    try {
+        context.startActivity(Intent.createChooser(send, "Partager ma position"))
+        onStatus("Position prête à être partagée. Choisis toi-même le destinataire.")
+    } catch (_: Exception) {
+        onStatus("Impossible d'ouvrir le partage de position.")
+    }
+}
+
 private fun speechIntent() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
     putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
     putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fr-FR")
+    putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
     putExtra(RecognizerIntent.EXTRA_PROMPT, "Dicte ta note à Senshin")
     putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
 }
