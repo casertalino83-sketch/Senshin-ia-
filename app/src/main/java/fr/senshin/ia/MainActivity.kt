@@ -101,6 +101,41 @@ private fun SenshinScreen(context: Context) {
             if (spoken.isNotBlank()) saveNote(spoken)
         }
     }
+    val voiceCommandLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        if (result.resultCode == Activity.RESULT_OK) {
+            val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty().trim()
+            val command = spoken.lowercase(Locale.FRANCE)
+            when {
+                command.startsWith("note que ") || command.startsWith("note ") || command.startsWith("garde en mémoire ") -> saveNote(spoken)
+                command.contains("lis mes notes") || command.contains("relis mes notes") || command.contains("lire mes notes") -> {
+                    if (notes.isEmpty()) {
+                        status = "Tu n'as pas encore de note."
+                        speak(status)
+                    } else {
+                        speak("Tes dernières notes : " + notes.take(5).joinToString(". ") { it.text })
+                        status = "Lecture des dernières notes."
+                    }
+                }
+                command.contains("supprime") && (command.contains("dernière note") || command.contains("dernier note")) -> {
+                    if (notes.isNotEmpty()) {
+                        notes.removeAt(0)
+                        persistNotes(context, notes)
+                        status = "Dernière note supprimée."
+                    } else status = "Aucune note à supprimer."
+                    speak(status)
+                }
+                command.contains("quelle heure") || command.contains("donne-moi l'heure") -> {
+                    val time = SimpleDateFormat("HH:mm", Locale.FRANCE).format(Date())
+                    status = "Il est $time."
+                    speak(status)
+                }
+                else -> {
+                    status = "Commande non reconnue. Tu peux demander une note, la lecture ou la suppression de la dernière note."
+                    speak(status)
+                }
+            }
+        }
+    }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) speechLauncher.launch(speechIntent())
         else status = "Autorisation du microphone refusée."
@@ -247,6 +282,11 @@ private fun SenshinScreen(context: Context) {
                     speechLauncher.launch(speechIntent())
                 } else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
             }, modifier = Modifier.fillMaxWidth()) { Text("Dicter une note") }
+            OutlinedButton(onClick = {
+                if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                    voiceCommandLauncher.launch(speechIntent())
+                } else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            }, modifier = Modifier.fillMaxWidth()) { Text("Donner une commande vocale") }
             OutlinedButton(onClick = {
                 if (notes.isEmpty()) {
                     status = "Tu n'as pas encore de note."
