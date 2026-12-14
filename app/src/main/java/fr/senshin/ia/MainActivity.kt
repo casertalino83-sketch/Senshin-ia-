@@ -297,7 +297,7 @@ private fun SenshinScreen(context: Context) {
             ) {
                 Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                     Text("Maintenir appuyé pour parler", style = MaterialTheme.typography.titleMedium)
-                    Text("Dicte une note, demande la lecture de tes notes ou l'heure. Relâche pour lancer l'écoute.", style = MaterialTheme.typography.bodySmall)
+                    Text("Dicte une note, demande la lecture de tes notes ou l'heure. Garde le doigt appuyé pour démarrer l'écoute.", style = MaterialTheme.typography.bodySmall)
                 }
             }
             OutlinedButton(onClick = {
