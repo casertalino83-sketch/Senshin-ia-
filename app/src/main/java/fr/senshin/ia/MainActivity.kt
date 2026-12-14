@@ -23,6 +23,8 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import org.json.JSONArray
@@ -282,11 +284,22 @@ private fun SenshinScreen(context: Context) {
                     speechLauncher.launch(speechIntent())
                 } else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
             }, modifier = Modifier.fillMaxWidth()) { Text("Dicter une note") }
-            OutlinedButton(onClick = {
-                if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                    voiceCommandLauncher.launch(speechIntent())
-                } else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
-            }, modifier = Modifier.fillMaxWidth()) { Text("Donner une commande vocale") }
+            Surface(
+                modifier = Modifier.fillMaxWidth().pointerInput(Unit) {
+                    detectTapGestures(onLongPress = {
+                        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                            voiceCommandLauncher.launch(speechIntent())
+                        } else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+                    })
+                },
+                shape = MaterialTheme.shapes.medium,
+                color = MaterialTheme.colorScheme.primaryContainer
+            ) {
+                Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("Maintenir appuyé pour parler", style = MaterialTheme.typography.titleMedium)
+                    Text("Dicte une note, demande la lecture de tes notes ou l'heure. Relâche pour lancer l'écoute.", style = MaterialTheme.typography.bodySmall)
+                }
+            }
             OutlinedButton(onClick = {
                 if (notes.isEmpty()) {
                     status = "Tu n'as pas encore de note."
