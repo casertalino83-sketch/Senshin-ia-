@@ -10,10 +10,19 @@ android {
         applicationId = "fr.senshin.ia"
         minSdk = 26
         targetSdk = 35
-        versionCode = 4
-        versionName = "1.0.3"
+        versionCode = 5
+        versionName = "1.0.4"
+        manifestPlaceholders["appLabel"] = "Senshin IA"
     }
     signingConfigs {
+        // Public test-only key: keeps preview APK signatures stable across CI runs.
+        // Never reuse this key for a production release.
+        create("previewDebug") {
+            storeFile = rootProject.file("ci/senshin-preview-debug.keystore")
+            storePassword = "senshin-preview-test"
+            keyAlias = "senshin-preview"
+            keyPassword = "senshin-preview-test"
+        }
         create("release") {
             storeFile = System.getenv("SENSHIN_KEYSTORE_PATH")?.let { file(it) }
             storePassword = System.getenv("SENSHIN_KEYSTORE_PASSWORD")
@@ -22,8 +31,15 @@ android {
         }
     }
     buildTypes {
+        getByName("debug") {
+            applicationIdSuffix = ".preview"
+            versionNameSuffix = "-preview"
+            signingConfig = signingConfigs.getByName("previewDebug")
+            manifestPlaceholders["appLabel"] = "Senshin IA — Test"
+        }
         getByName("release") {
             signingConfig = signingConfigs.getByName("release")
+            manifestPlaceholders["appLabel"] = "Senshin IA"
             isMinifyEnabled = false
         }
     }
