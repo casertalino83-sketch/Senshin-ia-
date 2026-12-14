@@ -12,11 +12,6 @@ jobs:
   build:
     runs-on: ubuntu-latest
     timeout-minutes: 30
-    env:
-      SENSHIN_KEYSTORE_BASE64: ${{ secrets.SENSHIN_KEYSTORE_BASE64 }}
-      SENSHIN_KEYSTORE_PASSWORD: ${{ secrets.SENSHIN_KEYSTORE_PASSWORD }}
-      SENSHIN_KEY_ALIAS: ${{ secrets.SENSHIN_KEY_ALIAS }}
-      SENSHIN_KEY_PASSWORD: ${{ secrets.SENSHIN_KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -36,18 +31,33 @@ jobs:
           if-no-files-found: error
           retention-days: 7
       - name: Restore private signing key
-        if: ${{ env.SENSHIN_KEYSTORE_BASE64 != '' && env.SENSHIN_KEYSTORE_PASSWORD != '' && env.SENSHIN_KEY_ALIAS != '' && env.SENSHIN_KEY_PASSWORD != '' }}
+        id: restore-signing-key
         shell: bash
+        env:
+          SENSHIN_KEYSTORE_BASE64: ${{ secrets.SENSHIN_KEYSTORE_BASE64 }}
+          SENSHIN_KEYSTORE_PASSWORD: ${{ secrets.SENSHIN_KEYSTORE_PASSWORD }}
+          SENSHIN_KEY_ALIAS: ${{ secrets.SENSHIN_KEY_ALIAS }}
+          SENSHIN_KEY_PASSWORD: ${{ secrets.SENSHIN_KEY_PASSWORD }}
         run: |
+          if [[ -z "$SENSHIN_KEYSTORE_BASE64" || -z "$SENSHIN_KEYSTORE_PASSWORD" || -z "$SENSHIN_KEY_ALIAS" || -z "$SENSHIN_KEY_PASSWORD" ]]; then
+            echo "SENSHIN_SIGNING_READY=false" >> "$GITHUB_ENV"
+            echo "Signing secrets are not configured; signed release is skipped."
+            exit 0
+          fi
           KEYSTORE_PATH="$RUNNER_TEMP/senshin-release-key.p12"
           printf '%s' "$SENSHIN_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
           chmod 600 "$KEYSTORE_PATH"
           echo "SENSHIN_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+          echo "SENSHIN_SIGNING_READY=true" >> "$GITHUB_ENV"
       - name: Build signed release APK
-        if: ${{ env.SENSHIN_KEYSTORE_BASE64 != '' && env.SENSHIN_KEYSTORE_PASSWORD != '' && env.SENSHIN_KEY_ALIAS != '' && env.SENSHIN_KEY_PASSWORD != '' }}
+        if: env.SENSHIN_SIGNING_READY == 'true'
+        env:
+          SENSHIN_KEYSTORE_PASSWORD: ${{ secrets.SENSHIN_KEYSTORE_PASSWORD }}
+          SENSHIN_KEY_ALIAS: ${{ secrets.SENSHIN_KEY_ALIAS }}
+          SENSHIN_KEY_PASSWORD: ${{ secrets.SENSHIN_KEY_PASSWORD }}
         run: gradle --no-daemon assembleRelease
       - name: Upload signed release APK
-        if: ${{ env.SENSHIN_KEYSTORE_BASE64 != '' && env.SENSHIN_KEYSTORE_PASSWORD != '' && env.SENSHIN_KEY_ALIAS != '' && env.SENSHIN_KEY_PASSWORD != '' }}
+        if: env.SENSHIN_SIGNING_READY == 'true'
         uses: actions/upload-artifact@v4
         with:
           name: senshin-ia-signed-release-apk
