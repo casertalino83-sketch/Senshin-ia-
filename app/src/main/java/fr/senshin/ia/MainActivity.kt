@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.app.role.RoleManager
 import android.speech.RecognizerIntent
 import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
@@ -46,6 +47,7 @@ private var ttsLanguageReady = false
 data class QuickNote(val id: Long, val createdAt: Long, val text: String)
 
 class MainActivity : ComponentActivity() {
+    companion object { const val EXTRA_START_VOICE = "fr.senshin.ia.START_VOICE" }
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         createNotificationChannel(this)
@@ -76,6 +78,16 @@ private fun SenshinScreen(context: Context) {
         onDispose { tts.stop(); tts.shutdown(); ttsLanguageReady = false }
     }
     LaunchedEffect(tts) { tts.language = Locale.FRANCE }
+    LaunchedEffect((context as? Activity)?.intent?.getBooleanExtra(MainActivity.EXTRA_START_VOICE, false)) {
+        val activity = context as? Activity
+        if (activity?.intent?.getBooleanExtra(MainActivity.EXTRA_START_VOICE, false) == true) {
+            activity.intent.removeExtra(MainActivity.EXTRA_START_VOICE)
+            kotlinx.coroutines.delay(500)
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                voiceCommandLauncher.launch(speechIntent())
+            } else permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
 
     fun speak(message: String) {
         if (ttsLanguageReady) tts.speak(message, TextToSpeech.QUEUE_FLUSH, null, "senshin-reply")
@@ -139,7 +151,7 @@ private fun SenshinScreen(context: Context) {
         }
     }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) speechLauncher.launch(speechIntent())
+        if (granted) voiceCommandLauncher.launch(speechIntent())
         else status = "Autorisation du microphone refusée."
     }
 
@@ -171,6 +183,20 @@ private fun SenshinScreen(context: Context) {
         ) {
             Text("SENSHIN IA", style = MaterialTheme.typography.headlineMedium)
             Text("Assistant de service — fonctions locales")
+            Button(onClick = {
+                if (Build.VERSION.SDK_INT >= 29) {
+                    val roleManager = context.getSystemService(RoleManager::class.java)
+                    if (roleManager.isRoleAvailable(RoleManager.ROLE_ASSISTANT)) {
+                        val intent = roleManager.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT)
+                        context.startActivity(intent)
+                    } else {
+                        context.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+                    }
+                } else {
+                    context.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+                }
+            }, modifier = Modifier.fillMaxWidth()) { Text("Définir Senshin IA comme assistant vocal") }
+            Text("Android te demandera de confirmer ce choix dans ses réglages.")
             HorizontalDivider()
             Text("Rappels de ronde", style = MaterialTheme.typography.titleLarge)
             Text("Intervalle : $interval minutes")
