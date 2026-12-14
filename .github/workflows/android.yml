@@ -5,9 +5,13 @@ on:
   workflow_dispatch:
 permissions:
   contents: read
+concurrency:
+  group: senshin-android-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   build:
     runs-on: ubuntu-latest
+    timeout-minutes: 30
     env:
       SENSHIN_KEYSTORE_BASE64: ${{ secrets.SENSHIN_KEYSTORE_BASE64 }}
       SENSHIN_KEYSTORE_PASSWORD: ${{ secrets.SENSHIN_KEYSTORE_PASSWORD }}
@@ -22,6 +26,7 @@ jobs:
       - uses: gradle/actions/setup-gradle@v4
         with:
           gradle-version: '8.9'
+          cache-read-only: false
       - name: Build debug APK
         run: gradle --no-daemon assembleDebug
       - uses: actions/upload-artifact@v4
