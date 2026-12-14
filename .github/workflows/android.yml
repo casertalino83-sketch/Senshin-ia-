@@ -8,6 +8,11 @@ permissions:
 jobs:
   build:
     runs-on: ubuntu-latest
+    env:
+      SENSHIN_KEYSTORE_BASE64: ${{ secrets.SENSHIN_KEYSTORE_BASE64 }}
+      SENSHIN_KEYSTORE_PASSWORD: ${{ secrets.SENSHIN_KEYSTORE_PASSWORD }}
+      SENSHIN_KEY_ALIAS: ${{ secrets.SENSHIN_KEY_ALIAS }}
+      SENSHIN_KEY_PASSWORD: ${{ secrets.SENSHIN_KEY_PASSWORD }}
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-java@v4
@@ -25,3 +30,22 @@ jobs:
           path: app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
           retention-days: 7
+      - name: Restore private signing key
+        if: ${{ env.SENSHIN_KEYSTORE_BASE64 != '' && env.SENSHIN_KEYSTORE_PASSWORD != '' && env.SENSHIN_KEY_ALIAS != '' && env.SENSHIN_KEY_PASSWORD != '' }}
+        shell: bash
+        run: |
+          KEYSTORE_PATH="$RUNNER_TEMP/senshin-release-key.p12"
+          printf '%s' "$SENSHIN_KEYSTORE_BASE64" | base64 --decode > "$KEYSTORE_PATH"
+          chmod 600 "$KEYSTORE_PATH"
+          echo "SENSHIN_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
+      - name: Build signed release APK
+        if: ${{ env.SENSHIN_KEYSTORE_BASE64 != '' && env.SENSHIN_KEYSTORE_PASSWORD != '' && env.SENSHIN_KEY_ALIAS != '' && env.SENSHIN_KEY_PASSWORD != '' }}
+        run: gradle --no-daemon assembleRelease
+      - name: Upload signed release APK
+        if: ${{ env.SENSHIN_KEYSTORE_BASE64 != '' && env.SENSHIN_KEYSTORE_PASSWORD != '' && env.SENSHIN_KEY_ALIAS != '' && env.SENSHIN_KEY_PASSWORD != '' }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: senshin-ia-signed-release-apk
+          path: app/build/outputs/apk/release/app-release.apk
+          if-no-files-found: error
+          retention-days: 30
