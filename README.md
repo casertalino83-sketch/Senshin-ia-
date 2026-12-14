@@ -44,3 +44,16 @@ Ne pas changer l'identifiant \`fr.senshin.ia\` après la première installation 
 - Session d'assistant qui ouvre Senshin en mode commande vocale.
 - Bouton de demande de rôle assistant dans l'application.
 - Cette intégration doit encore passer la compilation et être validée sur un appareil réel ; elle ne garantit pas encore le déclenchement par un bouton Bluetooth ni le mot de réveil permanent.
+
+
+## Build signé et clé propriétaire
+
+Le workflow produit toujours un APK de débogage. Dès que les quatre secrets de signature sont configurés dans GitHub Actions, il produit également un APK de diffusion signé avec la même clé.
+
+Secrets à créer une seule fois dans **Settings → Secrets and variables → Actions → New repository secret** :
+- `SENSHIN_KEYSTORE_BASE64` : contenu du fichier Base64 privé fourni séparément.
+- `SENSHIN_KEYSTORE_PASSWORD` : mot de passe du keystore.
+- `SENSHIN_KEY_ALIAS` : `senshin-release`.
+- `SENSHIN_KEY_PASSWORD` : mot de passe de la clé.
+
+Le fichier `.p12` original doit rester sauvegardé par le propriétaire dans un emplacement sûr. Ne jamais le committer, ni publier son contenu Base64, ni inscrire les mots de passe dans le code ou les journaux. Le workflow ne téléverse jamais le keystore ; seul l'APK signé est publié comme artefact.
