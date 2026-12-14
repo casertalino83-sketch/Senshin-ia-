@@ -10,8 +10,22 @@ android {
         applicationId = "fr.senshin.ia"
         minSdk = 26
         targetSdk = 35
-        versionCode = 3
-        versionName = "1.0.2"
+        versionCode = 4
+        versionName = "1.0.3"
+    }
+    signingConfigs {
+        create("release") {
+            storeFile = System.getenv("SENSHIN_KEYSTORE_PATH")?.let { file(it) }
+            storePassword = System.getenv("SENSHIN_KEYSTORE_PASSWORD")
+            keyAlias = System.getenv("SENSHIN_KEY_ALIAS")
+            keyPassword = System.getenv("SENSHIN_KEY_PASSWORD")
+        }
+    }
+    buildTypes {
+        getByName("release") {
+            signingConfig = signingConfigs.getByName("release")
+            isMinifyEnabled = false
+        }
     }
     buildFeatures { compose = true }
     compileOptions { sourceCompatibility = JavaVersion.VERSION_17; targetCompatibility = JavaVersion.VERSION_17 }
