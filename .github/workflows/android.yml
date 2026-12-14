@@ -36,10 +36,8 @@ jobs:
         env:
           SENSHIN_KEYSTORE_BASE64: ${{ secrets.SENSHIN_KEYSTORE_BASE64 }}
           SENSHIN_KEYSTORE_PASSWORD: ${{ secrets.SENSHIN_KEYSTORE_PASSWORD }}
-          SENSHIN_KEY_ALIAS: ${{ secrets.SENSHIN_KEY_ALIAS }}
-          SENSHIN_KEY_PASSWORD: ${{ secrets.SENSHIN_KEY_PASSWORD }}
         run: |
-          if [[ -z "$SENSHIN_KEYSTORE_BASE64" || -z "$SENSHIN_KEYSTORE_PASSWORD" || -z "$SENSHIN_KEY_ALIAS" || -z "$SENSHIN_KEY_PASSWORD" ]]; then
+          if [[ -z "$SENSHIN_KEYSTORE_BASE64" || -z "$SENSHIN_KEYSTORE_PASSWORD" ]]; then
             echo "SENSHIN_SIGNING_READY=false" >> "$GITHUB_ENV"
             echo "Signing secrets are not configured; signed release is skipped."
             exit 0
@@ -53,8 +51,6 @@ jobs:
         if: env.SENSHIN_SIGNING_READY == 'true'
         env:
           SENSHIN_KEYSTORE_PASSWORD: ${{ secrets.SENSHIN_KEYSTORE_PASSWORD }}
-          SENSHIN_KEY_ALIAS: ${{ secrets.SENSHIN_KEY_ALIAS }}
-          SENSHIN_KEY_PASSWORD: ${{ secrets.SENSHIN_KEY_PASSWORD }}
         run: gradle --no-daemon assembleRelease
       - name: Upload signed release APK
         if: env.SENSHIN_SIGNING_READY == 'true'
