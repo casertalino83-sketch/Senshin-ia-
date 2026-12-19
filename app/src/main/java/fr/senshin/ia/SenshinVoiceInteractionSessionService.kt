@@ -20,18 +20,25 @@ class SenshinVoiceInteractionSession(context: android.content.Context) : VoiceIn
     override fun onShow(args: android.os.Bundle?, showFlags: Int) {
         super.onShow(args, showFlags)
         val launch = Intent(context, MainActivity::class.java).apply {
-            addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            action = Intent.ACTION_ASSIST
+            addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+            )
             putExtra(MainActivity.EXTRA_START_VOICE, true)
         }
         try {
-            // Android 8+ routes this through the system's assistant activity layer.
-            startAssistantActivity(launch)
+            // Open the ordinary Senshin app task, not the separate assistant overlay task.
+            // MainActivity receives ACTION_ASSIST and starts listening as soon as it resumes.
+            context.startActivity(launch)
             hide()
         } catch (error: Exception) {
-            Log.e("SenshiniaWake", "Échec de startAssistantActivity pour Senshin.", error)
+            Log.e("SenshiniaWake", "Impossible d'ouvrir directement la conversation Senshin.", error)
             try {
-                launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                context.startActivity(launch)
+                // System-managed fallback for Android builds that block direct activity launch.
+                startAssistantActivity(launch)
+                hide()
             } catch (fallbackError: Exception) {
                 Log.e("SenshiniaWake", "Impossible d'ouvrir la conversation Senshin.", fallbackError)
                 WakeWordService.resume(context)
