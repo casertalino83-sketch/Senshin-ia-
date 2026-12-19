@@ -101,8 +101,10 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // The Bluetooth button listener is independent of the experimental wake word.
-        // It stays available after the app UI is backgrounded.
+        // Keep the experimental spoken wake word paused; headset double-tap is separate.
+        getSharedPreferences("senshin_local_data", MODE_PRIVATE)
+            .edit().putBoolean("wake_word_enabled", false).apply()
+        stopService(Intent(this, WakeWordService::class.java))
         HeadsetButtonService.start(this)
         if (intent?.action == Intent.ACTION_DIAL) {
             incomingDialNumber = intent.data?.schemeSpecificPart.orEmpty()
