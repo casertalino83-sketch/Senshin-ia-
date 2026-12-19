@@ -50,3 +50,5 @@ Ne pas changer l'identifiant `fr.senshin.ia` ni remplacer la clé de production 
 <!-- Lock-screen assistant preview build requested. -->
 
 <!-- Rebuild preview for local service notes, voice commands and lock-screen assistant improvements. -->
+
+<!-- Rebuild preview for explicit contact calls via Android permission. -->
