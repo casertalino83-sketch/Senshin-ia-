@@ -62,3 +62,15 @@ Le service de veille consomme de la batterie et doit rester visible dans la noti
 Le workflow GitHub Actions génère l'APK de test `fr.senshin.ia.preview`, signée avec une clé persistante de test. L'icône et le nom affiché sont identiques à ceux prévus pour la diffusion.
 
 La version de production `fr.senshin.ia` nécessite les secrets privés `SENSHIN_KEYSTORE_BASE64` et `SENSHIN_KEYSTORE_PASSWORD` dans GitHub Actions. Ne jamais déposer la clé de production ou son mot de passe dans le dépôt ou dans une conversation.
+
+
+## Correctifs 1.1.1 — Assistant et réveil
+
+- Le lancement depuis l'écran verrouillé démarre maintenant directement `MainActivity` avec `ACTION_ASSIST`, conformément au contrat Android de `onLaunchVoiceAssistFromKeyguard`.
+- La session Assistant utilise `startAssistantActivity` puis masque sa fenêtre vide.
+- Tous les chemins de démarrage et reprise du détecteur micro repassent par `startForeground` ; cela évite de relancer le micro dans un service d'arrière-plan ordinaire.
+- Le détecteur confirme l'état réel du microphone. S'il ne s'initialise pas, la notification affiche une erreur claire et ne prétend pas écouter.
+- Après chaque phrase traitée, la notification peut afficher la transcription locale entendue. Le mot attendu reste **« Senshin »**.
+- Le matcher accepte plusieurs transcriptions françaises courtes possibles, tout en limitant la recherche aux fenêtres courtes pour réduire les réveils accidentels.
+
+Sur POCO/HyperOS, le geste documenté de lancement de l'assistant avec le bouton Marche/Arrêt est un **appui maintenu environ 0,5 seconde** (Paramètres > Paramètres supplémentaires > Raccourcis gestuels > Lancer l'assistant numérique). Le double appui n'est pas le raccourci assistant standard sur ces appareils.
