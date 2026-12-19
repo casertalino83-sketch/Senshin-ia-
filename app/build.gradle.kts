@@ -1,4 +1,3 @@
-import java.util.Base64
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -60,20 +59,3 @@ dependencies {
     implementation("com.alphacephei:vosk-android:0.3.75@aar")
 }
 
-
-val prepareSenshiniaLauncherIcon = tasks.register("prepareSenshiniaLauncherIcon") {
-    val encodedIcon = rootProject.file("ci/senshinia-red-icon.webp.b64")
-    val outputIcon = layout.projectDirectory.file("src/main/res/mipmap-nodpi/ic_launcher.webp")
-    inputs.file(encodedIcon)
-    outputs.file(outputIcon)
-    doLast {
-        val encoded = encodedIcon.readText().trim()
-        val decoded = Base64.getDecoder().decode(encoded)
-        outputIcon.asFile.parentFile.mkdirs()
-        outputIcon.asFile.writeBytes(decoded)
-    }
-}
-
-tasks.named("preBuild").configure {
-    dependsOn(prepareSenshiniaLauncherIcon)
-}
