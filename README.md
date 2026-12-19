@@ -162,3 +162,16 @@ Sur POCO/HyperOS, le geste documenté de lancement de l'assistant avec le bouton
 - La dictée Android ne force plus le mode hors ligne : elle peut utiliser le meilleur moteur français configuré sur le téléphone. Elle demande davantage d'hypothèses et laisse un peu plus de temps pour terminer la phrase.
 - Ces réglages peuvent améliorer la compréhension, mais la qualité réelle dépend du moteur vocal installé, du réseau, du bruit ambiant et du microphone du téléphone. Un test sur le POCO reste obligatoire.
 - Version : `1.2.0` (`versionCode 21`).
+
+
+## Version 1.3.0 — commandes vocales, rappels et IA locale
+
+- Le mode réveil local n'est plus réinitialisé à chaque ouverture de l'application. La préférence utilisateur est conservée entre les sessions.
+- Les commandes vocales peuvent régler l'intervalle des rondes (« toutes les 45 minutes »), régler l'avance d'alerte, annoncer le délai restant et décaler la prochaine ronde.
+- Un rappel ponctuel est programmable à la voix (« rappelle-moi dans 20 minutes de vérifier les accès ») et restauré après redémarrage.
+- La dictée utilise le service vocal Android configuré, avec plusieurs hypothèses et transcription partielle affichée.
+- Les questions libres sont confiées à Gemini Nano via ML Kit Prompt API / Android AICore, avec inférence locale sur l'appareil, sans compte API ni coût par requête.
+- Le modèle IA n'est téléchargé que si le réseau actif n'est pas facturé ; aucune clé secrète ou API distante n'est intégrée.
+- Le POCO X7 Pro est répertorié comme compatible Gemini Nano 2 par Google. L'accès effectif dépend de la version HyperOS, d'AICore, de la configuration matérielle et de l'état du bootloader.
+- Les appels, rondes, rappels et notes restent exécutés par des règles explicites de Senshinia, jamais par décision libre du modèle IA.
+- Version : `1.3.0` (`versionCode 22`).

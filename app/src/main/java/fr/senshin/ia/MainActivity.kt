@@ -43,6 +43,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.launch
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -102,11 +103,11 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        // Keep the experimental spoken wake word paused; headset double-tap is separate.
-        getSharedPreferences("senshin_local_data", MODE_PRIVATE)
-            .edit().putBoolean("wake_word_enabled", false).apply()
-        stopService(Intent(this, WakeWordService::class.java))
+        // Preserve the user's hands-free wake-word preference between app launches.
+        // SenshinScreen starts the foreground service only if the saved preference,
+        // assistant role, model availability and microphone permission are all valid.
         HeadsetButtonService.start(this)
+        restoreOneShotReminder(this)
         if (intent?.action == Intent.ACTION_DIAL) {
             incomingDialNumber = intent.data?.schemeSpecificPart.orEmpty()
             dialerPageRequested = true
@@ -219,7 +220,10 @@ private fun SenshinScreen(context: Context) {
     val chat = remember {
         mutableStateListOf(ChatMessage(false, "Bonjour. Je suis Senshin. Je peux gérer tes rondes, tes notes et quelques commandes vocales."))
     }
-    var spokenReply by remember { mutableStateOf("Je suis prête. Appuie sur le bouton pour me parler.") }
+    var spokenReply by remember { mutableStateOf("Je suis prête. Dis « Senshin » ou utilise le double appui de tes écouteurs pour me parler.") }
+    val aiScope = rememberCoroutineScope()
+    val localAi = remember { SenshinLocalAi(context) }
+    var aiBusy by remember { mutableStateOf(false) }
     var callPromptFinished by remember { mutableStateOf(false) }
     var callPromptVersion by remember { mutableIntStateOf(0) }
     var confirmationAttempts by remember { mutableIntStateOf(0) }
@@ -228,6 +232,9 @@ private fun SenshinScreen(context: Context) {
     }
     DisposableEffect(tts) {
         onDispose { tts.stop(); tts.shutdown(); ttsLanguageReady = false }
+    }
+    DisposableEffect(localAi) {
+        onDispose { localAi.close() }
     }
     LaunchedEffect(tts) {
         tts.language = Locale.FRANCE
@@ -259,6 +266,61 @@ private fun SenshinScreen(context: Context) {
             callPromptVersion++
         }
         if (ttsLanguageReady) tts.speak(message, TextToSpeech.QUEUE_FLUSH, null, "senshin-reply")
+    }
+    fun askLocalAi(question: String) {
+        if (aiBusy) {
+            status = "Je termine déjà une réponse. Réessaie juste après."
+            speak(status)
+            return
+        }
+        val recentHistory = chat.dropLast(1).takeLast(8).map { it.fromUser to it.text }
+        aiBusy = true
+        status = "Je réfléchis sur le téléphone…"
+        aiScope.launch {
+            try {
+                when (val result = localAi.answer(question, recentHistory) { progress ->
+                    status = progress
+                }) {
+                    is SenshinAiResult.Answer -> {
+                        status = result.text
+                        chat.add(ChatMessage(false, result.text))
+                        speak(result.text)
+                    }
+                    is SenshinAiResult.Info -> {
+                        status = result.message
+                        chat.add(ChatMessage(false, result.message))
+                        speak(result.message)
+                    }
+                }
+            } catch (error: Exception) {
+                android.util.Log.e("SenshinAI", "Réponse IA locale impossible.", error)
+                status = "Je n'arrive pas à répondre pour le moment. Vérifie que le modèle IA du téléphone est prêt."
+                chat.add(ChatMessage(false, status))
+                speak(status)
+            } finally {
+                aiBusy = false
+            }
+        }
+    }
+    fun prepareLocalAi() {
+        if (aiBusy) return
+        aiBusy = true
+        status = "Vérification de l'IA locale…"
+        aiScope.launch {
+            try {
+                val message = localAi.prepare { progress -> status = progress }
+                status = message ?: "L'IA locale est prête. Tu peux maintenant me poser des questions naturellement."
+                chat.add(ChatMessage(false, status))
+                speak(status)
+            } catch (error: Exception) {
+                android.util.Log.e("SenshinAI", "Préparation de Gemini Nano impossible.", error)
+                status = "La préparation de l'IA locale a échoué. Vérifie les mises à jour Android et AICore."
+                chat.add(ChatMessage(false, status))
+                speak(status)
+            } finally {
+                aiBusy = false
+            }
+        }
     }
     fun saveNote(raw: String) {
         val cleanedStart = raw.trim()
@@ -455,13 +517,15 @@ private fun SenshinScreen(context: Context) {
         if (asksMunicipalPolice) {
             val municipalContact = phoneBookContacts.firstOrNull {
                 contactNameMatches("police municipale", it.name)
-            } ?: contacts.firstOrNull {
-                normalizeContactName(it.name).contains("police municipale")
-            } ?: personalContacts.firstOrNull {
-                normalizeContactName(it.name).contains("police municipale")
-            }
+            }?.let { it.phone to it.name }
+                ?: contacts.firstOrNull {
+                    normalizeContactName(it.name).contains("police municipale")
+                }?.let { it.phone to it.name }
+                ?: personalContacts.firstOrNull {
+                    normalizeContactName(it.name).contains("police municipale")
+                }?.let { it.phone to it.name }
             if (municipalContact != null) {
-                requestCall(municipalContact.phone, municipalContact.name)
+                requestCall(municipalContact.first, municipalContact.second)
             } else {
                 status = "Je ne trouve pas de contact Police municipale enregistré. Ajoute le numéro de la commune où tu travailles."
                 chat.add(ChatMessage(false, status))
@@ -497,6 +561,129 @@ private fun SenshinScreen(context: Context) {
                 else -> "les urgences, 112"
             }
             requestCall(number, label)
+            return
+        }
+
+        val requestedDuration = extractDurationMinutes(command)
+
+        val isOneShotReminder = requestedDuration != null &&
+            (command.contains("rappelle moi dans") || command.contains("rappelle-moi dans") ||
+                command.contains("rappel dans") || command.contains("préviens moi dans") ||
+                command.contains("previens moi dans"))
+        if (isOneShotReminder) {
+            val minutes = requestedDuration ?: return
+            val durationUnit = Regex("""\b(minutes?|mins?|min|mn|heures?|h)\b""").find(command)
+            var reminderText = durationUnit?.let { command.substring(it.range.last + 1) }.orEmpty()
+                .trim().trimStart(',', ':', '-', ' ')
+                .replace(Regex("""^(?:de|d'|que)\s*"""), "")
+                .trim()
+            if (reminderText.isBlank()) reminderText = "Ton rappel"
+            scheduleOneShotReminder(context, minutes, reminderText)
+            status = "C'est noté. Je te rappellerai dans $minutes minute(s) : $reminderText."
+            chat.add(ChatMessage(false, status))
+            speak(status)
+            return
+        }
+
+        val asksNextRoundTime = command.contains("prochaine ronde") &&
+            (command.contains("combien") || command.contains("quand") ||
+                command.contains("à quelle heure") || command.contains("a quelle heure"))
+        if (asksNextRoundTime) {
+            val nextTarget = prefs.getLong(KEY_NEXT_TARGET, 0L)
+            status = when {
+                !active || nextTarget <= 0L -> "Les rappels de ronde ne sont pas activés."
+                nextTarget <= System.currentTimeMillis() -> "Ta prochaine ronde est prévue maintenant."
+                else -> {
+                    val remaining = TimeUnit.MILLISECONDS.toMinutes(nextTarget - System.currentTimeMillis()).coerceAtLeast(1L)
+                    "Ta prochaine ronde est prévue dans environ $remaining minute(s), à " +
+                        SimpleDateFormat("HH:mm", Locale.FRANCE).format(Date(nextTarget)) + "."
+                }
+            }
+            chat.add(ChatMessage(false, status))
+            speak(status)
+            return
+        }
+
+        val isRoundShift = requestedDuration != null && command.contains("prochaine ronde") &&
+            (command.contains("décale") || command.contains("decale") ||
+                command.contains("reporte") || command.contains("avance"))
+        if (isRoundShift) {
+            val minutes = requestedDuration ?: return
+            val nextTarget = prefs.getLong(KEY_NEXT_TARGET, 0L)
+            if (!active || nextTarget <= 0L) {
+                status = "Les rondes ne sont pas activées. Je ne peux pas décaler la prochaine."
+            } else {
+                val direction = if (command.contains("avance")) -1L else 1L
+                val shifted = nextTarget + direction * TimeUnit.MINUTES.toMillis(minutes.toLong())
+                prefs.edit().putLong(KEY_NEXT_TARGET, shifted).apply()
+                cancelAlarm(context)
+                scheduleAt(context, (shifted - TimeUnit.MINUTES.toMillis(advance.toLong()))
+                    .coerceAtLeast(System.currentTimeMillis() + 1_000L))
+                status = "C'est fait. La prochaine ronde est décalée de $minutes minute(s)."
+            }
+            chat.add(ChatMessage(false, status))
+            speak(status)
+            return
+        }
+
+        val isAdvanceRequest = requestedDuration != null && command.contains("avant") &&
+            (command.contains("préviens") || command.contains("previens") ||
+                command.contains("alerte") || command.contains("rappelle"))
+        if (isAdvanceRequest) {
+            val minutes = requestedDuration ?: return
+            if (minutes > (interval - 1).coerceAtLeast(0)) {
+                status = "L'avance doit être comprise entre 0 et " + (interval - 1).coerceAtLeast(0) + " minute(s)."
+            } else {
+                advance = minutes
+                prefs.edit().putInt(KEY_ADVANCE, advance).apply()
+                if (active) {
+                    val nextTarget = prefs.getLong(KEY_NEXT_TARGET, 0L)
+                    if (nextTarget > 0L) {
+                        cancelAlarm(context)
+                        scheduleAt(context, (nextTarget - TimeUnit.MINUTES.toMillis(advance.toLong()))
+                            .coerceAtLeast(System.currentTimeMillis() + 1_000L))
+                    }
+                }
+                status = "D'accord. Je te préviendrai $advance minute(s) avant chaque ronde."
+            }
+            chat.add(ChatMessage(false, status))
+            speak(status)
+            return
+        }
+
+        val isRoundIntervalRequest = requestedDuration != null &&
+            (command.contains("rondes") || command.contains("rappels")) &&
+            (command.contains("toutes les") || command.contains("chaque") ||
+                command.contains("intervalle") || command.contains("tous les"))
+        if (isRoundIntervalRequest) {
+            val minutes = requestedDuration ?: return
+            if (minutes !in 1..1440) {
+                status = "L'intervalle doit être compris entre 1 minute et 24 heures."
+            } else {
+                interval = minutes
+                custom = minutes.toString()
+                if (advance >= interval) advance = (interval - 1).coerceAtLeast(0)
+                prefs.edit().putInt(KEY_INTERVAL, interval).putInt(KEY_ADVANCE, advance).apply()
+                val shouldStart = command.contains("lance") || command.contains("démarre") ||
+                    command.contains("demarre") || command.contains("active") || command.contains("commence")
+                if (active || shouldStart) {
+                    prefs.edit().putBoolean(KEY_ACTIVE, true).apply()
+                    scheduleFirstRound(context, interval, advance)
+                    active = true
+                    status = "C'est réglé. Les rondes reviennent toutes les $interval minutes, avec une alerte $advance minute(s) avant."
+                } else {
+                    status = "Intervalle réglé sur $interval minutes, avec une alerte $advance minute(s) avant. Dis « démarre mes rondes » pour activer les rappels."
+                }
+            }
+            chat.add(ChatMessage(false, status))
+            speak(status)
+            return
+        }
+
+        if (command.contains("prépare l'ia") || command.contains("prepare l'ia") ||
+            command.contains("active l'ia locale") || command.contains("télécharge l'ia") ||
+            command.contains("telecharge l'ia")) {
+            prepareLocalAi()
             return
         }
 
@@ -648,10 +835,12 @@ private fun SenshinScreen(context: Context) {
 
             command.contains("démarre les rondes") || command.contains("demarre les rondes") ||
                 command.contains("active les rondes") || command.contains("démarre les rappels") ||
-                command.contains("active les rappels") -> startRounds()
+                command.contains("active les rappels") || command == "lance mes rondes" ||
+                command == "commence mes rondes" -> startRounds()
 
             command.contains("arrête les rondes") || command.contains("arrete les rondes") ||
-                command.contains("arrête les rappels") || command.contains("arrete les rappels") -> stopRounds()
+                command.contains("arrête les rappels") || command.contains("arrete les rappels") ||
+                command.contains("stoppe les rondes") || command.contains("stoppe les rappels") -> stopRounds()
 
             command.contains("ouvre les rondes") || command.contains("ouvre mes rondes") -> {
                 selectedTab = SenshinTab.ROUNDS
@@ -702,9 +891,9 @@ private fun SenshinScreen(context: Context) {
 
             command.contains("que peux-tu faire") || command.contains("qu'est-ce que tu sais faire") ||
                 command == "aide" || command.contains("quelles sont tes commandes") -> {
-                status = "Commandes : « note dans la main courante… », « lis mes notes », « retrouve la note sur… », « quelle heure est-il ? », « démarre les rondes », « arrête les rondes », « ouvre les outils », « appelle mon PC », « appelle la police ». Pour le PC, l'appel direct nécessite une autorisation ; pour la police, j'ouvre le composeur système."
+                status = "Tu peux me parler naturellement : « bonjour », poser une question, « démarre les rondes toutes les 45 minutes », « préviens-moi 5 minutes avant », « dans combien de temps est ma prochaine ronde ? », « décale la prochaine ronde de 10 minutes », « rappelle-moi dans 20 minutes de vérifier les accès », « note dans la main courante… », « lis mes notes », « appelle mon PC », « appelle les forces de l'ordre » ou « appelle la police municipale ». Dis aussi « prépare l'IA » pour installer l'IA locale sur le Wi-Fi."
                 chat.add(ChatMessage(false, status))
-                speak("Je peux enregistrer et relire tes notes de service, donner l'heure, gérer les rondes et ouvrir le composeur d'urgence.")
+                speak("Je peux répondre à tes questions avec mon intelligence artificielle locale, gérer tes rondes, tes rappels, tes notes et tes appels. Tu peux me parler normalement.")
             }
 
             command.contains("merci") -> {
@@ -720,11 +909,7 @@ private fun SenshinScreen(context: Context) {
                 openChatGpt(context)
             }
 
-            else -> {
-                status = "Je n'ai pas encore de réponse locale fiable pour cette question. Je ne t'envoie plus automatiquement vers ChatGPT. Tu peux me demander l'heure, les rondes, tes notes ou dire « aide » pour voir mes commandes."
-                chat.add(ChatMessage(false, status))
-                speak("Je n'ai pas encore cette réponse. Dis aide pour voir ce que je sais faire, ou commence par note pour enregistrer un fait.")
-            }
+            else -> askLocalAi(message)
         }
     }
 
@@ -732,28 +917,20 @@ private fun SenshinScreen(context: Context) {
         processMessage(raw, fromVoice, alternatives, confidence)
     }
     var isListening by remember { mutableStateOf(false) }
-    val onDeviceRecognitionAvailable = remember {
-        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-            SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
-    }
     val speechRecognizer = remember {
         try {
-            when {
-                onDeviceRecognitionAvailable ->
-                    SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
-                SpeechRecognizer.isRecognitionAvailable(context) ->
-                    SpeechRecognizer.createSpeechRecognizer(context)
-                else -> null
-            }
+            if (SpeechRecognizer.isRecognitionAvailable(context)) {
+                SpeechRecognizer.createSpeechRecognizer(context)
+            } else null
         } catch (_: Exception) { null }
     }
     DisposableEffect(speechRecognizer) {
         speechRecognizer?.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) {
                 isListening = true
-                status = "J'écoute…"
+                status = "Micro actif. Je t'écoute…"
             }
-            override fun onBeginningOfSpeech() { status = "Je t'écoute." }
+            override fun onBeginningOfSpeech() { status = "Je t'écoute. Parle naturellement." }
             override fun onRmsChanged(rmsdB: Float) {}
             override fun onBufferReceived(buffer: ByteArray?) {}
             override fun onEndOfSpeech() { status = "Je traite ta demande…" }
@@ -782,7 +959,7 @@ private fun SenshinScreen(context: Context) {
                             .trim().trimEnd('.', '!', '?', ',') in confirmationWords
                     }
                 } else null
-                val spoken = (selectedCandidate ?: candidates.firstOrNull()).orEmpty().trim()
+                val spoken = (selectedCandidate ?: chooseBestVoiceCandidate(candidates)).trim()
                 val selectedIndex = candidates.indexOf(spoken).takeIf { it >= 0 } ?: 0
                 val confidence = results?.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES)?.getOrNull(selectedIndex)
                 if (spoken.isNotBlank()) {
@@ -795,7 +972,14 @@ private fun SenshinScreen(context: Context) {
                     speak(status)
                 }
             }
-            override fun onPartialResults(partialResults: Bundle?) {}
+            override fun onPartialResults(partialResults: Bundle?) {
+                val partial = partialResults
+                    ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
+                    ?.firstOrNull()
+                    ?.trim()
+                    .orEmpty()
+                if (partial.isNotBlank()) status = "J'entends : $partial"
+            }
             override fun onEvent(eventType: Int, params: Bundle?) {}
         })
         onDispose {
@@ -1012,7 +1196,7 @@ private fun SenshinScreen(context: Context) {
                     chat.add(ChatMessage(false, status))
                 }
                 speechRecognizer == null -> {
-                    status = "La reconnaissance française hors ligne n'est pas disponible. Aucun appel n'est lancé."
+                    status = "La reconnaissance vocale n'est pas disponible sur ce téléphone. Aucun appel n'est lancé."
                     chat.add(ChatMessage(false, status))
                 }
                 confirmationAttempts < 3 -> {
@@ -2064,6 +2248,135 @@ private fun loadPhoneBookContacts(context: Context): List<PhoneBookContact> {
     }
 }
 
+private fun chooseBestVoiceCandidate(candidates: List<String>): String {
+    if (candidates.isEmpty()) return ""
+    val actionWords = listOf(
+        "appelle", "appeler", "police", "gendarmes", "gendarmerie", "forces de l'ordre",
+        "ronde", "rondes", "rappel", "rappelle", "minutes", "heure", "note",
+        "main courante", "bonjour", "salut", "bonsoir", "quelle heure", "quelle date",
+        "prochaine", "décale", "decale", "préviens", "previens", "ouvre", "arrête",
+        "arrete", "démarre", "demarre", "prépare l'ia", "prepare l'ia"
+    )
+    return candidates.firstOrNull { candidate ->
+        val normalized = normalizeContactName(candidate)
+        actionWords.any { normalized.contains(normalizeContactName(it)) }
+    } ?: candidates.first()
+}
+
+private fun parseFrenchNumberWords(raw: String): Int? {
+    val value = normalizeContactName(raw)
+    val direct = mapOf(
+        "zero" to 0, "un" to 1, "une" to 1, "deux" to 2, "trois" to 3,
+        "quatre" to 4, "cinq" to 5, "six" to 6, "sept" to 7, "huit" to 8,
+        "neuf" to 9, "dix" to 10, "onze" to 11, "douze" to 12, "treize" to 13,
+        "quatorze" to 14, "quinze" to 15, "seize" to 16, "dix sept" to 17,
+        "dix huit" to 18, "dix neuf" to 19, "vingt" to 20, "trente" to 30,
+        "quarante" to 40, "cinquante" to 50, "soixante" to 60
+    )
+    direct[value]?.let { return it }
+    val parts = value.split(" ").filter { it.isNotBlank() }
+    if (parts.size == 2) {
+        val tens = direct[parts[0]] ?: return null
+        val unit = direct[parts[1]] ?: return null
+        if (tens in 20..60 && unit in 1..9) return tens + unit
+        if (tens == 60 && unit in 10..19) return 60 + unit
+    }
+    if (value == "soixante dix") return 70
+    if (value == "quatre vingt") return 80
+    if (value == "quatre vingt dix") return 90
+    return null
+}
+
+private fun extractDurationMinutes(command: String): Int? {
+    val unit = Regex("""\b(minutes?|mins?|min|mn|heures?|h)\b""").find(command) ?: return null
+    val beforeUnit = command.substring(0, unit.range.first).trim()
+    val numeric = Regex("""(\d{1,4})\s*$""").find(beforeUnit)
+    val rawNumber = if (numeric != null) {
+        numeric.groupValues[1].toIntOrNull()
+    } else {
+        val tokens = beforeUnit.split(Regex("""[\s-]+""")).filter { it.isNotBlank() }
+        (minOf(3, tokens.size) downTo 1).asSequence()
+            .mapNotNull { count -> parseFrenchNumberWords(tokens.takeLast(count).joinToString(" ")) }
+            .firstOrNull()
+    } ?: return null
+    val multiplier = if (unit.value.startsWith("heure") || unit.value == "h") 60 else 1
+    return (rawNumber * multiplier).takeIf { it in 1..1440 }
+}
+
+private const val KEY_ONE_SHOT_TEXT = "one_shot_reminder_text"
+private const val KEY_ONE_SHOT_AT = "one_shot_reminder_at"
+private const val ONE_SHOT_REQUEST_CODE = 2
+private const val ONE_SHOT_CHANNEL_ID = "senshin_one_shot"
+
+private fun scheduleOneShotReminder(context: Context, minutes: Int, message: String) {
+    val triggerAt = System.currentTimeMillis() + TimeUnit.MINUTES.toMillis(minutes.toLong())
+    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        .putLong(KEY_ONE_SHOT_AT, triggerAt)
+        .putString(KEY_ONE_SHOT_TEXT, message)
+        .apply()
+    scheduleOneShotAt(context, triggerAt)
+}
+
+private fun scheduleOneShotAt(context: Context, triggerAt: Long) {
+    val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+    val pending = PendingIntent.getBroadcast(
+        context,
+        ONE_SHOT_REQUEST_CODE,
+        Intent(context, OneShotReminderReceiver::class.java),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !manager.canScheduleExactAlarms()) {
+        manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
+    } else {
+        manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
+    }
+}
+
+private fun restoreOneShotReminder(context: Context) {
+    val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    val triggerAt = prefs.getLong(KEY_ONE_SHOT_AT, 0L)
+    if (triggerAt > System.currentTimeMillis()) {
+        scheduleOneShotAt(context, triggerAt)
+    } else if (triggerAt != 0L) {
+        prefs.edit().remove(KEY_ONE_SHOT_AT).remove(KEY_ONE_SHOT_TEXT).apply()
+    }
+}
+
+class OneShotReminderReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val message = prefs.getString(KEY_ONE_SHOT_TEXT, "Ton rappel Senshin").orEmpty()
+        prefs.edit().remove(KEY_ONE_SHOT_AT).remove(KEY_ONE_SHOT_TEXT).apply()
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            context.getSystemService(NotificationManager::class.java).createNotificationChannel(
+                NotificationChannel(ONE_SHOT_CHANNEL_ID, "Rappels personnels Senshin", NotificationManager.IMPORTANCE_HIGH)
+            )
+        }
+        val openApp = PendingIntent.getActivity(
+            context, ONE_SHOT_REQUEST_CODE,
+            Intent(context, MainActivity::class.java).apply {
+                action = Intent.ACTION_MAIN
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(context, ONE_SHOT_CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
+            .setContentTitle("Senshinia — rappel")
+            .setContentText(message.ifBlank { "Ton rappel est arrivé." })
+            .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_REMINDER)
+            .setAutoCancel(true)
+            .setContentIntent(openApp)
+            .build()
+        if (Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED
+        ) {
+            context.getSystemService(NotificationManager::class.java).notify(1002, notification)
+        }
+    }
+}
+
 private fun normalizeContactName(value: String): String {
     val decomposed = java.text.Normalizer.normalize(value.lowercase(Locale.FRANCE), java.text.Normalizer.Form.NFD)
     return decomposed.replace(Regex("\\p{Mn}+"), "")
@@ -2178,6 +2491,9 @@ class RoundAlarmReceiver : BroadcastReceiver() {
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED) restoreRoundAlarm(context)
+        if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
+            restoreRoundAlarm(context)
+            restoreOneShotReminder(context)
+        }
     }
 }

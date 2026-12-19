@@ -51,3 +51,15 @@ Dernière mise à jour : 19 décembre 2026
 - Écoute Android : ne plus imposer la reconnaissance hors ligne ; demander des hypothèses supplémentaires et un délai de fin de phrase plus tolérant.
 - À tester impérativement sur POCO : mot de réveil « Senshin », dictée dans une pièce calme puis bruyante, appels vers 17 et vers le contact municipal. Le code ne peut pas mesurer la sensibilité réelle du micro sans essai physique.
 - La réponse « oui » seule doit confirmer un appel ; « non » annule.
+
+
+## Version 1.3.0 — mains libres prioritaire et IA locale
+- Point de départ : commit `2fe070c88681bb62ee01b715fc1a8065e07da00b`, version 1.2.0 ; la CI échouait sur le type mixte du contact municipal.
+- Correction du type de contact municipal par normalisation en paire (numéro, nom).
+- Suppression du reset de `wake_word_enabled` et de l'arrêt du détecteur dans `MainActivity.onCreate` : le choix du mode mains libres reste persistant après ouverture/fermeture de l'application.
+- Dictée : recours au SpeechRecognizer Android configuré, davantage d'hypothèses et transcription partielle affichée.
+- Ajout des commandes vocales pour intervalle de rondes, avance, heure de la prochaine ronde, décalage de la prochaine ronde et rappels ponctuels.
+- Ajout Gemini Nano via ML Kit Prompt API 1.0.0 / Android AICore. IA locale sans serveur, clé API ou facturation par requête ; le modèle se télécharge uniquement sur un réseau non facturé.
+- Limite : compatibilité documentée POCO X7 Pro, mais AICore/HyperOS et démarrage mains libres restent à tester sur l'appareil réel.
+- Le modèle IA répond aux questions ; il ne déclenche jamais directement un appel ou une action de service.
+- Continuité : voir `.senshinia/CONTINUITY.md`. Ce fichier est hors de l'application, non embarqué dans l'APK ; le dépôt public n'est pas un espace privé.

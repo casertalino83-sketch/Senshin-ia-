@@ -10,8 +10,8 @@ android {
         applicationId = "fr.senshin.ia"
         minSdk = 26
         targetSdk = 35
-        versionCode = 21
-        versionName = "1.2.0"
+        versionCode = 22
+        versionName = "1.3.0"
         manifestPlaceholders["appLabel"] = "Senshinia"
     }
     signingConfigs {
@@ -57,5 +57,6 @@ dependencies {
     debugImplementation("androidx.compose.ui:ui-tooling")
     implementation("net.java.dev.jna:jna:5.18.1@aar")
     implementation("com.alphacephei:vosk-android:0.3.75@aar")
+    implementation("com.google.mlkit:genai-prompt:1.0.0")
 }
 

@@ -1,0 +1,39 @@
+# Senshinia — journal de continuité technique
+
+Dernière mise à jour : 2026-12-19
+
+Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. Il sert de journal de reprise de l'assistant entre les conversations. Attention : le dépôt GitHub est public, donc ce fichier n'est pas secret et toute personne consultant le dépôt peut le lire. Ne jamais y placer de clé API, mot de passe, note de service réelle, numéro privé ou donnée sensible.
+
+## Reprise
+- Dépôt : https://github.com/casertalino83-sketch/Senshin-ia-
+- Branche : `android-native`
+- Version du chantier : 1.3.0 / versionCode 22
+- Objectif prioritaire : piloter Senshinia entièrement à la voix, téléphone en poche.
+- Journal de référence : `PROJECT_STATUS.md`
+- Android : toujours modifier `android-native`, jamais `main`.
+
+## Fonctionnalités ciblées
+- Mot de réveil « Senshin » via Vosk et service micro en premier plan.
+- Préférence d'écoute persistante entre les lancements.
+- Dictée française via moteur SpeechRecognizer Android configuré, alternatives et transcription partielle.
+- Gemini Nano / AICore sur l'appareil, sans clé API ni facturation par requête.
+- Rappels de ronde et rappels ponctuels à la voix.
+- Appels strictement différenciés : forces de l'ordre 17, police municipale via contact enregistré, pompiers 18, SAMU 15, urgences 112.
+- Interface d'appel dédiée.
+- L'IA ne déclenche jamais directement les appels ou actions de service.
+
+## Tests réels POCO X7 Pro
+1. Autoriser microphone et notifications, sélectionner Senshinia comme assistant Android.
+2. Télécharger le modèle Vosk et activer « Écoute locale » ; fermer/réouvrir l'application et vérifier que le mode reste actif.
+3. Écran éteint : dire « Senshin », vérifier ouverture accueil, prise de commande et reprise de l'écoute.
+4. Essayer commandes rondes avec nombres en chiffres et nombres parlés ; tester les rappels ponctuels.
+5. Contrôler AICore/Gemini Nano, téléchargement Wi-Fi et questions de suivi.
+6. Tester confirmation « oui » / « non » sans appeler un numéro d'urgence réel.
+7. Tester double appui des écouteurs. Un raccourci double appui du bouton Marche/Arrêt peut être réservé par HyperOS et n'est pas interceptable par une application normale.
+
+## Règles de livraison
+- Vérifier le head exact avant chaque modification.
+- Incrémenter versionCode/versionName.
+- Mettre à jour README et PROJECT_STATUS.md.
+- Lancer la CI, lire les logs, corriger les échecs et vérifier l'APK avant de le partager.
+- Ne pas prétendre avoir testé le micro ou un geste physique sans accès au téléphone.
