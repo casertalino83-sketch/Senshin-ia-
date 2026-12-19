@@ -50,10 +50,24 @@ class SenshinVoiceInteractionService : VoiceInteractionService() {
     override fun onLaunchVoiceAssistFromKeyguard() {
         super.onLaunchVoiceAssistFromKeyguard()
         val launch = android.content.Intent(this, MainActivity::class.java).apply {
-            addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK or android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            addFlags(
+                android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
+                    android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP
+            )
             putExtra(MainActivity.EXTRA_START_VOICE, true)
         }
-        startActivity(launch)
+        try {
+            startActivity(launch)
+        } catch (error: Exception) {
+            Log.e("SenshiniaWake", "Impossible d'ouvrir Senshin depuis l'écran verrouillé.", error)
+        }
+    }
+
+    override fun onShowSessionFailed(args: Bundle) {
+        super.onShowSessionFailed(args)
+        Log.e("SenshiniaWake", "Android n'a pas réussi à afficher la session Assistant.")
+        WakeWordService.resume(this)
     }
 
     override fun onShutdown() {
