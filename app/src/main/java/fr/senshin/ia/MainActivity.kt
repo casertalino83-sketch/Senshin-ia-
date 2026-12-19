@@ -325,7 +325,7 @@ private fun SenshinScreen(context: Context) {
 
             command.contains("que peux-tu faire") || command.contains("qu'est-ce que tu sais faire") ||
                 command == "aide" || command.contains("quelles sont tes commandes") -> {
-                status = "Commandes : « note dans la main courante… », « lis mes notes », « retrouve la note sur… », « quelle heure est-il ? », « démarre les rondes », « arrête les rondes », « ouvre les outils », « appelle la police ». Pour un appel, j'ouvre le composeur ; l'appel doit être confirmé dans l'application Téléphone."
+                status = "Commandes : « note dans la main courante… », « lis mes notes », « retrouve la note sur… », « quelle heure est-il ? », « démarre les rondes », « arrête les rondes », « ouvre les outils », « appelle mon PC », « appelle la police ». Pour le PC, l'appel direct nécessite une autorisation ; pour la police, j'ouvre le composeur système."
                 chat.add(ChatMessage(false, status))
                 speak("Je peux enregistrer et relire tes notes de service, donner l'heure, gérer les rondes et ouvrir le composeur d'urgence.")
             }
@@ -694,7 +694,7 @@ private fun ToolsPage(
         Text("Outils", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Card(Modifier.fillMaxWidth()) { Text(status, Modifier.padding(14.dp), style = MaterialTheme.typography.bodyMedium) }
         Text("Urgence", style = MaterialTheme.typography.titleLarge)
-        Text("Chaque bouton demande confirmation puis ouvre le composeur. Aucun appel n'est lancé automatiquement.")
+        Text("Le 17 et le 112 ouvrent le composeur système : tu valides l'appel dans Téléphone. Le PC ou un contact enregistré peut être appelé directement après autorisation Android.")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { onDial("112") }, modifier = Modifier.weight(1f)) { Text("112") }
             OutlinedButton(onClick = { onDial("17") }, modifier = Modifier.weight(1f)) { Text("Police 17") }
@@ -706,7 +706,7 @@ private fun ToolsPage(
         HorizontalDivider()
         Text("Contact de confiance", style = MaterialTheme.typography.titleLarge)
         OutlinedTextField(value = trustName, onValueChange = onNameChange, label = { Text("Nom du contact") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = trustPhone, onValueChange = onPhoneChange, label = { Text("Numéro de téléphone") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = trustPhone, onValueChange = onPhoneChange, label = { Text("Numéro du PC / contact") }, singleLine = true, modifier = Modifier.fillMaxWidth())
         Button(onClick = onSaveContact, modifier = Modifier.fillMaxWidth()) { Text("Enregistrer le contact") }
         OutlinedButton(onClick = onCallContact, enabled = trustPhone.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
             Text(if (trustName.isBlank()) "Appeler le contact enregistré" else "Appeler $trustName")
