@@ -56,3 +56,5 @@ Ne pas changer l'identifiant `fr.senshin.ia` ni remplacer la clé de production 
 <!-- Rebuild after Compose compile fix. -->
 
 <!-- Rebuild after command-prefix routing fix. -->
+
+<!-- Rebuild after call-flow UI wording update. -->
