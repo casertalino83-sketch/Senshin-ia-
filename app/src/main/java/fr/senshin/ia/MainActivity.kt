@@ -764,6 +764,22 @@ private fun shareNotes(context: Context, notes: List<QuickNote>) {
     catch (_: Exception) { }
 }
 
+private fun startContactCall(context: Context, number: String) {
+    val digits = number.filter { it.isDigit() }
+    val emergencyNumbers = setOf("15", "17", "18", "112", "114", "115", "119", "191", "196")
+    if (digits in emergencyNumbers) {
+        openDialer(context, number)
+        return
+    }
+    try {
+        context.startActivity(Intent(Intent.ACTION_CALL, Uri.fromParts("tel", number, null)))
+    } catch (_: SecurityException) {
+        openDialer(context, number)
+    } catch (_: Exception) {
+        openDialer(context, number)
+    }
+}
+
 private fun openDialer(context: Context, number: String) {
     if (number.isBlank()) return
     try { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null))) } catch (_: Exception) { }
