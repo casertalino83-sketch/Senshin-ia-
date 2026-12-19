@@ -443,8 +443,6 @@ private fun SenshinScreen(context: Context) {
             return
         }
         val emergency = digits in setOf("15", "17", "18", "112", "114", "115", "119", "191", "196")
-        callPromptFinished = false
-        confirmationAttempts = 0
         pendingCall = PendingCall(number, label, emergency)
         status = "Je vais appeler $label. Dis simplement « oui » pour lancer l'appel, ou « non » pour annuler."
         chat.add(ChatMessage(false, status))
