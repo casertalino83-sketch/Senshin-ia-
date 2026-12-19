@@ -719,14 +719,21 @@ private fun SenshinScreen(context: Context) {
                 SenshinTab.TOOLS -> ToolsPage(
                     modifier = Modifier.padding(innerPadding),
                     status = status,
-                    trustName = trustName, trustPhone = trustPhone,
-                    onNameChange = { trustName = it }, onPhoneChange = { trustPhone = it.filter { ch -> ch.isDigit() || ch == '+' || ch == ' ' }.take(20) },
-                    onSaveContact = {
-                        prefs.edit().putString("trust_contact_name", trustName.trim()).putString("trust_contact_phone", trustPhone.trim()).apply()
-                        status = "Contact enregistré sur le téléphone."
+                    contacts = contacts,
+                    contactName = contactNameInput,
+                    contactPhone = contactPhoneInput,
+                    dialNumber = dialNumber,
+                    onContactNameChange = { contactNameInput = it },
+                    onContactPhoneChange = { contactPhoneInput = it.filter { ch -> ch.isDigit() || ch == '+' || ch == ' ' }.take(20) },
+                    onAddContact = { addWorkContact() },
+                    onCallContact = { requestCall(it.phone, it.name) },
+                    onDeleteContact = { contacts.remove(it); persistWorkContacts(context, contacts); status = "Contact supprimé." },
+                    onDialNumberChange = { dialNumber = it.filter { ch -> ch.isDigit() || ch == '+' || ch == ' ' }.take(20) },
+                    onCallNumber = { if (dialNumber.isNotBlank()) requestCall(dialNumber, "le numéro $dialNumber") },
+                    onDial = { number ->
+                        val label = when (number) { "17" -> "la police, 17"; "18" -> "les pompiers, 18"; "15" -> "le SAMU, 15"; else -> "les secours, 112" }
+                        requestCall(number, label)
                     },
-                    onCallContact = { callSavedContact() },
-                    onDial = { number -> openDialer(context, number); status = "Composeur ouvert sur le $number." },
                     onShareLocation = {
                         val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
                         val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -738,13 +745,10 @@ private fun SenshinScreen(context: Context) {
                             val roleManager = if (Build.VERSION.SDK_INT >= 29) context.getSystemService(RoleManager::class.java) else null
                             if (roleManager != null && roleManager.isRoleAvailable(RoleManager.ROLE_ASSISTANT)) {
                                 assistantRoleLauncher.launch(roleManager.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT))
-                            } else {
-                                openAssistantSettings()
-                            }
-                        } catch (_: Exception) {
-                            openAssistantSettings()
-                        }
-                    }
+                            } else openAssistantSettings()
+                        } catch (_: Exception) { openAssistantSettings() }
+                    },
+                    onSetDialer = { requestDialerRole() }
                 )
             }
         }
@@ -882,16 +886,52 @@ private fun NotesPage(
 
 @Composable
 private fun ToolsPage(
-    modifier: Modifier, status: String, trustName: String, trustPhone: String,
-    onNameChange: (String) -> Unit, onPhoneChange: (String) -> Unit,
-    onSaveContact: () -> Unit, onCallContact: () -> Unit, onDial: (String) -> Unit,
-    onShareLocation: () -> Unit, onSetAssistant: () -> Unit
+    modifier: Modifier,
+    status: String,
+    contacts: List<WorkContact>,
+    contactName: String,
+    contactPhone: String,
+    dialNumber: String,
+    onContactNameChange: (String) -> Unit,
+    onContactPhoneChange: (String) -> Unit,
+    onAddContact: () -> Unit,
+    onCallContact: (WorkContact) -> Unit,
+    onDeleteContact: (WorkContact) -> Unit,
+    onDialNumberChange: (String) -> Unit,
+    onCallNumber: () -> Unit,
+    onDial: (String) -> Unit,
+    onShareLocation: () -> Unit,
+    onSetAssistant: () -> Unit,
+    onSetDialer: () -> Unit
 ) {
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Outils", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Card(Modifier.fillMaxWidth()) { Text(status, Modifier.padding(14.dp), style = MaterialTheme.typography.bodyMedium) }
-        Text("Urgence", style = MaterialTheme.typography.titleLarge)
-        Text("Le 17 et le 112 ouvrent le composeur système : tu valides l'appel dans Téléphone. Le PC ou un contact enregistré peut être appelé directement après autorisation Android.")
+        Text("Contacts professionnels", style = MaterialTheme.typography.titleLarge)
+        Text("Enregistre le PC, le chef de poste et les numéros utiles. Senshin peut ensuite les appeler par leur nom, après confirmation vocale.")
+        OutlinedTextField(value = contactName, onValueChange = onContactNameChange, label = { Text("Nom (ex. PC, chef de poste)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        OutlinedTextField(value = contactPhone, onValueChange = onContactPhoneChange, label = { Text("Numéro professionnel") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        Button(onClick = onAddContact, enabled = contactName.isNotBlank() && contactPhone.filter(Char::isDigit).length >= 3, modifier = Modifier.fillMaxWidth()) { Text("Ajouter le contact") }
+        if (contacts.isEmpty()) Text("Aucun contact enregistré.")
+        contacts.forEach { contact ->
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(contact.name, style = MaterialTheme.typography.titleMedium)
+                    Text(contact.phone, style = MaterialTheme.typography.bodyMedium)
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Button(onClick = { onCallContact(contact) }, modifier = Modifier.weight(1f)) { Text("Appeler") }
+                        OutlinedButton(onClick = { onDeleteContact(contact) }) { Text("Supprimer") }
+                    }
+                }
+            }
+        }
+        HorizontalDivider()
+        Text("Composer un numéro", style = MaterialTheme.typography.titleLarge)
+        OutlinedTextField(value = dialNumber, onValueChange = onDialNumberChange, label = { Text("Numéro") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        Button(onClick = onCallNumber, enabled = dialNumber.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Appeler ce numéro") }
+        HorizontalDivider()
+        Text("Numéros d'urgence", style = MaterialTheme.typography.titleLarge)
+        Text("Senshin demande toujours une confirmation avant de lancer un appel. Le rôle Téléphone par défaut est nécessaire pour utiliser le parcours d'appel direct d'Android pour les urgences.")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { onDial("112") }, modifier = Modifier.weight(1f)) { Text("112") }
             OutlinedButton(onClick = { onDial("17") }, modifier = Modifier.weight(1f)) { Text("Police 17") }
@@ -901,17 +941,11 @@ private fun ToolsPage(
             OutlinedButton(onClick = { onDial("15") }, modifier = Modifier.weight(1f)) { Text("SAMU 15") }
         }
         HorizontalDivider()
-        Text("Contact de confiance", style = MaterialTheme.typography.titleLarge)
-        OutlinedTextField(value = trustName, onValueChange = onNameChange, label = { Text("Nom du contact") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = trustPhone, onValueChange = onPhoneChange, label = { Text("Numéro du PC / contact") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        Button(onClick = onSaveContact, modifier = Modifier.fillMaxWidth()) { Text("Enregistrer le contact") }
-        OutlinedButton(onClick = onCallContact, enabled = trustPhone.isNotBlank(), modifier = Modifier.fillMaxWidth()) {
-            Text(if (trustName.isBlank()) "Appeler le contact enregistré" else "Appeler $trustName")
-        }
         OutlinedButton(onClick = onShareLocation, modifier = Modifier.fillMaxWidth()) { Text("Partager volontairement ma position") }
         HorizontalDivider()
-        Text("Assistant Android", style = MaterialTheme.typography.titleLarge)
-        Text("Ce réglage permet de choisir Senshin comme assistant système. Il est indépendant du bouton micro sur l'accueil.")
+        Text("Téléphone et assistant Android", style = MaterialTheme.typography.titleLarge)
+        Text("Senshin doit devenir l'application Téléphone par défaut pour gérer aussi les appels entrants et sortants. Il restera possible de conserver ton répertoire habituel : les contacts professionnels enregistrés ici sont simplement des raccourcis locaux.")
+        OutlinedButton(onClick = onSetDialer, modifier = Modifier.fillMaxWidth()) { Text("Définir Senshin comme application Téléphone") }
         OutlinedButton(onClick = onSetAssistant, modifier = Modifier.fillMaxWidth()) { Text("Définir Senshin comme assistant Android") }
     }
 }
