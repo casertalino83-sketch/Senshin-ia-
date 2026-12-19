@@ -101,3 +101,11 @@ Sur POCO/HyperOS, le geste documenté de lancement de l'assistant avec le bouton
 - L'appui simple lecture/pause est transmis à nouveau au lecteur musical actif.
 - Le double appui est traité par le mécanisme natif Android et redirigé vers Senshin.
 - Après le transfert d'un appui simple, Senshin reprend la priorité Bluetooth lorsque l'écran reste éteint.
+
+
+## Correctif 1.1.5 — double appui direct vers Senshin
+
+- Le double appui des écouteurs n'utilise plus la session spéciale ni l'action Android ACTION_ASSIST. Il ouvre explicitement MainActivity avec une action interne réservée au geste Bluetooth.
+- Chaque ouverture déclenchée par les écouteurs revient systématiquement sur l'onglet Accueil et lance immédiatement le microphone de commande Senshin.
+- La reconnaissance permanente du mot « Senshin » n'est pas modifiée dans cette version ; elle reste en pause de développement.
+- La compilation doit être vérifiée en CI et le comportement du double appui doit être confirmé sur le POCO avec les écouteurs réels.
