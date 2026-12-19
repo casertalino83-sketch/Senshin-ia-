@@ -83,10 +83,12 @@ class WakeWordService : Service() {
             ACTION_PAUSE -> {
                 paused = true
                 releaseRecorder()
+                updateNotification("J'écoute ta commande. Le micro de veille est en pause.")
                 return START_STICKY
             }
             ACTION_RESUME -> {
                 paused = false
+                updateNotification("En veille locale. Dis simplement « Senshin ».")
                 startWorkerIfNeeded()
                 return START_STICKY
             }
@@ -133,7 +135,9 @@ class WakeWordService : Service() {
         try {
             LibVosk.setLogLevel(LogLevel.WARNINGS)
             model = Model(WakeWordModel.directory(this).absolutePath)
-            val grammar = """["senshinia", "senshin ia", "senshin", "[unk]"]"""
+            // Use the wake word and a few close French phonetic transcriptions.
+            // Vosk's French vocabulary may hear a custom name as a common phrase.
+            val grammar = """["senshin", "ce chien", "c'est un chien", "c'est une chine", "c'est en chine", "saint chien", "saint chine", "c'est chinois", "[unk]"]"""
             recognizer = Recognizer(model, SAMPLE_RATE.toFloat(), grammar)
             val minBuffer = AudioRecord.getMinBufferSize(
                 SAMPLE_RATE,
@@ -193,12 +197,15 @@ class WakeWordService : Service() {
                     val now = System.currentTimeMillis()
                     if (now - lastWakeAt > 3_000) {
                         lastWakeAt = now
+                        Log.i("SenshiniaWake", "Mot de réveil reconnu : $spoken")
                         paused = true
                         releaseRecorder()
+                        updateNotification("« Senshin » reconnu. Ouverture de l'assistant…")
                         mainHandler.post {
                             val shown = SenshinVoiceInteractionService.showWakeSession()
                             if (!shown) {
-                                Log.w("SenshiniaWake", "La session assistant n'a pas pu être affichée.")
+                                Log.w("SenshiniaWake", "Échec : Senshinia n'est pas l'assistant Android actif.")
+                                updateNotification("Réveil bloqué : choisis Senshinia comme assistant Android.")
                                 paused = false
                             }
                         }
@@ -235,12 +242,25 @@ class WakeWordService : Service() {
 
     private fun isWakePhrase(value: String): Boolean {
         val normalized = value.lowercase(Locale.FRENCH)
-            .replace(Regex("[^a-zà-ÿ ]"), " ")
+            .replace("’", "'")
+            .replace(Regex("[^a-zà-ÿ']"), " ")
+            .replace("'", " ")
             .replace(Regex("\\s+"), " ")
             .trim()
-        return normalized == "senshinia" ||
-            normalized == "senshin ia" ||
-            normalized == "senshin"
+
+        val accepted = setOf(
+            "senshin",
+            "ce chien",
+            "c est un chien",
+            "c est une chine",
+            "c est en chine",
+            "saint chien",
+            "saint chine",
+            "c est chinois"
+        )
+        return normalized in accepted || accepted.any { phrase ->
+            normalized.startsWith("$phrase ") || normalized.endsWith(" $phrase")
+        }
     }
 
     private fun releaseRecorder() {
@@ -263,7 +283,7 @@ class WakeWordService : Service() {
         }
     }
 
-    private fun buildNotification(): Notification {
+    private fun buildNotification(message: String = "En veille locale. Dis simplement « Senshin »."): Notification {
         val openApp = PendingIntent.getActivity(
             this, 2708, Intent(this, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
@@ -274,13 +294,22 @@ class WakeWordService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("Senshinia écoute localement")
-            .setContentText("Dis « Senshinia » pour réveiller ton assistant.")
+            .setContentTitle("Senshinia — mode réveil")
+            .setContentText(message)
             .setContentIntent(openApp)
             .setOngoing(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
             .addAction(android.R.drawable.ic_media_pause, "Désactiver", stopService)
             .build()
+    }
+
+    private fun updateNotification(message: String) {
+        try {
+            getSystemService(NotificationManager::class.java)
+                .notify(NOTIFICATION_ID, buildNotification(message))
+        } catch (error: Exception) {
+            Log.w("SenshiniaWake", "Impossible de mettre à jour la notification du réveil.", error)
+        }
     }
 
     override fun onDestroy() {
