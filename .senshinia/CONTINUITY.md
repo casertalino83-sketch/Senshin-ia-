@@ -107,3 +107,15 @@ Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. I
 - Propositions, non encore développées : Spotify via App Remote après autorisation, GPS via Google Maps intents, création d'événements avec ACTION_INSERT, lecture agenda seulement après permission, rappels et tâches, ouverture d'applications, compte rendus de service.
 - Consulter `.senshinia/ROADMAP.md` avant de coder. L'utilisateur veut discuter/valider le périmètre au réveil ; ne pas lancer toutes les intégrations automatiquement.
 - Politique coût/confidentialité : pas de nouvelle API générative payante ni clé distante sans accord ; privilégier IA locale et intents Android ; demandes de permissions au moment d'utiliser la fonction.
+
+
+## Version 1.5.0 — assistant et conversation continue
+- Conversation multi-tours : reprise vocale après chaque réponse TTS, pause de Vosk pendant l'écoute de commande, fin de session explicite et relances silencieuses limitées.
+- Confirmation d'appel fusionnée dans le gestionnaire de session partagé ; le microphone est arrêté avant l'appel et le réveil ne reprend pas pendant un appel actif.
+- Spotify par MediaSessionManager / NotificationListenerService ; autorisation utilisateur « Accès aux notifications » nécessaire. Aucun SDK payant ni Web API Spotify.
+- GPS Google Maps par intents.
+- Agenda : pré-remplissage Android ACTION_INSERT, lecture du jour après permission READ_CALENDAR.
+- Rappels absolus à date/heure et tâches locales chiffrées.
+- Ouverture vocale applications usuelles.
+- Voir `README.md`, `SenshinDeviceActions.kt` et `SenshinMediaNotificationListener.kt`.
+- Version cible : 1.5.0 / versionCode 26.

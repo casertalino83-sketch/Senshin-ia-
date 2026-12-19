@@ -218,3 +218,17 @@ Sur POCO/HyperOS, le geste documenté de lancement de l'assistant avec le bouton
 
 ## Feuille de route vocale
 Voir `.senshinia/ROADMAP.md` pour les fonctions proposées (Spotify, GPS, agenda, tâches) et la priorité de correction de la conversation micro. Cette feuille de route est une proposition ; elle ne signifie pas que ces intégrations sont déjà disponibles.
+
+
+## Version 1.5.0 — assistant vocal, musique, GPS et agenda
+
+- Conversation vocale continue après chaque réponse : l'écoute de commande se réouvre après TTS, le micro est mis en pause pendant la voix de Senshin, et « c'est tout », « au revoir » ou « arrête l'écoute » terminent la session.
+- Reconnaissance par captures successives, avec une relance silencieuse en cas de silence et une limite de tentatives pour éviter les boucles. Le détecteur Vosk reprend en veille à la fin de la conversation s'il est activé.
+- Commandes vocales Spotify : ouvrir, lecture/pause, morceau suivant/précédent et identification du titre en cours. Le contrôle utilise les sessions média Android après autorisation manuelle « Accès aux notifications » ; aucun compte API Spotify ni abonnement API n'est ajouté.
+- Navigation : « navigue vers [destination] » ouvre Google Maps en itinéraire ; une carte compatible est utilisée en solution de repli.
+- Agenda : « ouvre mon agenda », création d'un événement prérempli par la voix et lecture des événements du jour après permission calendrier. L'événement doit être confirmé/sauvegardé dans l'application Agenda.
+- Rappels : ajout de rappels à date/heure (« rappelle-moi demain à 8h… ») en plus des délais relatifs.
+- Tâches : liste locale chiffrée pilotable à la voix (« ajoute à ma liste… », « qu'est-ce qu'il me reste à faire ? », « termine… », « supprime la tâche… »).
+- Applications : lancement de Spotify, Maps, Agenda, Waze, YouTube, WhatsApp, ChatGPT, appareil photo et alarmes.
+- Les demandes d'applications externes terminent la session vocale avant ouverture ; les appels nécessitent toujours une confirmation.
+- Version : `1.5.0` (`versionCode 26`).

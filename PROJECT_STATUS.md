@@ -137,3 +137,16 @@ Dernière mise à jour : 19 décembre 2026
 - Fonctions proposées : lancer Spotify, contrôle audio via Spotify Android App Remote après consentement, navigation Maps par intents, création agenda par ACTION_INSERT, lecture agenda avec permission demandée séparément, rappels locaux et tâches à la voix, ouverture d'applications, amélioration des notes et comptes rendus.
 - Contraintes : aucune API générative payante ou clé distante sans accord ; ne jamais laisser l'IA déclencher directement appels / messages / partages ; garder l'œil principal et une interface sobre ; ne demander les permissions qu'à l'usage.
 - Voir `.senshinia/ROADMAP.md`. Aucune de ces fonctions nouvelles n'est codée à ce stade ; discussion et validation avant implémentation.
+
+
+## Version 1.5.0 — conversation vocale et assistant personnel
+- Conversation vocale multi-tours ajoutée : chaque réponse TTS déclenche une nouvelle capture de commande, Vosk est en pause pendant la voix de Senshin, et les phrases de fin ferment la session. Les erreurs de silence sont limitées pour éviter les boucles de TTS sans réponse.
+- Confirmation d'appel fusionnée dans le gestionnaire vocal partagé ; le microphone est arrêté avant l'appel et le réveil ne reprend pas pendant un appel actif.
+- Spotify : contrôle de session Android avec accès NotificationListener, commandes lecture/pause/suivant/précédent et récupération des métadonnées. Autorisation manuelle requise dans paramètres Android ; pas d'API payante.
+- GPS : ouvre un itinéraire Google Maps ou une application compatible via URI géographique.
+- Agenda : pré-remplissage Android ACTION_INSERT sans permission d'écriture ; la lecture de la journée demande READ_CALENDAR explicitement.
+- Rappels : rappel à date/heure absolues en plus des délais relatifs.
+- Tâches : liste locale chiffrée avec ajout, lecture, coche et suppression vocaux.
+- Lancement vocal de Spotify, Maps, Waze, Agenda, YouTube, WhatsApp, ChatGPT, appareil photo et alarmes.
+- Limites à vérifier : autorisation notification Spotify, disponibilité d'une application Maps/Agenda, compatibilité du service SpeechRecognizer / TTS et tests écran verrouillé sur POCO X7 Pro.
+- Version 1.5.0 / versionCode 26.

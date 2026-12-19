@@ -140,3 +140,13 @@ Approche : lanceur vocal d'applications installé sur le téléphone. Si l'appli
 7. Ajouter ensuite les messages vocaux et outils de compte rendu de service.
 
 Aucune de ces fonctions nouvelles n'est implémentée par le seul fait que cette feuille de route existe. Le périmètre exact doit être validé avant les modifications de code.
+
+
+## Version 1.5.0 — fonctions ajoutées dans le code
+- Conversation vocale multi-tours : reprise après TTS, Vosk en pause pendant la parole, fin de session explicite et relances silencieuses limitées.
+- Spotify : contrôle de sessions média Android et métadonnées après activation d'« Accès aux notifications ».
+- GPS : navigation vers une destination via intent Android.
+- Agenda : création via formulaire ACTION_INSERT, lecture des événements du jour après permission READ_CALENDAR.
+- Rappels à date et heure absolues.
+- Liste de tâches locale chiffrée, ajout/lecture/validation/suppression à la voix.
+- Ouverture d'applications courantes.

@@ -69,6 +69,7 @@ private const val SECURE_PREFS = "senshin_secure_local"
 private const val SECURE_NOTES = "notes_gcm"
 private const val SECURE_CONTACTS = "contacts_gcm"
 private const val SECURE_PERSONAL_CONTACTS = "personal_contacts_gcm"
+private const val SECURE_TASKS = "tasks_gcm"
 private const val KEY_WAKE_ENABLED = "wake_word_enabled"
 private const val NOTES_KEY_ALIAS = "senshin_local_vault_v1"
 private var ttsLanguageReady = false
@@ -81,6 +82,7 @@ data class QuickNote(
     val eventTimeExplicit: Boolean = false
 )
 private data class PhoneBookContact(val id: Long, val name: String, val phone: String)
+private data class QuickTask(val id: Long, val label: String, val createdAt: Long, val completed: Boolean = false)
 private data class PendingCall(val number: String, val label: String, val emergency: Boolean)
 private data class ChatMessage(val fromUser: Boolean, val text: String)
 private enum class SenshinTab(val title: String, val symbol: String) {
@@ -211,7 +213,12 @@ private fun SenshinScreen(context: Context) {
     }
     var notesSearch by remember { mutableStateOf("") }
     var noteText by remember { mutableStateOf("") }
+    val tasks = remember { mutableStateListOf<QuickTask>().apply { addAll(loadTasks(context)) } }
     var pendingMicrophoneMode by remember { mutableStateOf("command") }
+    var voiceSessionActive by remember { mutableStateOf(false) }
+    var voiceRecognitionFailures by remember { mutableIntStateOf(0) }
+    var deferredActionAfterSpeech by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var afterTtsCallback by remember { mutableStateOf<(() -> Unit)?>(null) }
     var pendingCall by remember { mutableStateOf<PendingCall?>(null) }
     val latestPendingCall by rememberUpdatedState(pendingCall)
     var confirmedCall by remember { mutableStateOf<PendingCall?>(null) }
@@ -228,9 +235,6 @@ private fun SenshinScreen(context: Context) {
     val aiScope = rememberCoroutineScope()
     val localAi = remember { SenshinLocalAi(context) }
     var aiBusy by remember { mutableStateOf(false) }
-    var callPromptFinished by remember { mutableStateOf(false) }
-    var callPromptVersion by remember { mutableIntStateOf(0) }
-    var confirmationAttempts by remember { mutableIntStateOf(0) }
     val tts = remember {
         TextToSpeech(context) { state -> ttsLanguageReady = state == TextToSpeech.SUCCESS }
     }
@@ -247,8 +251,10 @@ private fun SenshinScreen(context: Context) {
             override fun onDone(utteranceId: String?) {
                 if (utteranceId == "senshin-reply") {
                     context.mainExecutor.execute {
-                        if (latestPendingCall != null) callPromptFinished = true
-                        else if (wakeWordEnabled) WakeWordService.resume(context)
+                        val deferred = deferredActionAfterSpeech
+                        deferredActionAfterSpeech = null
+                        deferred?.invoke()
+                        afterTtsCallback?.invoke()
                     }
                 }
             }
@@ -256,8 +262,10 @@ private fun SenshinScreen(context: Context) {
             override fun onError(utteranceId: String?) {
                 if (utteranceId == "senshin-reply") {
                     context.mainExecutor.execute {
-                        if (latestPendingCall != null) callPromptFinished = true
-                        else if (wakeWordEnabled) WakeWordService.resume(context)
+                        val deferred = deferredActionAfterSpeech
+                        deferredActionAfterSpeech = null
+                        deferred?.invoke()
+                        afterTtsCallback?.invoke()
                     }
                 }
             }
@@ -265,11 +273,25 @@ private fun SenshinScreen(context: Context) {
     }
     fun speak(message: String) {
         spokenReply = message
-        if (pendingCall != null) {
-            callPromptFinished = false
-            callPromptVersion++
+        val result = if (ttsLanguageReady) {
+            tts.speak(message, TextToSpeech.QUEUE_FLUSH, null, "senshin-reply")
+        } else {
+            TextToSpeech.ERROR
         }
-        if (ttsLanguageReady) tts.speak(message, TextToSpeech.QUEUE_FLUSH, null, "senshin-reply")
+        if (result == TextToSpeech.ERROR) {
+            aiScope.launch {
+                kotlinx.coroutines.delay(900)
+                val deferred = deferredActionAfterSpeech
+                deferredActionAfterSpeech = null
+                deferred?.invoke()
+                afterTtsCallback?.invoke()
+            }
+        }
+    }
+    fun speakThen(message: String, action: () -> Unit) {
+        voiceSessionActive = false
+        deferredActionAfterSpeech = action
+        speak(message)
     }
     fun askLocalAi(question: String) {
         if (aiBusy) {
@@ -394,15 +416,25 @@ private fun SenshinScreen(context: Context) {
             speak(status)
         }
     }
+    val calendarPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        status = if (granted) SenshinDeviceActions.todayAgenda(context)
+        else "Accès à l'agenda refusé. Aucun événement n'a été lu."
+        chat.add(ChatMessage(false, status))
+        speak(status)
+    }
+
     fun confirmPendingCall() {
         val target = pendingCall ?: return
         pendingCall = null
+        voiceSessionActive = false
         confirmedCall = target
         status = "J'appelle ${target.label}."
         chat.add(ChatMessage(false, status))
         speak(status)
     }
     fun requestCall(number: String, label: String) {
+        voiceSessionActive = true
+        voiceRecognitionFailures = 0
         val digits = number.filter(Char::isDigit)
         if (digits.isBlank()) {
             status = "Numéro de téléphone invalide. Aucun appel lancé."
@@ -532,7 +564,204 @@ private fun SenshinScreen(context: Context) {
             return
         }
 
-        val requestedDuration = extractDurationMinutes(command)
+        val deleteTaskMatch = Regex("(?i)^(?:supprime la tâche|supprime la tache|retire de ma liste)\\s+(.+)$")
+            .find(command)
+        if (deleteTaskMatch != null) {
+            val target = normalizeContactName(deleteTaskMatch.groupValues[1])
+            val updated = tasks.filterNot { normalizeContactName(it.label).contains(target) }
+            if (updated.size < tasks.size && persistTasks(context, updated)) {
+                tasks.clear()
+                tasks.addAll(updated)
+                status = "Tâche supprimée de ta liste."
+            } else status = "Je ne trouve pas cette tâche dans ta liste."
+            chat.add(ChatMessage(false, status))
+            speak(status)
+            return
+        }
+
+        val absoluteReminderTarget = if (
+            command.startsWith("rappelle") || command.startsWith("préviens") || command.startsWith("previens")
+        ) parseFrenchDateTimeMillis(message) else null
+        if (absoluteReminderTarget != null) {
+            val label = extractSpokenReminderLabel(message)
+            scheduleOneShotReminderAt(context, absoluteReminderTarget, label)
+            status = "C'est noté. Je te rappellerai : $label."
+            chat.add(ChatMessage(false, status))
+            speak(status)
+            return
+        }
+
+        val isCalendarReadRequest = command.contains("qu'est-ce que j'ai aujourd'hui") ||
+            command.contains("qu est ce que j ai aujourd hui") ||
+            command.contains("mes rendez-vous aujourd'hui") ||
+            command.contains("mes rendez vous aujourd hui") ||
+            command.contains("quels sont mes rendez-vous") ||
+            command.contains("quels sont mes rendez vous")
+        if (isCalendarReadRequest) {
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) == PackageManager.PERMISSION_GRANTED) {
+                status = SenshinDeviceActions.todayAgenda(context)
+                chat.add(ChatMessage(false, status))
+                speak(status)
+            } else {
+                status = "Autorise l'accès à ton agenda pour que je puisse lire tes événements."
+                chat.add(ChatMessage(false, status))
+                speak(status)
+                calendarPermissionLauncher.launch(Manifest.permission.READ_CALENDAR)
+            }
+            return
+        }
+
+        val isCalendarCreateRequest = command.startsWith("ajoute un événement") ||
+            command.startsWith("ajoute un evenement") ||
+            command.startsWith("ajoute un rendez-vous") ||
+            command.startsWith("ajoute un rendez vous") ||
+            command.startsWith("ajoute rendez-vous") ||
+            command.startsWith("ajoute rdv") ||
+            command.startsWith("planifie un rendez-vous") ||
+            command.startsWith("planifie un rendez vous") ||
+            command.startsWith("mets dans mon agenda") ||
+            command.startsWith("inscris dans mon agenda")
+        if (isCalendarCreateRequest) {
+            val draft = parseCalendarEventRequest(message)
+            if (draft != null) {
+                status = "J'ouvre ton agenda pour enregistrer ${draft.title}."
+                chat.add(ChatMessage(false, status))
+                speakThen(status) { SenshinDeviceActions.insertCalendarEvent(context, draft) }
+            } else {
+                status = "Pour ajouter un rendez-vous, dis-moi le jour et l'heure, par exemple : demain à 14 heures."
+                chat.add(ChatMessage(false, status))
+                speak(status)
+            }
+            return
+        }
+
+        val isNavigationRequest = command.startsWith("navigue vers ") ||
+            command.startsWith("emmène-moi à ") || command.startsWith("emmene-moi a ") ||
+            command.startsWith("conduis-moi à ") || command.startsWith("conduis-moi a ") ||
+            command.startsWith("itinéraire pour ") || command.startsWith("itineraire pour ") ||
+            command.startsWith("ouvre maps vers ") || command.startsWith("ouvre google maps vers ")
+        if (isNavigationRequest) {
+            val destination = message.replace(
+                Regex("(?i)^(?:navigue vers|emmène-moi à|emmene-moi a|conduis-moi à|conduis-moi a|itinéraire pour|itineraire pour|ouvre maps vers|ouvre google maps vers)\\s*"),
+                ""
+            ).replace(Regex("(?i)\\s+(?:s'il te plaît|s il te plait|stp|svp)$"), "")
+                .trim()
+            status = "Je prépare l'itinéraire vers $destination."
+            chat.add(ChatMessage(false, status))
+            speakThen(status) { SenshinDeviceActions.openNavigation(context, destination) }
+            return
+        }
+
+        val isMusicNow = command.contains("quel morceau") || command.contains("quelle musique") ||
+            command.contains("qu'est-ce qui joue") || command.contains("qu est ce qui joue") ||
+            command.contains("c'est quoi la musique") || command.contains("c est quoi la musique")
+        val isMusicNext = command.contains("musique suivante") || command.contains("morceau suivant") ||
+            command.contains("passe la suivante") || command.contains("passe au suivant")
+        val isMusicPrevious = command.contains("musique précédente") || command.contains("musique precedente") ||
+            command.contains("morceau précédent") || command.contains("morceau precedent")
+        val isMusicToggle = command.contains("mets la musique") || command.contains("lance la musique") ||
+            command.contains("reprends la musique") || command.contains("mets spotify") ||
+            command.contains("pause la musique") || command.contains("mets en pause") ||
+            command.contains("arrête la musique") || command.contains("arrete la musique")
+        if (isMusicNow || isMusicNext || isMusicPrevious || isMusicToggle) {
+            val mediaCommand = when {
+                isMusicNow -> SenshinMediaCommand.NOW
+                isMusicNext -> SenshinMediaCommand.NEXT
+                isMusicPrevious -> SenshinMediaCommand.PREVIOUS
+                else -> SenshinMediaCommand.TOGGLE
+            }
+            status = SenshinDeviceActions.controlSpotify(context, mediaCommand)
+            chat.add(ChatMessage(false, status))
+            speak(status)
+            return
+        }
+
+        val openAppAlias = when {
+            command.startsWith("ouvre spotify") || command.startsWith("lance spotify") -> "spotify"
+            command == "ouvre maps" || command == "ouvre google maps" || command == "ouvre le gps" -> "maps"
+            command.startsWith("ouvre waze") -> "waze"
+            command.startsWith("ouvre l'agenda") || command.startsWith("ouvre mon agenda") ||
+                command.startsWith("ouvre le calendrier") || command == "ouvre agenda" -> "agenda"
+            command.startsWith("ouvre l'appareil photo") || command.startsWith("ouvre la caméra") ||
+                command.startsWith("ouvre la camera") -> "camera"
+            command.startsWith("ouvre youtube") -> "youtube"
+            command.startsWith("ouvre whatsapp") || command.startsWith("ouvre whats app") -> "whatsapp"
+            command.startsWith("ouvre chatgpt") || command.startsWith("ouvre chat gpt") -> "chatgpt"
+            command.startsWith("ouvre l'horloge") || command.startsWith("ouvre les alarmes") -> "horloge"
+            else -> null
+        }
+        if (openAppAlias != null) {
+            val response = when (openAppAlias) {
+                "spotify" -> "J'ouvre Spotify."
+                "maps" -> "J'ouvre Maps."
+                "agenda" -> "J'ouvre ton agenda."
+                "camera" -> "J'ouvre l'appareil photo."
+                else -> "J'ouvre $openAppAlias."
+            }
+            status = response
+            chat.add(ChatMessage(false, status))
+            speakThen(status) { SenshinDeviceActions.openInstalledApp(context, openAppAlias) }
+            return
+        }
+
+        val isTaskAdd = command.startsWith("ajoute à ma liste") ||
+            command.startsWith("ajoute a ma liste") || command.startsWith("ajoute une tâche") ||
+            command.startsWith("ajoute une tache") || command.startsWith("note une tâche") ||
+            command.startsWith("note une tache")
+        if (isTaskAdd) {
+            val label = message.replace(
+                Regex("(?i)^(?:ajoute à ma liste|ajoute a ma liste|ajoute une tâche|ajoute une tache|note une tâche|note une tache)\\s*[:,]?\\s*"),
+                ""
+            ).trim()
+            if (label.isBlank()) {
+                status = "Que veux-tu ajouter à ta liste ?"
+            } else {
+                val updated = tasks.toMutableList().apply {
+                    add(0, QuickTask(System.currentTimeMillis(), label, System.currentTimeMillis()))
+                }
+                if (persistTasks(context, updated)) {
+                    tasks.clear()
+                    tasks.addAll(updated)
+                    status = "C'est ajouté à ta liste : $label."
+                } else status = "Je n'ai pas pu enregistrer cette tâche."
+            }
+            chat.add(ChatMessage(false, status))
+            speak(status)
+            return
+        }
+
+        if (command.contains("qu'est-ce qu'il me reste à faire") ||
+            command.contains("qu est ce qu il me reste a faire") ||
+            command.contains("lis ma liste") || command.contains("quelles sont mes tâches") ||
+            command.contains("quelles sont mes taches")) {
+            val pending = tasks.filterNot { it.completed }
+            status = if (pending.isEmpty()) "Ta liste est vide. Tu n'as aucune tâche en attente."
+            else "Il te reste ${pending.size} tâche(s). " + pending.joinToString(". ") { it.label }
+            chat.add(ChatMessage(false, status))
+            speak(status)
+            return
+        }
+
+        val completeTaskMatch = Regex("(?i)^(?:termine|termine la tâche|termine la tache|coche|j'ai fait)\\s+(.+)$")
+            .find(command)
+        if (completeTaskMatch != null) {
+            val target = normalizeContactName(completeTaskMatch.groupValues[1])
+            val index = tasks.indexOfFirst { !it.completed && normalizeContactName(it.label).contains(target) }
+            if (index >= 0) {
+                val updated = tasks.toMutableList()
+                updated[index] = updated[index].copy(completed = true)
+                if (persistTasks(context, updated)) {
+                    tasks.clear()
+                    tasks.addAll(updated)
+                    status = "Tâche terminée : ${updated[index].label}."
+                } else status = "Je n'ai pas pu mettre à jour ta liste."
+            } else status = "Je ne trouve pas cette tâche dans ta liste."
+            chat.add(ChatMessage(false, status))
+            speak(status)
+            return
+        }
+
+        val requestedDuration = extractDurationMinutes(command)        val requestedDuration = extractDurationMinutes(command)
 
         val isOneShotReminder = requestedDuration != null &&
             (command.contains("rappelle moi dans") || command.contains("rappelle-moi dans") ||
@@ -853,9 +1082,19 @@ private fun SenshinScreen(context: Context) {
 
             command.contains("que peux-tu faire") || command.contains("qu'est-ce que tu sais faire") ||
                 command == "aide" || command.contains("quelles sont tes commandes") -> {
-                status = "Tu peux me parler naturellement : « bonjour », poser une question, « démarre les rondes toutes les 45 minutes », « préviens-moi 5 minutes avant », « dans combien de temps est ma prochaine ronde ? », « décale la prochaine ronde de 10 minutes », « rappelle-moi dans 20 minutes de vérifier les accès », « note dans la main courante… », « lis mes notes », « appelle mon PC », « appelle les forces de l'ordre » ou « appelle la police municipale ». Dis aussi « prépare l'IA » pour installer l'IA locale sur le Wi-Fi."
+                status = "Tu peux me parler naturellement : « appelle Anna », « rappelle-moi demain à 8 heures », « ajoute rendez-vous dentiste vendredi à 14 heures », « qu'est-ce que j'ai aujourd'hui ? », « navigue vers La Garde », « ouvre Spotify », « mets la musique en pause », « morceau suivant », « ajoute à ma liste acheter du pain », « qu'est-ce qu'il me reste à faire ? », « démarre les rondes toutes les 45 minutes », « note dans la main courante… », « appelle les forces de l'ordre » ou « appelle la police municipale ». Dis « c'est tout » pour terminer la conversation."
                 chat.add(ChatMessage(false, status))
-                speak("Je peux répondre à tes questions avec mon intelligence artificielle locale, gérer tes rondes, tes rappels, tes notes et tes appels. Tu peux me parler normalement.")
+                speak("Je peux répondre à tes questions, gérer tes appels, tes rondes, ton agenda, tes rappels, ta liste de tâches, Spotify et ta navigation. Tu peux me parler naturellement et je relance l'écoute après mes réponses.")
+            }
+
+            command == "c'est tout" || command == "c est tout" ||
+                command.contains("arrête l'écoute") || command.contains("arrete l ecoute") ||
+                command.contains("retourne en veille") || command.contains("retour en veille") ||
+                command == "au revoir" || command == "bonne nuit" -> {
+                voiceSessionActive = false
+                status = "D'accord. Je repasse en veille."
+                chat.add(ChatMessage(false, status))
+                speak(status)
             }
 
             command.contains("merci") -> {
@@ -906,18 +1145,48 @@ private fun SenshinScreen(context: Context) {
             override fun onEndOfSpeech() { status = "Je traite ta demande…" }
             override fun onError(error: Int) {
                 isListening = false
+                if (voiceSessionActive &&
+                    (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
+                ) {
+                    voiceRecognitionFailures++
+                    if (pendingCall == null && voiceRecognitionFailures >= 2) {
+                        voiceSessionActive = false
+                        status = "Je repasse en veille. Dis « Senshin » pour me reparler."
+                        if (wakeWordEnabled) WakeWordService.resume(context)
+                    } else {
+                        status = if (pendingCall != null) {
+                            "Je n'ai pas entendu ta confirmation. Dis « oui » pour appeler ou « non » pour annuler."
+                        } else {
+                            "Je reste à l'écoute. Tu peux parler."
+                        }
+                        aiScope.launch {
+                            kotlinx.coroutines.delay(450)
+                            if (voiceSessionActive && !isListening) listenNow()
+                            else if (!voiceSessionActive && wakeWordEnabled) WakeWordService.resume(context)
+                        }
+                    }
+                    return
+                }
+                if (voiceSessionActive && error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) {
+                    aiScope.launch {
+                        kotlinx.coroutines.delay(500)
+                        if (voiceSessionActive && !isListening) listenNow()
+                    }
+                    return
+                }
+                voiceRecognitionFailures++
                 status = when (error) {
-                    SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Je n'ai pas compris. Réessaie en parlant distinctement."
                     SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "L'autorisation du microphone est nécessaire."
-                    SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Le micro est déjà utilisé. Réessaie dans un instant."
                     SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Le service vocal est indisponible. Vérifie la connexion."
-                    else -> "La reconnaissance vocale a échoué (code $error). Réessaie."
+                    else -> "La reconnaissance vocale a échoué (code $error)."
                 }
                 chat.add(ChatMessage(false, status))
+                if (voiceSessionActive && voiceRecognitionFailures >= 2) voiceSessionActive = false
                 speak(status)
             }
             override fun onResults(results: Bundle?) {
                 isListening = false
+                voiceRecognitionFailures = 0
                 val candidates = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.toList().orEmpty()
                 val confirmationWords = setOf(
                     "oui", "ouais", "ok", "d'accord", "d accord", "je confirme", "oui je confirme",
@@ -934,12 +1203,27 @@ private fun SenshinScreen(context: Context) {
                 val confidence = results?.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES)?.getOrNull(selectedIndex)
                 if (spoken.isNotBlank()) {
                     if (latestPendingCall != null) latestProcessMessage(spoken, true, candidates, confidence)
-                    else if (pendingMicrophoneMode == "note") saveNote(spoken)
-                    else latestProcessMessage(spoken, true, candidates, confidence)
+                    else if (pendingMicrophoneMode == "note") {
+                        pendingMicrophoneMode = "command"
+                        saveNote(spoken)
+                    } else latestProcessMessage(spoken, true, candidates, confidence)
                 } else {
-                    status = "Je n'ai pas compris. Réessaie en parlant distinctement."
-                    chat.add(ChatMessage(false, status))
-                    speak(status)
+                    if (voiceSessionActive) {
+                        voiceRecognitionFailures++
+                        if (voiceRecognitionFailures >= 2 && pendingCall == null) {
+                            voiceSessionActive = false
+                            status = "Je repasse en veille."
+                            if (wakeWordEnabled) WakeWordService.resume(context)
+                        } else {
+                            aiScope.launch {
+                                kotlinx.coroutines.delay(450)
+                                if (voiceSessionActive && !isListening) listenNow()
+                            }
+                        }
+                    } else {
+                        status = "Je n'ai pas compris. Appuie sur l'œil pour recommencer."
+                        chat.add(ChatMessage(false, status))
+                    }
                 }
             }
             override fun onPartialResults(partialResults: Bundle?) {
@@ -1039,15 +1323,28 @@ private fun SenshinScreen(context: Context) {
             speak(status)
             return
         }
+        if (isListening) return
         try {
+            if (wakeWordEnabled) WakeWordService.pause(context)
+            isListening = true
             recognizer.startListening(speechIntent())
             status = "Activation du microphone…"
         } catch (_: SecurityException) {
+            isListening = false
             status = "Senshin n'a pas l'autorisation d'utiliser le microphone."
+            voiceSessionActive = false
         } catch (_: IllegalStateException) {
-            status = "Le service vocal est occupé. Réessaie dans un instant."
+            isListening = false
+            status = "Le service vocal est occupé. Je réessaie."
+            if (voiceSessionActive) aiScope.launch {
+                kotlinx.coroutines.delay(500)
+                if (voiceSessionActive && !isListening) listenNow()
+            }
         } catch (_: Exception) {
+            isListening = false
             status = "Impossible de démarrer l'écoute vocale."
+            voiceSessionActive = false
+            if (wakeWordEnabled) WakeWordService.resume(context)
         }
     }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
@@ -1118,11 +1415,29 @@ private fun SenshinScreen(context: Context) {
     }
     fun startListening(mode: String = "command") {
         pendingMicrophoneMode = mode
+        voiceSessionActive = true
+        voiceRecognitionFailures = 0
         if (wakeWordEnabled) WakeWordService.pause(context)
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             listenNow()
         } else {
             permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+        }
+    }
+
+    LaunchedEffect(Unit) {
+        afterTtsCallback = {
+            val deferred = deferredActionAfterSpeech
+            deferredActionAfterSpeech = null
+            deferred?.invoke()
+            if (voiceSessionActive) {
+                aiScope.launch {
+                    kotlinx.coroutines.delay(450)
+                    if (voiceSessionActive && !isListening) listenNow()
+                }
+            } else if (wakeWordEnabled && !isPhoneCallActive(context)) {
+                WakeWordService.resume(context)
+            }
         }
     }
 
@@ -1137,6 +1452,7 @@ private fun SenshinScreen(context: Context) {
             // even when the previous app state was left on Paramètres or another tab.
             selectedTab = SenshinTab.HOME
             pendingMicrophoneMode = "command"
+            voiceSessionActive = true
             kotlinx.coroutines.delay(250)
             startListening("command")
         }
@@ -1151,38 +1467,6 @@ private fun SenshinScreen(context: Context) {
             speak(status)
         }
     }
-    LaunchedEffect(callPromptVersion, pendingCall?.number, pendingCall?.label) {
-        val waitingFor = pendingCall ?: return@LaunchedEffect
-        if (callPromptVersion == 0) return@LaunchedEffect
-        // Wait for Senshin to finish speaking before opening the microphone.
-        var waited = 0
-        while (!callPromptFinished && waited < 8_000) {
-            kotlinx.coroutines.delay(100)
-            waited += 100
-        }
-        if (pendingCall?.number == waitingFor.number && pendingCall?.label == waitingFor.label) {
-            val micGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
-            when {
-                !micGranted -> {
-                    status = "Autorise le microphone une première fois pour confirmer les appels à la voix."
-                    chat.add(ChatMessage(false, status))
-                }
-                speechRecognizer == null -> {
-                    status = "La reconnaissance vocale n'est pas disponible sur ce téléphone. Aucun appel n'est lancé."
-                    chat.add(ChatMessage(false, status))
-                }
-                confirmationAttempts < 3 -> {
-                    confirmationAttempts++
-                    startListening("command")
-                }
-                else -> {
-                    status = "Je n'ai pas pu comprendre la confirmation après trois essais. Aucun appel n'est lancé."
-                    chat.add(ChatMessage(false, status))
-                }
-            }
-        }
-    }
-
     val locationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
         if (grants.values.any { it }) sharePosition(context) { status = it }
         else status = "Autorisation de localisation refusée."
@@ -1964,6 +2248,12 @@ private fun sendPosition(context: Context, location: Location, onStatus: (String
     } catch (_: Exception) { onStatus("Impossible d'ouvrir le partage de position.") }
 }
 
+private fun isPhoneCallActive(context: Context): Boolean {
+    return try {
+        context.getSystemService(android.telecom.TelecomManager::class.java)?.isInCall == true
+    } catch (_: Exception) { false }
+}
+
 private fun speechIntent() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
     putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
     putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fr-FR")
@@ -1972,8 +2262,8 @@ private fun speechIntent() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).ap
     putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
     putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
     putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 7)
-    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1800L)
-    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1200L)
+    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2600L)
+    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1700L)
     putExtra(RecognizerIntent.EXTRA_PROMPT, "Parle clairement à Senshin")
 }
 
@@ -2056,6 +2346,44 @@ private fun persistNotes(context: Context, notes: List<QuickNote>): Boolean {
     context.getSharedPreferences(SECURE_PREFS, Context.MODE_PRIVATE)
         .edit().putString(SECURE_NOTES, encrypted).apply()
     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_NOTES).apply()
+    return true
+}
+
+private fun loadTasks(context: Context): List<QuickTask> {
+    val payload = context.getSharedPreferences(SECURE_PREFS, Context.MODE_PRIVATE)
+        .getString(SECURE_TASKS, null) ?: return emptyList()
+    val raw = decryptLocalValue(payload) ?: return emptyList()
+    return try {
+        val array = JSONArray(raw)
+        (0 until array.length()).map { index ->
+            val item = array.getJSONObject(index)
+            QuickTask(
+                id = item.getLong("id"),
+                label = item.getString("label"),
+                createdAt = item.getLong("createdAt"),
+                completed = item.optBoolean("completed", false)
+            )
+        }.sortedByDescending { it.createdAt }
+    } catch (error: Exception) {
+        android.util.Log.e("SenshinTasks", "Lecture de la liste de tâches impossible.", error)
+        emptyList()
+    }
+}
+
+private fun persistTasks(context: Context, tasks: List<QuickTask>): Boolean {
+    val array = JSONArray()
+    tasks.forEach { task ->
+        array.put(
+            JSONObject()
+                .put("id", task.id)
+                .put("label", task.label)
+                .put("createdAt", task.createdAt)
+                .put("completed", task.completed)
+        )
+    }
+    val encrypted = encryptLocalValue(array.toString()) ?: return false
+    context.getSharedPreferences(SECURE_PREFS, Context.MODE_PRIVATE)
+        .edit().putString(SECURE_TASKS, encrypted).apply()
     return true
 }
 
@@ -2178,6 +2506,15 @@ private fun scheduleOneShotAt(context: Context, triggerAt: Long) {
     } else {
         manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
     }
+}
+
+private fun scheduleOneShotReminderAt(context: Context, triggerAt: Long, message: String) {
+    if (triggerAt <= System.currentTimeMillis()) return
+    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        .putLong(KEY_ONE_SHOT_AT, triggerAt)
+        .putString(KEY_ONE_SHOT_TEXT, message)
+        .apply()
+    scheduleOneShotAt(context, triggerAt)
 }
 
 private fun restoreOneShotReminder(context: Context) {
