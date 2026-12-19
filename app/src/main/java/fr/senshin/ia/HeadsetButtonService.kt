@@ -1,0 +1,303 @@
+package fr.senshin.ia
+
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.ServiceInfo
+import android.media.AudioManager
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
+import android.os.Build
+import android.os.Handler
+import android.os.IBinder
+import android.os.Looper
+import android.util.Log
+import android.view.KeyEvent
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+
+/**
+ * Receives Bluetooth headset media buttons independently from the experimental wake-word
+ * microphone service. A double tap (Android's MEDIA_NEXT mapping or two headset-hook events)
+ * opens the ordinary Senshin activity, which then starts the in-app speech recognizer.
+ */
+class HeadsetButtonService : Service() {
+    companion object {
+        private const val TAG = "SenshinHeadset"
+        private const val CHANNEL_ID = "senshin_headset_controls"
+        private const val NOTIFICATION_ID = 2711
+        private const val DOUBLE_TAP_WINDOW_MS = 500L
+
+        fun start(context: Context) {
+            ContextCompat.startForegroundService(
+                context,
+                Intent(context, HeadsetButtonService::class.java).setAction(Intent.ACTION_RUN)
+            )
+        }
+    }
+
+    private val handler = Handler(Looper.getMainLooper())
+    private var mediaSession: MediaSession? = null
+    private var pendingSingleTap: Runnable? = null
+    private var lastWakeAt = 0L
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        createNotificationChannel()
+        try {
+            val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK
+            } else 0
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(), type)
+            ensureMediaSession()
+        } catch (error: Exception) {
+            Log.e(TAG, "Impossible de démarrer la réception Bluetooth.", error)
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+        return START_STICKY
+    }
+
+    private fun ensureMediaSession() {
+        if (mediaSession != null) return
+        val openApp = PendingIntent.getActivity(
+            this,
+            2711,
+            Intent(this, MainActivity::class.java).apply {
+                action = Intent.ACTION_MAIN
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val session = MediaSession(this, "SenshiniaHeadsetButtons")
+        session.setSessionActivity(openApp)
+        session.setCallback(object : MediaSession.Callback() {
+            override fun onMediaButtonEvent(mediaButtonIntent: Intent): Boolean {
+                if (mediaButtonIntent.action != Intent.ACTION_MEDIA_BUTTON) {
+                    return super.onMediaButtonEvent(mediaButtonIntent)
+                }
+                val event = if (Build.VERSION.SDK_INT >= 33) {
+                    mediaButtonIntent.getParcelableExtra(Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)
+                } else {
+                    @Suppress("DEPRECATION")
+                    mediaButtonIntent.getParcelableExtra(Intent.EXTRA_KEY_EVENT) as? KeyEvent
+                } ?: return super.onMediaButtonEvent(mediaButtonIntent)
+
+                if (event.action == KeyEvent.ACTION_UP) {
+                    return event.keyCode == KeyEvent.KEYCODE_HEADSETHOOK ||
+                        event.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+                }
+                if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount != 0) {
+                    return event.keyCode == KeyEvent.KEYCODE_HEADSETHOOK ||
+                        event.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
+                }
+
+                when (event.keyCode) {
+                    KeyEvent.KEYCODE_VOICE_ASSIST -> {
+                        openSenshin("commande vocale Bluetooth")
+                        return true
+                    }
+                    KeyEvent.KEYCODE_MEDIA_NEXT -> {
+                        openSenshin("double appui Bluetooth")
+                        return true
+                    }
+                    KeyEvent.KEYCODE_HEADSETHOOK,
+                    KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
+                        registerPlayPauseTap()
+                        return true
+                    }
+                }
+                return super.onMediaButtonEvent(mediaButtonIntent)
+            }
+
+            override fun onPlay() {
+                forwardSingleTap(KeyEvent.KEYCODE_MEDIA_PLAY)
+            }
+
+            override fun onPause() {
+                forwardSingleTap(KeyEvent.KEYCODE_MEDIA_PAUSE)
+            }
+
+            override fun onSkipToNext() {
+                cancelPendingSingleTap()
+                openSenshin("double appui Bluetooth")
+            }
+        }, handler)
+
+        val audioManager = getSystemService(AudioManager::class.java)
+        val playing = audioManager?.isMusicActive == true
+        session.setPlaybackState(
+            PlaybackState.Builder()
+                .setState(
+                    if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
+                    0L,
+                    if (playing) 1f else 0f
+                )
+                .setActions(
+                    PlaybackState.ACTION_PLAY_PAUSE or
+                        PlaybackState.ACTION_PLAY or
+                        PlaybackState.ACTION_PAUSE or
+                        PlaybackState.ACTION_SKIP_TO_NEXT
+                )
+                .build()
+        )
+        session.isActive = true
+        mediaSession = session
+        Log.i(TAG, "Session écouteurs active, indépendante du mot de réveil.")
+    }
+
+    private fun registerPlayPauseTap() {
+        val existing = pendingSingleTap
+        if (existing != null) {
+            handler.removeCallbacks(existing)
+            pendingSingleTap = null
+            openSenshin("double appui Bluetooth")
+            return
+        }
+        val singleTap = Runnable {
+            pendingSingleTap = null
+            // A single press remains a music control; only two taps launch Senshin.
+            forwardSingleTap(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+        }
+        pendingSingleTap = singleTap
+        handler.postDelayed(singleTap, DOUBLE_TAP_WINDOW_MS)
+    }
+
+    private fun cancelPendingSingleTap() {
+        pendingSingleTap?.let(handler::removeCallbacks)
+        pendingSingleTap = null
+    }
+
+    private fun forwardSingleTap(keyCode: Int) {
+        val session = mediaSession ?: return
+        try {
+            session.isActive = false
+            val audioManager = getSystemService(AudioManager::class.java)
+            if (audioManager != null) {
+                val down = android.os.SystemClock.uptimeMillis()
+                audioManager.dispatchMediaKeyEvent(KeyEvent(down, down, KeyEvent.ACTION_DOWN, keyCode, 0))
+                audioManager.dispatchMediaKeyEvent(KeyEvent(down, down + 1L, KeyEvent.ACTION_UP, keyCode, 0))
+            }
+        } catch (error: Exception) {
+            Log.w(TAG, "Impossible de transmettre l'appui simple au lecteur musical.", error)
+        } finally {
+            handler.postDelayed({
+                if (!isDestroyed) {
+                    session.isActive = true
+                    val playing = getSystemService(AudioManager::class.java)?.isMusicActive == true
+                    session.setPlaybackState(
+                        PlaybackState.Builder()
+                            .setState(
+                                if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
+                                0L,
+                                if (playing) 1f else 0f
+                            )
+                            .setActions(
+                                PlaybackState.ACTION_PLAY_PAUSE or
+                                    PlaybackState.ACTION_PLAY or
+                                    PlaybackState.ACTION_PAUSE or
+                                    PlaybackState.ACTION_SKIP_TO_NEXT
+                            )
+                            .build()
+                    )
+                }
+            }, 250L)
+        }
+    }
+
+    private fun openSenshin(source: String) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastWakeAt < 1_000L) return
+        lastWakeAt = now
+        cancelPendingSingleTap()
+        Log.i(TAG, "Ouverture directe de Senshin depuis les écouteurs : $source")
+        val launch = Intent(this, MainActivity::class.java).apply {
+            // ACTION_MAIN is deliberate: do not invoke Android's assistant settings/session UI.
+            action = Intent.ACTION_MAIN
+            addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+            )
+            putExtra(MainActivity.EXTRA_START_VOICE, true)
+        }
+        try {
+            startActivity(launch)
+        } catch (error: Exception) {
+            Log.e(TAG, "Android a bloqué l'ouverture directe de Senshin.", error)
+            showLaunchNotification()
+        }
+    }
+
+    private fun showLaunchNotification() {
+        val pending = PendingIntent.getActivity(
+            this,
+            2712,
+            Intent(this, MainActivity::class.java).apply {
+                action = Intent.ACTION_MAIN
+                addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                putExtra(MainActivity.EXTRA_START_VOICE, true)
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentTitle("Senshin IA")
+            .setContentText("Appui des écouteurs détecté. Appuie ici pour ouvrir le microphone.")
+            .setContentIntent(pending)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_MAX)
+            .build()
+        getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID + 1, notification)
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            getSystemService(NotificationManager::class.java).createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_ID,
+                    "Commandes des écouteurs Senshin",
+                    NotificationManager.IMPORTANCE_LOW
+                ).apply {
+                    description = "Maintient la réception du double appui des écouteurs Bluetooth."
+                }
+            )
+        }
+    }
+
+    private fun buildNotification(): Notification {
+        val open = PendingIntent.getActivity(
+            this,
+            2713,
+            Intent(this, MainActivity::class.java).apply {
+                action = Intent.ACTION_MAIN
+                flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+            },
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentTitle("Senshin IA — écouteurs prêts")
+            .setContentText("Double appui sur tes écouteurs pour ouvrir directement le micro.")
+            .setContentIntent(open)
+            .setOngoing(true)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .build()
+    }
+
+    override fun onDestroy() {
+        cancelPendingSingleTap()
+        mediaSession?.let {
+            try { it.isActive = false } catch (_: Exception) {}
+            try { it.release() } catch (_: Exception) {}
+        }
+        mediaSession = null
+        super.onDestroy()
+    }
+}
