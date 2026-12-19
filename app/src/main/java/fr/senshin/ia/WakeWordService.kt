@@ -61,6 +61,7 @@ class WakeWordService : Service() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val running = AtomicBoolean(false)
     @Volatile private var paused = false
+    @Volatile private var serviceDestroyed = false
     @Volatile private var lastWakeAt = 0L
     @Volatile private var audioRecord: AudioRecord? = null
     private var worker: Thread? = null
@@ -209,11 +210,11 @@ class WakeWordService : Service() {
             try { model?.close() } catch (_: Exception) {}
             running.set(false)
             worker = null
-            if (WakeWordModel.isReady(this) &&
+            if (!serviceDestroyed && !paused && WakeWordModel.isReady(this) &&
                 getSharedPreferences("senshin_local_data", MODE_PRIVATE).getBoolean("wake_word_enabled", false)
             ) {
                 mainHandler.postDelayed({
-                    if (!paused && !running.get() && !isDestroyed) startWorkerIfNeeded()
+                    if (!serviceDestroyed && !paused && !running.get()) startWorkerIfNeeded()
                 }, 1_000)
             }
         }
@@ -280,6 +281,7 @@ class WakeWordService : Service() {
     }
 
     override fun onDestroy() {
+        serviceDestroyed = true
         running.set(false)
         paused = true
         releaseRecorder()
