@@ -1,61 +1,64 @@
-# Senshin IA — application Android native
+# Senshinia — application Android native
 
-## Version et périmètre
+## Version
 
-Le projet Android natif est développé sur la branche `android-native`. La branche `main` et l'ancienne version web/PWA restent intactes.
-
-- Version de travail : **1.0.7**
-- Application de test : `fr.senshin.ia.preview` — nom affiché **Senshin IA — Test**
+- Version de travail : **1.0.8**
+- Application de test : `fr.senshin.ia.preview`
+- Nom affiché sous l'icône : **Senshinia**
 - Application de diffusion : `fr.senshin.ia`
 - Langue : français
-- Aucun compte Senshin, serveur ou abonnement requis
-- Aucune API IA payante intégrée
+- Branche Android : `android-native`
+
+La variante de test conserve le même identifiant et la même clé de signature de test à chaque mise à jour. Elle peut donc mettre à jour directement la version de test déjà installée, sans désinstallation. La version signée de production nécessite une clé de signature privée configurée dans GitHub Actions.
 
 ## Fonctions
 
-- Accueil simplifié avec un grand bouton Senshin et affichage du dernier texte prononcé.
-- Onglets Accueil, Rondes, Notes et Paramètres.
-- Rappels de ronde configurables et restauration après redémarrage.
-- Notes de service locales avec heure réelle de saisie et heure des faits séparée lorsque celle-ci est dictée.
+- Accueil conservé avec bouton vocal central et affichage de la dernière réponse.
+- Icône Android adaptative Senshinia : œil argenté et rouge sur fond noir.
+- Onglets Accueil, Rondes, Notes et Paramètres, avec écrans secondaires simplifiés.
+- Rappels de ronde configurables, intervalle personnalisé et restauration après redémarrage.
+- Notes de service locales avec heure réelle de saisie et heure des faits séparée si elle est dictée.
 - Recherche, lecture, suppression et export manuel des notes.
-- Notes et contacts professionnels chiffrés avec AES-GCM ; clé conservée dans Android Keystore.
-- Répertoire professionnel local distinct des contacts personnels : PC, chef de poste, collègues, etc.
-- Confirmation vocale obligatoire avant chaque appel (« oui je confirme » / « non »).
-- Demande du rôle Assistant Android et du rôle Téléphone par défaut.
-- Pavé numérique Android et service d'appel entrant/en cours.
+- Notes et contacts chiffrés en AES-GCM avec clé conservée dans Android Keystore.
+- Contacts professionnels séparés des favoris personnels.
+- Jusqu'à trois favoris personnels, enregistrés localement et appelables par commande vocale.
+- Ouverture de l'application Contacts Android habituelle ; les appels passent par l'application Téléphone par défaut sélectionnée dans Android.
+- Confirmation vocale obligatoire avant les appels lancés par commande Senshinia.
+- Demande du rôle Téléphone par défaut et du rôle Assistant Android.
+- Service d'appel entrant/en cours et pavé numérique.
 - Partage volontaire de la position uniquement à la demande.
 
-Les notes ne sont pas envoyées automatiquement à un service distant. Les exports sont effectués manuellement. Les anciennes notes et l'ancien contact unique de la version précédente sont repris lors de la mise à jour si le chiffrement local réussit.
+## Mode réveil vocal local
 
-## Téléphone et assistant Android
+La version 1.0.8 intègre le moteur Vosk Android et un service microphone de premier plan. Le modèle français `vosk-model-small-fr-0.22` est téléchargé une seule fois depuis le fournisseur Vosk puis extrait dans le stockage privé de l'application. Le modèle reste sur le téléphone après installation.
 
-Le manifeste déclare les filtres `ACTION_DIAL` et le service `InCallService` avec l'interface d'appel. Ces éléments correspondent aux critères Android pour demander le rôle `ROLE_DIALER`. L'utilisateur doit accepter explicitement le rôle dans Android. Le comportement doit ensuite être vérifié sur l'appareil réel, car HyperOS peut ajouter des restrictions.
+Pour activer le mode réveil :
 
-Le rôle Assistant est demandé via `RoleManager.ROLE_ASSISTANT`. La page Paramètres fournit aussi un accès à la fiche Android de Senshin pour examiner les éventuels blocages de paramètres restreints.
+1. Ouvrir Paramètres dans Senshinia.
+2. Télécharger le modèle français (environ 41 Mo).
+3. Définir Senshinia comme assistant Android.
+4. Autoriser le microphone.
+5. Activer « Écoute locale ».
 
-Quand Android lance Senshin via `ACTION_ASSIST` ou `ACTION_VOICE_COMMAND`, l'application ouvre l'écoute sans obliger l'utilisateur à prononcer le mot « Senshin ». Cela correspond au geste ou raccourci Assistant fourni par le système, si HyperOS autorise Senshin comme assistant et transmet bien l'action à l'application.
+Pendant l'écoute, Android affiche une notification persistante avec une action pour désactiver le microphone. Le détecteur écoute localement le mot « Senshinia » et ouvre la session vocale. Il suspend son microphone pendant la reconnaissance de la commande et la réponse vocale, puis reprend l'écoute.
 
-Pour les appels d'urgence, le rôle Téléphone par défaut permet à Senshin d'utiliser `TelecomManager.placeCall()` après confirmation vocale. Android conserve toutefois l'interface d'appel d'urgence du téléphone système. Ne jamais tester le 15, 17, 18 ou 112 par un véritable appel.
+Le mode réveil nécessite le rôle Assistant Android actif pour bénéficier des exceptions Android applicables au service vocal en arrière-plan. Sans ce rôle, l'application reste utilisable au bouton central et conserve le rôle Téléphone par défaut si celui-ci est choisi.
 
-## Reconnaissance vocale et mode réveil
+Le geste permettant de lancer l'assistant (appui long, raccourci gestuel ou autre option proposée) est contrôlé par Android/HyperOS. Une application ne peut pas détourner un double appui déjà réservé par le fabricant à une autre fonction. Le comportement précis doit être vérifié sur l'appareil réel.
 
-La dictée de commandes et de notes privilégie le moteur embarqué Android en français. Senshin ne bascule pas silencieusement vers un service distant. Le modèle français hors ligne doit être installé dans les réglages vocaux Android.
+Le service de veille consomme de la batterie et doit rester visible dans la notification Android. Sur certains téléphones, il peut être nécessaire de retirer Senshinia des restrictions d'économie de batterie.
 
-**Le mot-clé personnalisé « Senshin » en écoute permanente n'est pas encore implémenté dans cette version.** La sélection de Senshin comme assistant et le lancement par geste système sont distincts du détecteur de mot-clé. La prochaine étape nécessite un détecteur local dédié, un microphone en service visible et une vérification de la consommation de batterie et du comportement écran éteint.
+## Confidentialité et limites
 
-Android réserve certaines interfaces de détection de hotword matérielle aux composants système. Pour une application tierce, il faut donc étudier un détecteur logiciel embarqué et vérifier les limites du téléphone. Un service micro ne doit être activé qu'à la demande, avec une notification persistante et un contrôle d'arrêt clair.
+- Notes, contacts professionnels et favoris personnels sont stockés localement et chiffrés.
+- Les notes de service et conversations ne sont pas envoyées vers un serveur.
+- Le téléchargement du modèle français nécessite une connexion une seule fois. La reconnaissance du mot de réveil se fait ensuite sur l'appareil.
+- La dictée des notes utilise le moteur de reconnaissance hors ligne Android lorsque disponible.
+- Les notes de Senshinia constituent un carnet de travail local. Elles ne remplacent pas la main courante officielle ni le PDA de l'entreprise.
+- L'APK compile avec succès, mais la qualité du mot de réveil, la continuité du microphone écran verrouillé, l'économie de batterie, le rôle Assistant et l'intégration des appels doivent encore être testés sur le téléphone réel avant utilisation en service.
 
-## Limites et validation sur POCO / HyperOS
+## APK de test et signature de production
 
-- La version n'a pas été testée physiquement sur le POCO. La compilation valide le code et la génération de l'APK, pas le microphone, l'écran verrouillé, l'autorisation des rôles ni les appels réels.
-- Le comportement des appels sans déverrouillage dépend de l'acceptation du rôle Téléphone et Assistant par HyperOS, des autorisations, et du geste Assistant du téléphone.
-- Les restrictions de batterie peuvent interrompre les services en arrière-plan.
-- Les notes de Senshin sont un carnet de travail local. Elles ne constituent pas une main courante officielle et ne remplacent ni le PDA de l'entreprise ni les procédures du site.
+Le workflow GitHub Actions génère l'APK de test `fr.senshin.ia.preview`, signée avec une clé persistante de test. L'icône et le nom affiché sont identiques à ceux prévus pour la diffusion.
 
-## APK de test et diffusion
-
-Le workflow GitHub Actions produit une APK de test `fr.senshin.ia.preview`, signée avec une clé persistante de test. Elle peut s'installer à côté de l'application classique `fr.senshin.ia` et se mettre à jour avec les futures APK de test.
-
-La version de diffusion `fr.senshin.ia` nécessite les secrets privés `SENSHIN_KEYSTORE_BASE64` et `SENSHIN_KEYSTORE_PASSWORD` dans GitHub Actions. Ne jamais déposer la clé de production ou son mot de passe dans le dépôt ou dans une conversation.
-
-Ne jamais changer l'identifiant `fr.senshin.ia` ni remplacer la clé de signature de production après la première diffusion.
+La version de production `fr.senshin.ia` nécessite les secrets privés `SENSHIN_KEYSTORE_BASE64` et `SENSHIN_KEYSTORE_PASSWORD` dans GitHub Actions. Ne jamais déposer la clé de production ou son mot de passe dans le dépôt ou dans une conversation.
