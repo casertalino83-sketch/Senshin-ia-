@@ -109,3 +109,13 @@ Sur POCO/HyperOS, le geste documenté de lancement de l'assistant avec le bouton
 - Chaque ouverture déclenchée par les écouteurs revient systématiquement sur l'onglet Accueil et lance immédiatement le microphone de commande Senshin.
 - La reconnaissance permanente du mot « Senshin » n'est pas modifiée dans cette version ; elle reste en pause de développement.
 - La compilation doit être vérifiée en CI et le comportement du double appui doit être confirmé sur le POCO avec les écouteurs réels.
+
+
+## Correctifs 1.1.6 — répertoire et appels externes
+
+- Le raccourci de l'assistant système ouvre maintenant l'activité Senshin avec son action interne dédiée, plutôt que de réutiliser ACTION_ASSIST et la couche de session Android.
+- L'écran de session vocale redirige également vers l'activité Senshin normale ; il ne relance plus l'interface Assistant spéciale en solution de repli.
+- L'autorisation Android READ_CONTACTS permet de lire les contacts du téléphone, y compris les numéros personnels qui ne figuraient pas dans les dix favoris manuels. Les contacts du répertoire sont consultables par nom à la voix.
+- Après confirmation vocale, Senshin ouvre un composeur externe en excluant l'application Senshinia. Il n'est plus nécessaire de rendre Senshinia application Téléphone par défaut ni d'accorder CALL_PHONE ; l'utilisateur valide l'appel dans son application habituelle.
+- L'accès au répertoire nécessite l'accord explicite de l'utilisateur via l'autorisation Android Contacts.
+- La compilation CI et le comportement matériel de l'écouteur doivent être vérifiés avant de considérer le correctif comme validé sur POCO/HyperOS.
