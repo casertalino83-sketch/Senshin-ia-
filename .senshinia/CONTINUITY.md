@@ -95,3 +95,15 @@ Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. I
 - Artefact `senshin-ia-preview-debug-apk`, ID `17304801338`.
 - APK contrôlé : `Senshinia-1.4.1-preview.apk`, SHA-256 `00f80472d98b21edd3f5e4b63632c94d3ed8f7c2d6ebfc8493cbef0520d04443`.
 - Tests matériels à faire : ouverture Contacts Android, appel repris par Senshinia avec ROLE_DIALER, micro mains libres et raccourci écouteurs.
+
+
+## Session de travail suivante — feuille de route
+- Dernière version installable : 1.4.1 / versionCode 25.
+- Commit source de l'APK : `abeda57c70940da0a04d6d2392825b6397c6d1cf`; commit de validation documentaire actuel : `c911843925eb5dd82254765de6b9344b7774e6d1`.
+- CI de la 1.4.1 : run `50474771740`, succès. Artefact `17304801338`; SHA-256 APK `00f80472d98b21edd3f5e4b63632c94d3ed8f7c2d6ebfc8493cbef0520d04443`.
+- APK de cette session : `/mnt/data/Senshinia-1.4.1-preview.apk` (variante debug preview, package `fr.senshin.ia.preview`; pas de release signée de production).
+- Diagnostic microphone : `UtteranceProgressListener.onDone/onError` ne fait que `WakeWordService.resume` si `wakeWordEnabled`; aucun redémarrage systématique de `SpeechRecognizer`. Avec hotword activé, chaque réponse revient à l'attente de « Senshin » ; sans hotword, l'écoute peut s'arrêter. L'effet séparé de confirmation d'appel peut créer des doubles démarrages.
+- Prochaine priorité code : gestionnaire unique de session vocale (veille, écoute, traitement, TTS, confirmation, fin), captures SpeechRecognizer successives après chaque TTS, pause du micro pendant TTS, délai de session, phrase de clôture, erreur/timeout sans boucle sonore, et coordination Vosk/Android SpeechRecognizer.
+- Propositions, non encore développées : Spotify via App Remote après autorisation, GPS via Google Maps intents, création d'événements avec ACTION_INSERT, lecture agenda seulement après permission, rappels et tâches, ouverture d'applications, compte rendus de service.
+- Consulter `.senshinia/ROADMAP.md` avant de coder. L'utilisateur veut discuter/valider le périmètre au réveil ; ne pas lancer toutes les intégrations automatiquement.
+- Politique coût/confidentialité : pas de nouvelle API générative payante ni clé distante sans accord ; privilégier IA locale et intents Android ; demandes de permissions au moment d'utiliser la fonction.

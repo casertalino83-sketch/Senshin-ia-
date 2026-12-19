@@ -214,3 +214,7 @@ Sur POCO/HyperOS, le geste documenté de lancement de l'assistant avec le bouton
 - Pour que les appels choisis dans Contacts utilisent l'écran Senshinia, Senshinia doit être définie comme application Téléphone par défaut (ROLE_DIALER).
 - Le nom d'un numéro tapé manuellement peut toujours être affiché via PhoneLookup si l'autorisation Contacts a déjà été donnée.
 - Version : `1.4.1` (`versionCode 25`).
+
+
+## Feuille de route vocale
+Voir `.senshinia/ROADMAP.md` pour les fonctions proposées (Spotify, GPS, agenda, tâches) et la priorité de correction de la conversation micro. Cette feuille de route est une proposition ; elle ne signifie pas que ces intégrations sont déjà disponibles.

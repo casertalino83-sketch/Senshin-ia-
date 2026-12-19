@@ -1,0 +1,142 @@
+# Senshinia — feuille de route proposée
+
+Statut : proposition de conception à valider avant implémentation.
+Date : 19 décembre 2026.
+Branche Android native : `android-native`.
+Version actuellement compilée : 1.4.1 / versionCode 25.
+
+Cette feuille de route privilégie l'assistant mains libres, une interface minimaliste et des fonctions qui apportent une utilité quotidienne réelle. Elle n'autorise pas à elle seule l'implémentation des nouvelles fonctions : discuter et valider le périmètre avec l'utilisateur d'abord.
+
+## 1. Priorité absolue : réparer le dialogue vocal continu
+
+### Constat vérifié dans le code 1.4.1
+- `RecognitionListener.onResults` termine une capture puis traite la commande.
+- Les réponses passent par `TextToSpeech`.
+- À la fin de `senshin-reply`, `UtteranceProgressListener` ne relance que `WakeWordService.resume()`, et uniquement si `wakeWordEnabled` est vrai.
+- Il ne redémarre pas systématiquement `SpeechRecognizer` pour poursuivre la conversation.
+- Avec le réveil local actif, Senshin revient en veille et l'utilisateur doit redire « Senshin » ; sans ce réveil, la reconnaissance peut simplement rester arrêtée.
+- La confirmation d'appel dispose en plus d'un effet spécifique qui démarre le micro, ce qui doit être fusionné avec la gestion générale afin d'éviter les doubles démarrages.
+
+### Comportement cible
+1. État de veille : seul le détecteur local Vosk écoute « Senshin » lorsque l'utilisateur l'a activé.
+2. Déclenchement : mot de réveil, assistant Android, écouteur ou bouton œil ouvre une session vocale.
+3. Écoute : Vosk est mis en pause, puis une seule capture de commande Android démarre.
+4. Compréhension/action : Senshin traite la demande ou demande une précision.
+5. Réponse : le microphone de commande reste arrêté pendant la synthèse vocale pour éviter que Senshin s'entende elle-même.
+6. Reprise : après le signal de fin TTS, Senshin réouvre automatiquement une nouvelle capture pendant la session.
+7. Fin de session : après une courte période sans réponse, ou sur « c'est tout », « merci », « arrête l'écoute » ou « au revoir », la session se ferme et le réveil Vosk reprend si activé.
+
+### Règles de fiabilité
+- Un seul propriétaire du microphone à la fois : Vosk OU SpeechRecognizer OU aucun pendant TTS.
+- Une seule fonction centrale gère les transitions ; ne pas multiplier les boucles de relance dans les effets Compose.
+- Ne jamais appeler `startListening` avant que la capture précédente ait produit `onResults` ou `onError`.
+- Gérer également TTS non initialisé, erreur TTS, annulation, absence de parole, refus de permission, Bluetooth, appel entrant, écran verrouillé et restrictions batterie HyperOS.
+- Les erreurs de reconnaissance sans parole ne doivent pas déclencher une boucle qui fait parler Senshin indéfiniment.
+- Pour la session conversationnelle, utiliser des captures courtes successives plutôt qu'un flux infini `SpeechRecognizer` : la documentation Android prévient que ce service n'est pas conçu pour de la reconnaissance continue et qu'il peut transmettre l'audio à des serveurs distants.
+- La confirmation « oui » / « non » d'un appel doit utiliser le même gestionnaire de session, sans écoute concurrente ni exécution involontaire.
+
+Référence Android : https://developer.android.com/reference/android/speech/SpeechRecognizer
+
+## 2. Fonctions quotidiennes proposées
+
+### Spotify
+Commandes envisagées :
+- « Ouvre Spotify »
+- « Mets ma musique » / « Mets en pause »
+- « Passe la musique suivante » / « Reviens à la précédente »
+- « Lance [titre / artiste / playlist] »
+- « Qu'est-ce qui est en train de jouer ? »
+
+Approche : commencer par lancer Spotify par intention Android. Pour contrôler le lecteur et obtenir le morceau en cours, étudier Spotify Android App Remote SDK, qui permet les commandes de lecture et les métadonnées après autorisation de contrôle par l'utilisateur. Ne pas baser le premier périmètre sur les commandes Playback de la Web API qui requièrent Premium. L'intégration App Remote officielle est présentée par Spotify comme SDK Beta ; vérifier ses prérequis réels pendant le développement.
+
+Références :
+- https://developer.spotify.com/documentation/android
+- https://developer.spotify.com/documentation/web-api/concepts/scopes
+
+### GPS / navigation
+Commandes envisagées :
+- « Navigue vers [lieu/adresse] »
+- « Trouve [station-service / parking / adresse] »
+- « Ouvre le GPS pour rentrer chez moi »
+
+Approche : ouvrir Google Maps (ou l'application de navigation choisie) avec une destination et le mode navigation via des intents / Maps URLs. Pas besoin d'une clé Google Maps payante pour simplement ouvrir l'application et lui transmettre une destination. Si le lieu est ambigu, Senshin pose une question courte. L'adresse « domicile » ne doit être enregistrée qu'après choix explicite, et rester locale.
+
+Référence : https://developers.google.com/maps/documentation/urls/android-intents
+
+### Agenda
+Commandes envisagées :
+- « Ajoute un rendez-vous demain à 14 heures »
+- « Mets mon rendez-vous à La Garde mardi à 9 heures »
+- « Qu'est-ce que j'ai aujourd'hui ? »
+- « Rappelle-moi 30 minutes avant mon rendez-vous »
+
+Approche :
+- Première étape sans permission de lecture : ouvrir l'agenda Android avec un formulaire d'événement prérempli (titre, début, fin, lieu, description) et laisser l'utilisateur confirmer l'enregistrement.
+- Lecture des événements et « qu'est-ce que j'ai aujourd'hui ? » : demander explicitement `READ_CALENDAR` avant de lire l'agenda local.
+- Écriture directe en arrière-plan : demander `WRITE_CALENDAR` uniquement si un besoin réel le justifie ; l'intention Android `ACTION_INSERT` est préférable au début.
+- Toujours confirmer la date complète si « demain », « mardi » ou l'heure est ambiguë.
+
+Référence : https://developer.android.com/guide/components/intents-common#AddAnEvent
+
+### Rappels et tâches
+Commandes envisagées :
+- « Rappelle-moi demain à 8 heures de prendre mes affaires »
+- « Ajoute du pain à ma liste de courses »
+- « Qu'est-ce que je dois faire aujourd'hui ? »
+- « Annule le rappel de 18 heures »
+
+Approche : séparer nettement :
+- rappels ponctuels avec notification et alarme locale ;
+- événements d'agenda avec heure de début/fin et lieu ;
+- tâches sans heure, conservées dans une liste locale ;
+- rappels répétitifs de rondes, déjà présents dans l'application.
+
+Ne pas prétendre qu'un rappel est programmé tant que l'alarme et la notification ne sont pas réellement enregistrées.
+
+### Ouverture des applications
+Commandes envisagées :
+- « Ouvre Spotify »
+- « Ouvre Maps »
+- « Ouvre mon agenda »
+- « Ouvre l'appareil photo »
+- « Ouvre mes contacts »
+
+Approche : lanceur vocal d'applications installé sur le téléphone. Si l'application n'est pas installée ou si le téléphone refuse l'ouverture, l'annoncer clairement. Ne pas afficher un catalogue de 50 boutons : commandes vocales naturelles et une liste interne minimale des raccourcis utiles.
+
+### Messages et communications — étape ultérieure
+- Préparer un SMS ou ouvrir une conversation WhatsApp avec un texte dicté.
+- Relire le destinataire et le contenu avant envoi.
+- Ne jamais envoyer un message, partager une position ou appeler un contact sur la seule interprétation du modèle IA : confirmation explicite requise.
+
+## 3. Fonctions métier utiles à Senshinia
+- Notes vocales horodatées plus faciles à dicter et à relire.
+- Modèles de compte rendu d'incident avec qui / quoi / où / quand, puis relecture vocale avant sauvegarde.
+- Lecture à la voix de la prochaine ronde, de l'heure du rappel et des tâches restantes.
+- Raccourcis vocaux pour les actions fréquentes pendant un service, sans remplacer le logiciel ou les consignes officielles de l'employeur.
+
+## 4. Expérience et interface
+- Garder le grand œil Senshin comme action centrale.
+- Afficher seulement l'état utile : veille, écoute, réflexion, réponse, action en cours ou erreur.
+- Indiquer brièvement la transcription pour montrer ce que Senshin a entendu.
+- Pas de doublon de contacts : le répertoire Android reste l'unique carnet.
+- Paramètres courts : mains libres, téléphone/composeur, IA locale, autorisations réellement nécessaires.
+- Chaque permission doit être demandée uniquement au moment d'utiliser la fonction correspondante.
+
+## 5. Confidentialité, fiabilité et coût
+- IA locale Gemini Nano en priorité, si AICore est disponible sur l'appareil.
+- Aucun service génératif payant ou clé API distante ne doit être ajouté sans accord explicite.
+- Lancement de Spotify, Maps et de l'agenda via applications installées avant toute intégration cloud.
+- Ne pas envoyer des contacts, l'agenda, les notes ou la position à un service externe sans consentement clair.
+- Toute action sensible (appel, message, partage de position, suppression, événement important) doit être confirmée ou présentée à l'utilisateur avant exécution.
+- Les informations réellement récentes nécessiteront une source Internet ; l'IA locale seule ne doit pas prétendre être à jour.
+
+## 6. Ordre conseillé pour la prochaine évolution
+1. Corriger la boucle micro / conversation continue et les états audio.
+2. Tester sur POCO X7 Pro : écran verrouillé, écouteurs Bluetooth, TTS, absence de réseau, confirmation d'appel.
+3. Lancer les applications par la voix et intégrer Google Maps.
+4. Intégrer la création d'événements dans l'agenda.
+5. Ajouter les rappels liés à l'agenda et la liste de tâches vocale.
+6. Étudier l'App Remote Spotify et ses conditions d'autorisation.
+7. Ajouter ensuite les messages vocaux et outils de compte rendu de service.
+
+Aucune de ces fonctions nouvelles n'est implémentée par le seul fait que cette feuille de route existe. Le périmètre exact doit être validé avant les modifications de code.

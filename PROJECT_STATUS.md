@@ -128,3 +128,12 @@ Dernière mise à jour : 19 décembre 2026
 - APK contrôlé : archive ZIP valide et Android APK présente, nom local `Senshinia-1.4.1-preview.apk`, SHA-256 `00f80472d98b21edd3f5e4b63632c94d3ed8f7c2d6ebfc8493cbef0520d04443`.
 - Variante test : `fr.senshin.ia.preview`. La release signée a été ignorée par le workflow car aucune clé privée de production n'est configurée.
 - À tester sur POCO X7 Pro : ouvrir Contacts Android depuis le composeur, choisir un contact et vérifier que l'appel est repris par Senshinia après attribution de ROLE_DIALER ; vérifier aussi la voix et le geste des écouteurs.
+
+
+## Prochain chantier proposé — à valider
+- Priorité 1 : conversation vocale continue. Constater dans 1.4.1 : après TTS, le callback relance seulement le détecteur Vosk si le mot de réveil est activé ; il ne redémarre pas systématiquement SpeechRecognizer pour une deuxième prise de parole. Avec le mot de réveil actif, il retombe en veille et il faut redire « Senshin ». Sans mot de réveil, il peut rester silencieux. Le flux de confirmation d'appel possède une relance distincte à fusionner.
+- Cible : état vocal unique Veille / Écoute / Traitement / Parole / Confirmation / Fin de session. Un seul propriétaire du micro ; pause durant TTS ; reprise après TTS ; fermeture après temporisation ou commande vocale explicite.
+- Android documente que SpeechRecognizer n'est pas conçu pour une reconnaissance continue et qu'il faut attendre onResults/onError avant un nouveau startListening. Planifier des captures courtes successives pilotées par une session, plutôt qu'un flux continu.
+- Fonctions proposées : lancer Spotify, contrôle audio via Spotify Android App Remote après consentement, navigation Maps par intents, création agenda par ACTION_INSERT, lecture agenda avec permission demandée séparément, rappels locaux et tâches à la voix, ouverture d'applications, amélioration des notes et comptes rendus.
+- Contraintes : aucune API générative payante ou clé distante sans accord ; ne jamais laisser l'IA déclencher directement appels / messages / partages ; garder l'œil principal et une interface sobre ; ne demander les permissions qu'à l'usage.
+- Voir `.senshinia/ROADMAP.md`. Aucune de ces fonctions nouvelles n'est codée à ce stade ; discussion et validation avant implémentation.
