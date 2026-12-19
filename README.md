@@ -2,7 +2,7 @@
 
 ## Version
 
-- Version de travail : **1.1.5**
+- Version de travail : **1.1.7**
 - Application de test : `fr.senshin.ia.preview`
 - Nom affiché sous l'icône : **Senshinia**
 - Application de diffusion : `fr.senshin.ia`
@@ -119,3 +119,13 @@ Sur POCO/HyperOS, le geste documenté de lancement de l'assistant avec le bouton
 - Après confirmation vocale, Senshin ouvre un composeur externe en excluant l'application Senshinia. Il n'est plus nécessaire de rendre Senshinia application Téléphone par défaut ni d'accorder CALL_PHONE ; l'utilisateur valide l'appel dans son application habituelle.
 - L'accès au répertoire nécessite l'accord explicite de l'utilisateur via l'autorisation Android Contacts.
 - La compilation CI et le comportement matériel de l'écouteur doivent être vérifiés avant de considérer le correctif comme validé sur POCO/HyperOS.
+
+
+## Correctifs 1.1.7 — lancement Assistant, contacts et clavier d'appel
+
+- Le lancement depuis la session Assistant utilise désormais l'API Android dédiée `startAssistantActivity`, au lieu d'ouvrir l'activité comme un lancement générique en arrière-plan.
+- La demande d'accès au répertoire n'est plus déclenchée automatiquement en même temps que le démarrage du microphone de l'assistant. L'utilisateur l'autorise depuis le bouton dédié.
+- Le répertoire complet avec numéros est affiché avec un champ de recherche : la liste n'est plus limitée aux huit premières entrées. Les commandes vocales continuent d'utiliser l'ensemble des contacts lisibles.
+- Le clavier DTMF de l'écran d'appel Senshin permet d'envoyer les chiffres 0 à 9, étoile et dièse, avec arrêt automatique de chaque tonalité.
+- Senshinia continue d'ouvrir l'application Téléphone externe pour les appels sortants ; elle n'est pas imposée comme application Téléphone par défaut.
+- Version de test : `1.1.7` (`versionCode 18`). La compilation ne valide pas à elle seule les gestes matériels POCO/HyperOS : le lancement doit être essayé sur le téléphone après installation.

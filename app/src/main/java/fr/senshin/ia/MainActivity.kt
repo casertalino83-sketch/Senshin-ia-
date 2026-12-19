@@ -867,12 +867,6 @@ private fun SenshinScreen(context: Context) {
         }
     }
 
-    LaunchedEffect(Unit) {
-        if (!phoneContactsAccessGranted && !prefs.getBoolean(KEY_CONTACTS_PROMPTED, false)) {
-            prefs.edit().putBoolean(KEY_CONTACTS_PROMPTED, true).apply()
-            contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
-        }
-    }
     LaunchedEffect(resumeCounter, phoneContactsAccessGranted) {
         if (phoneContactsAccessGranted) phoneBookContacts = loadPhoneBookContacts(context)
     }
@@ -1370,6 +1364,13 @@ private fun ToolsPage(
     onDownloadModel: () -> Unit
 ) {
     var showKeypad by remember { mutableStateOf(false) }
+    var phoneBookSearch by remember { mutableStateOf("") }
+    val filteredPhoneBookContacts = remember(phoneBookContacts, phoneBookSearch) {
+        val query = phoneBookSearch.trim()
+        if (query.isBlank()) phoneBookContacts else phoneBookContacts.filter {
+            it.name.contains(query, ignoreCase = true) || it.phone.contains(query)
+        }
+    }
 
     Column(
         modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
@@ -1452,17 +1453,36 @@ private fun ToolsPage(
                     Text(if (phoneContactsAccessGranted) "Actualiser le répertoire" else "Autoriser l'accès à tous mes contacts")
                 }
                 if (phoneContactsAccessGranted) {
-                    phoneBookContacts.take(8).forEach { contact ->
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                            Column(Modifier.weight(1f)) {
-                                Text(contact.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                                Text(contact.phone, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    OutlinedTextField(
+                        value = phoneBookSearch,
+                        onValueChange = { phoneBookSearch = it },
+                        label = { Text("Rechercher un nom ou un numéro") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text(
+                        "${filteredPhoneBookContacts.size} contact(s) affiché(s) sur ${phoneBookContacts.size}.",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    if (filteredPhoneBookContacts.isEmpty()) {
+                        Text(
+                            if (phoneBookSearch.isBlank()) "Aucun contact avec numéro n'a été trouvé dans le répertoire."
+                            else "Aucun contact ne correspond à cette recherche.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant
+                        )
+                    } else {
+                        filteredPhoneBookContacts.forEach { contact ->
+                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                                Column(Modifier.weight(1f)) {
+                                    Text(contact.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                    Text(contact.phone, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                                TextButton(onClick = { onCallPhoneBookContact(contact) }) { Text("Appeler") }
                             }
-                            TextButton(onClick = { onCallPhoneBookContact(contact) }) { Text("Appeler") }
+                            HorizontalDivider()
                         }
-                    }
-                    if (phoneBookContacts.size > 8) {
-                        Text("Les ${phoneBookContacts.size - 8} autres contacts restent accessibles par commande vocale.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                     }
                 }
             }

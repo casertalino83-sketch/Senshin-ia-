@@ -3,6 +3,8 @@ package fr.senshin.ia
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
+import android.os.Handler
+import android.os.Looper
 import android.telecom.Call
 import android.telecom.InCallService
 import android.telecom.VideoProfile
@@ -36,6 +38,37 @@ internal object SenshinCallUi {
 
 class SenshinInCallService : InCallService() {
     private val callbacks = mutableMapOf<Call, Call.Callback>()
+    private val dtmfHandler = Handler(Looper.getMainLooper())
+    private var dtmfCall: Call? = null
+    private var dtmfStopTask: Runnable? = null
+
+    private fun stopCurrentDtmfTone() {
+        dtmfStopTask?.let(dtmfHandler::removeCallbacks)
+        dtmfStopTask = null
+        try { dtmfCall?.stopDtmfTone() } catch (_: Exception) { }
+        dtmfCall = null
+    }
+
+    fun sendDtmfDigit(digit: Char) {
+        if (digit !in "0123456789*#") return
+        val call = SenshinCallUi.currentCall ?: return
+        stopCurrentDtmfTone()
+        try {
+            call.playDtmfTone(digit)
+            dtmfCall = call
+            val stopTask = Runnable {
+                if (dtmfCall === call) {
+                    try { call.stopDtmfTone() } catch (_: Exception) { }
+                    dtmfCall = null
+                }
+                dtmfStopTask = null
+            }
+            dtmfStopTask = stopTask
+            dtmfHandler.postDelayed(stopTask, 180L)
+        } catch (error: Exception) {
+            android.util.Log.w("SenshinPhone", "Impossible d'envoyer la touche DTMF $digit.", error)
+        }
+    }
 
     override fun onCallAdded(call: Call) {
         super.onCallAdded(call)
@@ -60,6 +93,7 @@ class SenshinInCallService : InCallService() {
     }
 
     override fun onCallRemoved(call: Call) {
+        if (dtmfCall === call) stopCurrentDtmfTone()
         callbacks.remove(call)?.let { call.unregisterCallback(it) }
         if (SenshinCallUi.currentCall === call) {
             SenshinCallUi.currentCall = null
@@ -145,6 +179,31 @@ class SenshinCallActivity : ComponentActivity() {
                             OutlinedButton(onClick = { service?.toggleSpeaker() }) {
                                 Text(if (SenshinCallUi.speaker) "Revenir à l'écouteur" else "Haut-parleur")
                             }
+                            Text("Clavier numérique", style = MaterialTheme.typography.titleMedium)
+                            listOf(
+                                listOf('1', '2', '3'),
+                                listOf('4', '5', '6'),
+                                listOf('7', '8', '9'),
+                                listOf('*', '0', '#')
+                            ).forEach { row ->
+                                androidx.compose.foundation.layout.Row(
+                                    Modifier.fillMaxWidth(),
+                                    horizontalArrangement = Arrangement.spacedBy(10.dp)
+                                ) {
+                                    row.forEach { digit ->
+                                        OutlinedButton(
+                                            onClick = { service?.sendDtmfDigit(digit) },
+                                            modifier = Modifier.weight(1f).heightIn(min = 48.dp)
+                                        ) {
+                                            Text(digit.toString(), style = MaterialTheme.typography.titleLarge)
+                                        }
+                                    }
+                                }
+                            }
+                            Text(
+                                "Les touches envoient les signaux nécessaires aux menus téléphoniques.",
+                                style = MaterialTheme.typography.bodySmall
+                            )
                             Button(onClick = { service?.endCurrentCall() }) { Text("Raccrocher") }
                         }
                     }
