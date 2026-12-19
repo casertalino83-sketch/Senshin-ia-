@@ -10,9 +10,9 @@ android {
         applicationId = "fr.senshin.ia"
         minSdk = 26
         targetSdk = 35
-        versionCode = 8
-        versionName = "1.0.7"
-        manifestPlaceholders["appLabel"] = "Senshin IA"
+        versionCode = 9
+        versionName = "1.0.8"
+        manifestPlaceholders["appLabel"] = "Senshinia"
     }
     signingConfigs {
         // Public test-only key: keeps preview APK signatures stable across CI runs.
@@ -35,7 +35,7 @@ android {
             applicationIdSuffix = ".preview"
             versionNameSuffix = "-preview"
             signingConfig = signingConfigs.getByName("previewDebug")
-            manifestPlaceholders["appLabel"] = "Senshin IA — Test"
+            manifestPlaceholders["appLabel"] = "Senshinia"
         }
         getByName("release") {
             signingConfig = signingConfigs.getByName("release")
@@ -55,4 +55,24 @@ dependencies {
     implementation("androidx.compose.material3:material3")
     implementation("androidx.core:core-ktx:1.15.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
+    implementation("net.java.dev.jna:jna:5.18.1@aar")
+    implementation("com.alphacephei:vosk-android:0.3.75@aar")
+}
+
+
+val prepareSenshiniaLauncherIcon = tasks.register("prepareSenshiniaLauncherIcon") {
+    val encodedIcon = rootProject.file("ci/senshinia-red-icon.webp.b64")
+    val outputIcon = layout.projectDirectory.file("src/main/res/mipmap-nodpi/ic_launcher.webp")
+    inputs.file(encodedIcon)
+    outputs.file(outputIcon)
+    doLast {
+        val encoded = encodedIcon.readText().trim()
+        val decoded = java.util.Base64.getDecoder().decode(encoded)
+        outputIcon.asFile.parentFile.mkdirs()
+        outputIcon.asFile.writeBytes(decoded)
+    }
+}
+
+tasks.named("preBuild").configure {
+    dependsOn(prepareSenshiniaLauncherIcon)
 }
