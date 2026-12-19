@@ -164,7 +164,7 @@ private fun SenshinScreen(context: Context) {
             .replace(Regex("(?i)^senshin[, :]*"), "")
             .replace(Regex("(?i)^(?:note(?: dans la main courante| dans le truc main courante| de service)?|ajoute(?:r)? (?:une note|à la main courante)|ajoute dans la main courante|inscris (?:dans la main courante|une note)|enregistre (?:une note|dans la main courante)|dans la main courante|main courante|garde en mémoire|note que|note moi)\\s*[:,]?\\s*"), "")
             .trim().trim(':', '-', ' ')
-        val explicitTime = Regex("(?i)(?:\\b(?:il est|à|a|vers|heure)\\s+)?\\b([01]?\\d|2[0-3])\\s*h\\s*([0-5]\\d)?\\b").find(cleanedStart)
+        val explicitTime = Regex("(?i)(?:\\b(?:il est|à|a|vers|heure)\\s+)?\\b([01]?\\d|2[0-3])\\s*(?:h|heures?)\\s*([0-5]\\d)?\\b").find(cleanedStart)
         val now = System.currentTimeMillis()
         val eventAt = if (explicitTime != null) {
             val hour = explicitTime.groupValues[1].toIntOrNull() ?: -1
@@ -189,7 +189,13 @@ private fun SenshinScreen(context: Context) {
         } else {
             notes.add(0, QuickNote(now, now, cleaned, eventAt, explicitTime != null))
             if (notes.size > 500) notes.subList(500, notes.size).clear()
-            persistNotes(context, notes)
+            if (!persistNotes(context, notes)) {
+                notes.removeAt(0)
+                status = "Échec du chiffrement local. La note n'a pas été enregistrée."
+                chat.add(ChatMessage(false, status))
+                speak(status)
+                return
+            }
             noteText = ""
             val eventLabel = SimpleDateFormat("HH:mm", Locale.FRANCE).format(Date(eventAt))
             val savedLabel = SimpleDateFormat("HH:mm:ss", Locale.FRANCE).format(Date(now))
@@ -255,7 +261,12 @@ private fun SenshinScreen(context: Context) {
         }
         val contact = WorkContact(System.currentTimeMillis(), name, phone)
         contacts.add(contact)
-        persistWorkContacts(context, contacts)
+        if (!persistWorkContacts(context, contacts)) {
+            contacts.remove(contact)
+            status = "Échec du chiffrement local. Le contact n'a pas été enregistré."
+            speak(status)
+            return
+        }
         contactNameInput = ""
         contactPhoneInput = ""
         status = "Contact professionnel $name enregistré localement."
@@ -1168,7 +1179,7 @@ private fun loadNotes(context: Context): List<QuickNote> {
     } catch (_: Exception) { emptyList() }
 }
 
-private fun persistNotes(context: Context, notes: List<QuickNote>) {
+private fun persistNotes(context: Context, notes: List<QuickNote>): Boolean {
     val array = JSONArray()
     notes.forEach { note ->
         array.put(
@@ -1180,10 +1191,11 @@ private fun persistNotes(context: Context, notes: List<QuickNote>) {
                 .put("text", note.text)
         )
     }
-    val encrypted = encryptLocalValue(array.toString()) ?: return
+    val encrypted = encryptLocalValue(array.toString()) ?: return false
     context.getSharedPreferences(SECURE_PREFS, Context.MODE_PRIVATE)
         .edit().putString(SECURE_NOTES, encrypted).apply()
     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_NOTES).apply()
+    return true
 }
 
 private fun loadWorkContacts(context: Context): List<WorkContact> {
@@ -1204,19 +1216,21 @@ private fun loadWorkContacts(context: Context): List<WorkContact> {
     val legacyPhone = legacyPrefs.getString("trust_contact_phone", "").orEmpty().trim()
     if (legacyName.isBlank() || legacyPhone.isBlank()) return emptyList()
     val migrated = listOf(WorkContact(System.currentTimeMillis(), legacyName, legacyPhone))
-    persistWorkContacts(context, migrated)
-    legacyPrefs.edit().remove("trust_contact_name").remove("trust_contact_phone").apply()
+    if (persistWorkContacts(context, migrated)) {
+        legacyPrefs.edit().remove("trust_contact_name").remove("trust_contact_phone").apply()
+    }
     return migrated
 }
 
-private fun persistWorkContacts(context: Context, contacts: List<WorkContact>) {
+private fun persistWorkContacts(context: Context, contacts: List<WorkContact>): Boolean {
     val array = JSONArray()
     contacts.forEach { contact ->
         array.put(JSONObject().put("id", contact.id).put("name", contact.name).put("phone", contact.phone))
     }
-    val encrypted = encryptLocalValue(array.toString()) ?: return
+    val encrypted = encryptLocalValue(array.toString()) ?: return false
     context.getSharedPreferences(SECURE_PREFS, Context.MODE_PRIVATE)
         .edit().putString(SECURE_CONTACTS, encrypted).apply()
+    return true
 }
 
 private fun formatDate(timestamp: Long) = SimpleDateFormat("dd/MM/yyyy à HH:mm:ss", Locale.FRANCE).format(Date(timestamp))
