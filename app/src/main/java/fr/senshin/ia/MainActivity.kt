@@ -111,7 +111,6 @@ private fun SenshinScreen(context: Context) {
     var pendingMicrophoneMode by remember { mutableStateOf("command") }
     var trustName by remember { mutableStateOf(prefs.getString("trust_contact_name", "") ?: "") }
     var trustPhone by remember { mutableStateOf(prefs.getString("trust_contact_phone", "") ?: "") }
-    var numberToDial by remember { mutableStateOf<String?>(null) }
     val notes = remember { mutableStateListOf<QuickNote>().apply { addAll(loadNotes(context)) } }
     val chat = remember {
         mutableStateListOf(ChatMessage(false, "Bonjour. Je suis Senshin. Je peux gérer tes rondes, tes notes et quelques commandes vocales."))
@@ -147,16 +146,41 @@ private fun SenshinScreen(context: Context) {
         }
     }
 
-    fun startRounds() {
-        prefs.edit().putInt(KEY_INTERVAL, interval).putInt(KEY_ADVANCE, advance)
-            .putBoolean(KEY_ACTIVE, true).apply()
-        scheduleFirstRound(context, interval, advance)
-        active = true
-        status = "Rappels activés toutes les $interval minutes."
+    val callPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val target = trustPhone.trim()
+        if (target.isBlank()) {
+            status = "Aucun numéro de contact n'est enregistré."
+        } else if (granted) {
+            startContactCall(context, target)
+            status = "Appel demandé vers ${if (trustName.isBlank()) target else trustName}."
+        } else {
+            status = "Autorisation d'appel refusée. J'ouvre le composeur à la place."
+            openDialer(context, target)
+        }
         chat.add(ChatMessage(false, status))
         speak(status)
     }
-    fun stopRounds() {
+    fun callSavedContact() {
+        val target = trustPhone.trim()
+        if (target.isBlank()) {
+            status = "Enregistre d'abord le numéro du PC ou de ton contact dans Outils."
+            chat.add(ChatMessage(false, status))
+            speak(status)
+        } else if (target.filter { it.isDigit() } in setOf("15", "17", "18", "112", "114", "115", "119", "191", "196")) {
+            status = "Ce numéro est un numéro d'urgence. J'ouvre le composeur ; valide l'appel dans Téléphone."
+            chat.add(ChatMessage(false, status))
+            speak(status)
+            openDialer(context, target)
+        } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED) {
+            startContactCall(context, target)
+            status = "Appel demandé vers ${if (trustName.isBlank()) target else trustName}."
+            chat.add(ChatMessage(false, status))
+            speak(status)
+        } else {
+            callPermissionLauncher.launch(Manifest.permission.CALL_PHONE)
+        }
+    }
+    fun startRounds() {    fun stopRounds() {
         cancelAlarm(context)
         active = false
         prefs.edit().putBoolean(KEY_ACTIVE, false).remove(KEY_NEXT_TARGET).apply()
@@ -184,18 +208,7 @@ private fun SenshinScreen(context: Context) {
 
             (command.contains("appelle mon pc") || command.contains("appelle le pc") ||
                 command.contains("appelle le poste de contrôle") || command.contains("appelle le poste de controle") ||
-                (trustName.isNotBlank() && trustPhone.isNotBlank() && command.contains("appelle ${trustName.lowercase(Locale.FRANCE)}"))) -> {
-                if (trustPhone.isBlank()) {
-                    status = "Enregistre d'abord le numéro du PC ou de ton contact dans Outils."
-                    chat.add(ChatMessage(false, status))
-                    speak(status)
-                } else {
-                    numberToDial = trustPhone.trim()
-                    status = "Je prépare l'appel vers ${if (trustName.isBlank()) "ton contact" else trustName}. Confirme dans Senshin."
-                    chat.add(ChatMessage(false, status))
-                    speak(status)
-                }
-            }
+                (trustName.isNotBlank() && trustPhone.isNotBlank() && command.contains("appelle ${trustName.lowercase(Locale.FRANCE)}"))) -> callSavedContact()
 
             (command.startsWith("appelle") && (
                 command.contains("police") || command.contains("forces de l'ordre") ||
@@ -452,23 +465,7 @@ private fun SenshinScreen(context: Context) {
         else status = "Autorisation de localisation refusée."
     }
 
-    if (numberToDial != null) {
-        AlertDialog(
-            onDismissRequest = { numberToDial = null },
-            title = { Text("Confirmer l'appel") },
-            text = { Text("Senshin va ouvrir le composeur avec le numéro $numberToDial. L'appel ne sera pas lancé automatiquement.") },
-            confirmButton = {
-                TextButton(onClick = {
-                    val number = numberToDial.orEmpty()
-                    numberToDial = null
-                    openDialer(context, number)
-                }) { Text("Ouvrir le composeur") }
-            },
-            dismissButton = { TextButton(onClick = { numberToDial = null }) { Text("Annuler") } }
-        )
-    }
-
-    MaterialTheme {
+    MaterialTheme {    MaterialTheme {
         Scaffold(
             bottomBar = {
                 NavigationBar {
@@ -529,8 +526,8 @@ private fun SenshinScreen(context: Context) {
                         prefs.edit().putString("trust_contact_name", trustName.trim()).putString("trust_contact_phone", trustPhone.trim()).apply()
                         status = "Contact enregistré sur le téléphone."
                     },
-                    onCallContact = { numberToDial = trustPhone.trim() },
-                    onDial = { numberToDial = it },
+                    onCallContact = { callSavedContact() },
+                    onDial = { number -> openDialer(context, number); status = "Composeur ouvert sur le $number." },
                     onShareLocation = {
                         val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
                         val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
