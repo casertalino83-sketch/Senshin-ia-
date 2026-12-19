@@ -12,6 +12,8 @@ import android.os.Bundle
 import android.provider.Settings
 import android.app.role.RoleManager
 import android.speech.RecognizerIntent
+import android.speech.RecognitionListener
+import android.speech.SpeechRecognizer
 import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -50,7 +52,7 @@ private var ttsLanguageReady = false
 data class QuickNote(val id: Long, val createdAt: Long, val text: String)
 private data class ChatMessage(val fromUser: Boolean, val text: String)
 private enum class SenshinTab(val title: String, val symbol: String) {
-    HOME("Accueil", "⌂"), ROUNDS("Rondes", "◷"), NOTES("Notes", "▤"), TOOLS("Outils", "⚙")
+    HOME("Accueil", "⌂"), ROUNDS("Rondes", "◷"), NOTES("Notes service", "▤"), TOOLS("Outils", "⚙")
 }
 
 class MainActivity : ComponentActivity() {
@@ -126,22 +128,25 @@ private fun SenshinScreen(context: Context) {
     }
     fun saveNote(raw: String) {
         val cleaned = raw.trim()
-            .removePrefix("note que ").removePrefix("Note que ")
-            .removePrefix("note moi ").removePrefix("Note moi ").trim()
+            .replace(Regex("(?i)^senshin[, :]*"), "")
+            .replace(Regex("(?i)^(?:note(?: dans la main courante| de service)?|ajoute(?:r)? (?:une note|à la main courante)|ajoute dans la main courante|inscris (?:dans la main courante|une note)|enregistre (?:une note|dans la main courante)|garde en mémoire|note que|note moi)\\s*[:,]?\\s*"), "")
+            .trim().trim(':', '-', ' ')
         if (cleaned.isBlank()) {
-            status = "La note est vide."
+            status = "Dis-moi ce que je dois inscrire dans tes notes de service."
             chat.add(ChatMessage(false, status))
             speak(status)
         } else {
             val now = System.currentTimeMillis()
             notes.add(0, QuickNote(now, now, cleaned))
+            if (notes.size > 500) notes.subList(500, notes.size).clear()
             persistNotes(context, notes)
             noteText = ""
-            status = "Note enregistrée."
+            status = "Note de service enregistrée à ${SimpleDateFormat("HH:mm:ss", Locale.FRANCE).format(Date(now))}."
             chat.add(ChatMessage(false, "Note enregistrée : $cleaned"))
-            speak(status)
+            speak("C'est noté. Note de service enregistrée.")
         }
     }
+
     fun startRounds() {
         prefs.edit().putInt(KEY_INTERVAL, interval).putInt(KEY_ADVANCE, advance)
             .putBoolean(KEY_ACTIVE, true).apply()
@@ -163,21 +168,71 @@ private fun SenshinScreen(context: Context) {
         val message = raw.trim()
         if (message.isBlank()) return
         chat.add(ChatMessage(true, message))
-        val command = message.lowercase(Locale.FRANCE)
+        val command = message.lowercase(Locale.FRANCE).replace(Regex("[’]"), "'")
         when {
-            command.startsWith("note que ") || command.startsWith("note ") || command.startsWith("garde en mémoire ") -> saveNote(message)
-            command.contains("lis mes notes") || command.contains("relis mes notes") || command.contains("lire mes notes") -> {
+            command.startsWith("note ") || command == "note" ||
+                command.startsWith("note que ") || command.startsWith("note moi ") ||
+                command.startsWith("note dans la main courante") ||
+                command.startsWith("note de service") ||
+                command.startsWith("ajoute une note") ||
+                command.startsWith("ajoute à la main courante") ||
+                command.startsWith("ajoute dans la main courante") ||
+                command.startsWith("inscris dans la main courante") ||
+                command.startsWith("enregistre dans la main courante") ||
+                command.startsWith("garde en mémoire ") -> saveNote(message)
+
+            (command.startsWith("appelle") && (
+                command.contains("police") || command.contains("forces de l'ordre") ||
+                command.contains("gendarmes") || command.contains("gendarmerie") ||
+                command.contains("le 17") || command.contains("le 112") ||
+                command.contains("les secours")
+            )) || command.startsWith("compose le 17") || command.startsWith("compose le 112") -> {
+                val number = if (command.contains("112") || command.contains("secours")) "112" else "17"
+                status = "J'ouvre le composeur sur le $number. Appuie sur le bouton d'appel pour lancer l'appel."
+                chat.add(ChatMessage(false, status))
+                speak("J'ouvre le composeur sur le $number.")
+                openDialer(context, number)
+            }
+
+            command.contains("lis mes notes") || command.contains("relis mes notes") ||
+                command.contains("lire mes notes") || command.contains("ouvre mes notes") ||
+                command.contains("ouvre les notes") -> {
+                selectedTab = SenshinTab.NOTES
                 if (notes.isEmpty()) {
-                    status = "Tu n'as pas encore de note."
+                    status = "Tu n'as pas encore de note de service."
                     chat.add(ChatMessage(false, status))
                     speak(status)
                 } else {
-                    val latest = notes.take(5).joinToString(". ") { it.text }
-                    status = "Lecture des dernières notes."
-                    chat.add(ChatMessage(false, "Voici tes dernières notes : $latest"))
-                    speak("Tes dernières notes : $latest")
+                    val latest = notes.take(5).joinToString(". ") {
+                        "${SimpleDateFormat("HH:mm", Locale.FRANCE).format(Date(it.createdAt))} : ${it.text}"
+                    }
+                    status = "Voici tes ${minOf(5, notes.size)} dernières notes."
+                    chat.add(ChatMessage(false, latest))
+                    speak("Voici tes dernières notes. $latest")
                 }
             }
+
+            command.startsWith("recherche la note") || command.startsWith("retrouve la note") ||
+                command.startsWith("cherche dans mes notes") || command.startsWith("recherche dans mes notes") -> {
+                val query = message.substringAfter("note", message).substringAfter("sur", "").trim()
+                    .ifBlank { message.substringAfter("notes", "").trim() }
+                val matches = if (query.isBlank()) emptyList() else notes.filter { it.text.contains(query, ignoreCase = true) }.take(5)
+                selectedTab = SenshinTab.NOTES
+                status = if (matches.isEmpty()) {
+                    if (query.isBlank()) "Dis-moi les mots à rechercher." else "Je n'ai trouvé aucune note contenant « $query »."
+                } else {
+                    "J'ai trouvé ${matches.size} note(s) : " + matches.joinToString(". ") { "${formatDate(it.createdAt)} : ${it.text}" }
+                }
+                chat.add(ChatMessage(false, status))
+                speak(status)
+            }
+
+            command.contains("combien de notes") || command.contains("nombre de notes") -> {
+                status = "Tu as ${notes.size} note(s) de service enregistrée(s) sur ce téléphone."
+                chat.add(ChatMessage(false, status))
+                speak(status)
+            }
+
             command.contains("supprime") && (command.contains("dernière note") || command.contains("derniere note")) -> {
                 if (notes.isNotEmpty()) {
                     notes.removeAt(0)
@@ -187,39 +242,128 @@ private fun SenshinScreen(context: Context) {
                 chat.add(ChatMessage(false, status))
                 speak(status)
             }
-            command.contains("quelle heure") || command.contains("donne-moi l'heure") || command.contains("donne moi l'heure") -> {
-                status = "Il est ${SimpleDateFormat("HH:mm", Locale.FRANCE).format(Date())}."
+
+            command.contains("quelle heure") || command.contains("quelle heure est-il") ||
+                command.contains("il est quelle heure") || command.contains("donne-moi l'heure") ||
+                command.contains("donne moi l'heure") || command == "l'heure" -> {
+                status = "Il est ${SimpleDateFormat("HH:mm:ss", Locale.FRANCE).format(Date())}."
                 chat.add(ChatMessage(false, status))
                 speak(status)
             }
-            command.contains("démarre les rondes") || command.contains("demarre les rondes") || command.contains("active les rondes") || command.contains("démarre les rappels") -> startRounds()
-            command.contains("arrête les rondes") || command.contains("arrete les rondes") || command.contains("arrête les rappels") -> stopRounds()
+
+            command.contains("quelle date") || command.contains("on est quel jour") ||
+                command.contains("quel jour sommes-nous") || command.contains("date d'aujourd'hui") -> {
+                status = "Nous sommes le ${SimpleDateFormat("EEEE d MMMM yyyy", Locale.FRANCE).format(Date())}."
+                chat.add(ChatMessage(false, status))
+                speak(status)
+            }
+
+            command.contains("démarre les rondes") || command.contains("demarre les rondes") ||
+                command.contains("active les rondes") || command.contains("démarre les rappels") ||
+                command.contains("active les rappels") -> startRounds()
+
+            command.contains("arrête les rondes") || command.contains("arrete les rondes") ||
+                command.contains("arrête les rappels") || command.contains("arrete les rappels") -> stopRounds()
+
+            command.contains("ouvre les rondes") || command.contains("ouvre mes rondes") -> {
+                selectedTab = SenshinTab.ROUNDS
+                status = "Page des rondes ouverte."
+                chat.add(ChatMessage(false, status))
+                speak(status)
+            }
+
+            command.contains("ouvre les outils") || command.contains("ouvre les paramètres") -> {
+                selectedTab = SenshinTab.TOOLS
+                status = "Page des outils ouverte."
+                chat.add(ChatMessage(false, status))
+                speak(status)
+            }
+
+            command.contains("bonjour") || command.contains("salut") || command.contains("bonsoir") ||
+                command.contains("ça va") || command.contains("ca va") || command.contains("comment vas-tu") -> {
+                status = "Présent. Je peux noter un fait, retrouver tes notes, donner l'heure, gérer tes rondes ou ouvrir le composeur des secours."
+                chat.add(ChatMessage(false, status))
+                speak("Présent. Qu'est-ce que je peux faire pour toi ?")
+            }
+
+            command.contains("qui es-tu") || command.contains("comment tu t'appelles") -> {
+                status = "Je suis Senshin, ton assistant de service. Mes commandes de notes, d'heure, de rondes et d'appel sont traitées directement sur le téléphone."
+                chat.add(ChatMessage(false, status))
+                speak(status)
+            }
+
+            command.contains("que peux-tu faire") || command.contains("qu'est-ce que tu sais faire") ||
+                command == "aide" || command.contains("quelles sont tes commandes") -> {
+                status = "Commandes : « note dans la main courante… », « lis mes notes », « retrouve la note sur… », « quelle heure est-il ? », « démarre les rondes », « arrête les rondes », « ouvre les outils », « appelle la police ». Pour un appel, j'ouvre le composeur ; l'appel doit être confirmé dans l'application Téléphone."
+                chat.add(ChatMessage(false, status))
+                speak("Je peux enregistrer et relire tes notes de service, donner l'heure, gérer les rondes et ouvrir le composeur d'urgence.")
+            }
+
+            command.contains("merci") -> {
+                status = "Avec plaisir. Je reste disponible."
+                chat.add(ChatMessage(false, status))
+                speak(status)
+            }
+
             command.contains("ouvre chatgpt") || command.contains("ouvre chat gpt") || command.contains("lance chatgpt") -> {
-                status = "J'ouvre ChatGPT."
+                status = "J'ouvre ChatGPT à ta demande."
                 chat.add(ChatMessage(false, status))
                 speak(status)
                 openChatGpt(context)
             }
+
             else -> {
-                val answer = "Je peux exécuter mes commandes locales, mais je n'ai pas encore de moteur de conversation IA intégré. Je transmets ta demande à ChatGPT."
-                status = "Ouverture de ChatGPT."
-                chat.add(ChatMessage(false, answer))
-                speak("Je transmets ta demande à ChatGPT.")
-                sharePromptToChatGPT(context, message)
+                status = "Je n'ai pas encore de réponse locale fiable pour cette question. Je ne t'envoie plus automatiquement vers ChatGPT. Tu peux me demander l'heure, les rondes, tes notes ou dire « aide » pour voir mes commandes."
+                chat.add(ChatMessage(false, status))
+                speak("Je n'ai pas encore cette réponse. Dis aide pour voir ce que je sais faire, ou commence par note pour enregistrer un fait.")
             }
         }
     }
 
-    val voiceLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        if (result.resultCode == Activity.RESULT_OK) {
-            val spoken = result.data?.getStringArrayListExtra(RecognizerIntent.EXTRA_RESULTS)?.firstOrNull().orEmpty().trim()
-            if (spoken.isNotBlank()) {
-                if (pendingMicrophoneMode == "note") saveNote(spoken) else processMessage(spoken)
-            } else {
-                status = "Je n'ai pas compris. Réessaie en parlant distinctement."
+    var isListening by remember { mutableStateOf(false) }
+    val speechRecognizer = remember {
+        try {
+            if (SpeechRecognizer.isRecognitionAvailable(context)) SpeechRecognizer.createSpeechRecognizer(context) else null
+        } catch (_: Exception) { null }
+    }
+    DisposableEffect(speechRecognizer) {
+        speechRecognizer?.setRecognitionListener(object : RecognitionListener {
+            override fun onReadyForSpeech(params: Bundle?) {
+                isListening = true
+                status = "J'écoute…"
             }
-        } else {
-            status = "Écoute terminée. Appuie sur le micro pour recommencer."
+            override fun onBeginningOfSpeech() { status = "Je t'écoute." }
+            override fun onRmsChanged(rmsdB: Float) {}
+            override fun onBufferReceived(buffer: ByteArray?) {}
+            override fun onEndOfSpeech() { status = "Je traite ta demande…" }
+            override fun onError(error: Int) {
+                isListening = false
+                status = when (error) {
+                    SpeechRecognizer.ERROR_NO_MATCH, SpeechRecognizer.ERROR_SPEECH_TIMEOUT -> "Je n'ai pas compris. Réessaie en parlant distinctement."
+                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "L'autorisation du microphone est nécessaire."
+                    SpeechRecognizer.ERROR_RECOGNIZER_BUSY -> "Le micro est déjà utilisé. Réessaie dans un instant."
+                    SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Le service vocal est indisponible. Vérifie la connexion."
+                    else -> "La reconnaissance vocale a échoué (code $error). Réessaie."
+                }
+                chat.add(ChatMessage(false, status))
+                speak(status)
+            }
+            override fun onResults(results: Bundle?) {
+                isListening = false
+                val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty().trim()
+                if (spoken.isNotBlank()) {
+                    if (pendingMicrophoneMode == "note") saveNote(spoken) else processMessage(spoken)
+                } else {
+                    status = "Je n'ai pas compris. Réessaie en parlant distinctement."
+                    chat.add(ChatMessage(false, status))
+                    speak(status)
+                }
+            }
+            override fun onPartialResults(partialResults: Bundle?) {}
+            override fun onEvent(eventType: Int, params: Bundle?) {}
+        })
+        onDispose {
+            try { speechRecognizer?.cancel(); speechRecognizer?.destroy() } catch (_: Exception) { }
         }
     }
     val assistantRoleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
@@ -244,31 +388,42 @@ private fun SenshinScreen(context: Context) {
         }
         status = "Les paramètres d'assistant ne sont pas accessibles sur cette version Android."
     }
+    fun listenNow() {
+        val recognizer = speechRecognizer
+        if (recognizer == null) {
+            status = "Aucun service de reconnaissance vocale n'est disponible sur ce téléphone."
+            chat.add(ChatMessage(false, status))
+            speak(status)
+            return
+        }
+        try {
+            recognizer.startListening(speechIntent())
+            status = "Activation du microphone…"
+        } catch (_: SecurityException) {
+            status = "Senshin n'a pas l'autorisation d'utiliser le microphone."
+        } catch (_: IllegalStateException) {
+            status = "Le service vocal est occupé. Réessaie dans un instant."
+        } catch (_: Exception) {
+            status = "Impossible de démarrer l'écoute vocale."
+        }
+    }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) {
-            try {
-                voiceLauncher.launch(speechIntent())
-                status = "J'écoute…"
-            } catch (_: Exception) {
-                status = "Le service de reconnaissance vocale Android n'est pas disponible."
-            }
-        } else {
+        if (granted) listenNow()
+        else {
             status = "Autorisation du microphone refusée. Active-la dans les réglages de l'application."
+            chat.add(ChatMessage(false, status))
+            speak(status)
         }
     }
     fun startListening(mode: String = "command") {
         pendingMicrophoneMode = mode
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            try {
-                voiceLauncher.launch(speechIntent())
-                status = "J'écoute…"
-            } catch (_: Exception) {
-                status = "Aucun service vocal disponible. Vérifie la saisie vocale Google dans Android."
-            }
+            listenNow()
         } else {
             permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
         }
     }
+
     LaunchedEffect(voiceRequestToken) {
         if (voiceRequestToken > 0) {
             kotlinx.coroutines.delay(250)
@@ -345,8 +500,9 @@ private fun SenshinScreen(context: Context) {
                     onTextChange = { noteText = it }, onSave = { saveNote(noteText) },
                     onDictate = { startListening("note") }, onRead = {
                         if (notes.isEmpty()) status = "Tu n'as pas encore de note."
-                        else speak("Tes dernières notes : " + notes.take(5).joinToString(". ") { it.text })
-                    }, onDelete = { note -> notes.remove(note); persistNotes(context, notes); status = "Note supprimée." }
+                        else speak(notes.take(10).joinToString(". ") { "${formatDate(it.createdAt)} : ${it.text}" })
+                    }, onShare = { shareNotes(context, notes) },
+                    onDelete = { note -> notes.remove(note); persistNotes(context, notes); status = "Note supprimée." }
                 )
                 SenshinTab.TOOLS -> ToolsPage(
                     modifier = Modifier.padding(innerPadding),
@@ -400,7 +556,7 @@ private fun HomePage(
         verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
         Text("SENSHIN IA", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        Text("Ton assistant de service", style = MaterialTheme.typography.bodyLarge)
+        Text("Ton assistant de service — notes horodatées, rondes et commandes vocales.", style = MaterialTheme.typography.bodyLarge)
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
                 Text("Assistant prêt", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
@@ -487,15 +643,16 @@ private fun RoundsPage(
 private fun NotesPage(
     modifier: Modifier, notes: List<QuickNote>, noteText: String,
     onTextChange: (String) -> Unit, onSave: () -> Unit, onDictate: () -> Unit,
-    onRead: () -> Unit, onDelete: (QuickNote) -> Unit
+    onRead: () -> Unit, onShare: () -> Unit, onDelete: (QuickNote) -> Unit
 ) {
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Notes", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        Text("Tes notes restent enregistrées localement sur ce téléphone. Elles ne constituent pas une main courante officielle.")
-        OutlinedTextField(value = noteText, onValueChange = onTextChange, label = { Text("Information à garder") }, minLines = 3, modifier = Modifier.fillMaxWidth())
-        Button(onClick = onSave, enabled = noteText.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Enregistrer la note") }
-        OutlinedButton(onClick = onDictate, modifier = Modifier.fillMaxWidth()) { Text("🎙  Dicter une note") }
-        OutlinedButton(onClick = onRead, enabled = notes.isNotEmpty(), modifier = Modifier.fillMaxWidth()) { Text("Lire mes dernières notes à voix haute") }
+        Text("Notes de service", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Text("Chaque note reçoit automatiquement la date et l'heure d'enregistrement. Les données restent sur ce téléphone. Ce bloc-notes ne remplace pas la main courante officielle ni les procédures du site.")
+        OutlinedTextField(value = noteText, onValueChange = onTextChange, label = { Text("Décrire les faits observés") }, placeholder = { Text("Heure, lieu, personnes, tenue, faits constatés…") }, minLines = 3, modifier = Modifier.fillMaxWidth())
+        Button(onClick = onSave, enabled = noteText.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Enregistrer dans les notes de service") }
+        OutlinedButton(onClick = onDictate, modifier = Modifier.fillMaxWidth()) { Text("Dicter une note à Senshin") }
+        OutlinedButton(onClick = onRead, enabled = notes.isNotEmpty(), modifier = Modifier.fillMaxWidth()) { Text("Lire mes notes à voix haute") }
+        OutlinedButton(onClick = onShare, enabled = notes.isNotEmpty(), modifier = Modifier.fillMaxWidth()) { Text("Partager / récupérer mes notes") }
         HorizontalDivider()
         Text("Notes enregistrées (${notes.size})", style = MaterialTheme.typography.titleLarge)
         if (notes.isEmpty()) Text("Aucune note pour le moment.")
@@ -511,7 +668,6 @@ private fun NotesPage(
     }
 }
 
-@Composable
 private fun ToolsPage(
     modifier: Modifier, status: String, trustName: String, trustPhone: String,
     onNameChange: (String) -> Unit, onPhoneChange: (String) -> Unit,
@@ -573,6 +729,26 @@ private fun sharePromptToChatGPT(context: Context, prompt: String): Boolean {
     } catch (_: Exception) {
         openChatGpt(context)
     }
+}
+
+private fun shareNotes(context: Context, notes: List<QuickNote>) {
+    if (notes.isEmpty()) return
+    val exportText = buildString {
+        append("NOTES DE SERVICE — SENSHIN IA\\n")
+        append("Export du ${formatDate(System.currentTimeMillis())}\\n\\n")
+        notes.sortedByDescending { it.createdAt }.forEach { note ->
+            append("• ${formatDate(note.createdAt)}\\n")
+            append(note.text.trim())
+            append("\\n\\n")
+        }
+    }
+    val send = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_SUBJECT, "Notes de service Senshin IA")
+        putExtra(Intent.EXTRA_TEXT, exportText)
+    }
+    try { context.startActivity(Intent.createChooser(send, "Récupérer mes notes")) }
+    catch (_: Exception) { }
 }
 
 private fun openDialer(context: Context, number: String) {
@@ -644,7 +820,7 @@ private fun persistNotes(context: Context, notes: List<QuickNote>) {
     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_NOTES, array.toString()).apply()
 }
 
-private fun formatDate(timestamp: Long) = SimpleDateFormat("dd/MM/yyyy à HH:mm", Locale.FRANCE).format(Date(timestamp))
+private fun formatDate(timestamp: Long) = SimpleDateFormat("dd/MM/yyyy à HH:mm:ss", Locale.FRANCE).format(Date(timestamp))
 
 private fun scheduleFirstRound(context: Context, interval: Int, advance: Int) {
     val target = System.currentTimeMillis() + TimeUnit.MINUTES.toMillis(interval.toLong())
