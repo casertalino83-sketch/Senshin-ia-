@@ -2,7 +2,7 @@
 
 ## Version
 
-- Version de travail : **1.4.0**
+- Version de travail : **1.4.1**
 - Application de test : `fr.senshin.ia.preview`
 - Nom affiché sous l'icône : **Senshinia**
 - Application de diffusion : `fr.senshin.ia`
@@ -205,3 +205,12 @@ Sur POCO/HyperOS, le geste documenté de lancement de l'assistant avec le bouton
 - CI : run 50474403123, succès.
 - Artefact preview APK : ID 17304262270, SHA-256 `1d2adac8e3915e433ebf74b3871dcf455fcfb016cb7f48a532c23d895f543a51`.
 - La version est un APK de test ; aucun APK release signé n'a été généré sans clé privée de production.
+
+
+## Version 1.4.1 — carnet Android unique et composeur allégé
+
+- Suppression du deuxième carnet de contacts intégré au composeur Senshinia.
+- Le composeur conserve la saisie manuelle, le clavier numérique et le bouton Appeler ; un bouton « Ouvrir mes contacts Android » lance l'application Contacts du téléphone.
+- Pour que les appels choisis dans Contacts utilisent l'écran Senshinia, Senshinia doit être définie comme application Téléphone par défaut (ROLE_DIALER).
+- Le nom d'un numéro tapé manuellement peut toujours être affiché via PhoneLookup si l'autorisation Contacts a déjà été donnée.
+- Version : `1.4.1` (`versionCode 25`).

@@ -1793,13 +1793,13 @@ private fun ToolsPage(
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("TÉLÉPHONE", color = Color.White, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                 Text(
-                    if (dialerEnabled) "Senshinia est ton application Téléphone. Les appels lancés depuis tes contacts utilisent son écran d'appel."
-                    else "Pour que les appels lancés depuis les contacts de ton téléphone utilisent Senshinia, définis-la comme application Téléphone par défaut.",
+                    if (dialerEnabled) "Senshinia est ton application Téléphone. Les appels lancés depuis l'application Contacts utilisent son écran d'appel."
+                    else "Pour que les appels lancés depuis l'application Contacts utilisent Senshinia, définis-la comme application Téléphone par défaut.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 12.sp
                 )
                 Button(onClick = onOpenPhone, modifier = Modifier.fillMaxWidth()) {
-                    Text("Ouvrir le téléphone Senshin")
+                    Text("Ouvrir le composeur")
                 }
                 if (!dialerEnabled) {
                     OutlinedButton(onClick = onSetDefaultDialer, modifier = Modifier.fillMaxWidth()) {

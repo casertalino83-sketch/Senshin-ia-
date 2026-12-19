@@ -10,8 +10,8 @@ Dernière mise à jour : 19 décembre 2026
 - Après chaque changement : lancer le workflow Android, lire les journaux, corriger tout échec, vérifier l'APK et actualiser ce fichier ainsi que le README.
 
 ## Version visée par ce changement
-- Version : **1.4.0**
-- `versionCode` : **24**
+- Version : **1.4.1**
+- `versionCode` : **25**
 - Variante de test : `fr.senshin.ia.preview`
 - CI : workflow `.github/workflows/android.yml`, déclenché sur chaque push à `android-native`.
 
@@ -110,3 +110,11 @@ Dernière mise à jour : 19 décembre 2026
 - APK contrôlé : archive ZIP valide, APK Android présente, SHA-256 `1d2adac8e3915e433ebf74b3871dcf455fcfb016cb7f48a532c23d895f543a51`.
 - Variante test : `fr.senshin.ia.preview`. La release signée a été ignorée par le workflow car aucune clé privée de production n'est configurée.
 - À tester sur POCO X7 Pro : écran d'accueil, contacts, appel vocal vers un contact, demande READ_CONTACTS, appel depuis l'application Contacts avec ROLE_DIALER, urgences, écoute mains libres et gestes écouteurs.
+
+
+## Version 1.4.1 — carnet Android unique
+- Le composeur Senshinia ne contient plus une deuxième liste de contacts. Le clavier numérique, la saisie manuelle et le bouton Appeler sont conservés.
+- Le composeur contient un bouton « Ouvrir mes contacts Android » qui ouvre l'application Contacts du téléphone (avec un sélecteur téléphonique en solution de repli).
+- Les appels sélectionnés depuis Contacts Android sont gérés par Senshinia si ROLE_DIALER est accordé.
+- Le nom correspondant à un numéro tapé manuellement est encore résolu par PhoneLookup, si READ_CONTACTS est déjà accordé.
+- Version 1.4.1 / versionCode 25. CI à vérifier.

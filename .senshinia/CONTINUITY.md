@@ -79,3 +79,11 @@ Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. I
 - APK contrôlé : archive ZIP valide, APK Android présente, SHA-256 `1d2adac8e3915e433ebf74b3871dcf455fcfb016cb7f48a532c23d895f543a51`.
 - Variante test : `fr.senshin.ia.preview`. La release signée a été ignorée par le workflow car aucune clé privée de production n'est configurée.
 - À tester sur POCO X7 Pro : écran d'accueil, contacts, appel vocal vers un contact, demande READ_CONTACTS, appel depuis l'application Contacts avec ROLE_DIALER, urgences, écoute mains libres et gestes écouteurs.
+
+
+## Version 1.4.1 — carnet Android unique
+- Retrait de la seconde liste Contacts dans SenshinDialerActivity.
+- Le composeur garde clavier, numéro manuel, appel et ouvre à présent l'application Contacts Android par un bouton dédié.
+- ROLE_DIALER est nécessaire pour que l'appel sélectionné dans Contacts utilise l'écran Senshinia.
+- PhoneLookup conserve l'affichage du nom pour un numéro saisi manuellement si READ_CONTACTS est accordé.
+- Version cible : 1.4.1 / versionCode 25.

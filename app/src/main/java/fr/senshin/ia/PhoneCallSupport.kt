@@ -247,19 +247,10 @@ class SenshinDialerActivity : ComponentActivity() {
                 var number by remember { mutableStateOf(initialNumber) }
                 var matchedName by remember { mutableStateOf("") }
                 var callWhenPermissionGranted by remember { mutableStateOf(false) }
-                var contactsPermissionGranted by remember {
-                    mutableStateOf(ContextCompat.checkSelfPermission(this@SenshinDialerActivity, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED)
-                }
-                var phoneContacts by remember { mutableStateOf(emptyList<DialerPhoneContact>()) }
-                var contactSearch by remember { mutableStateOf("") }
                 val roleManager = if (Build.VERSION.SDK_INT >= 29) getSystemService(RoleManager::class.java) else null
                 var isDefaultDialer by remember { mutableStateOf(roleManager?.isRoleHeld(RoleManager.ROLE_DIALER) == true) }
                 val dialerRoleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
                     isDefaultDialer = roleManager?.isRoleHeld(RoleManager.ROLE_DIALER) == true
-                }
-                val contactsPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-                    contactsPermissionGranted = granted
-                    phoneContacts = if (granted) loadDialerPhoneContacts(this@SenshinDialerActivity) else emptyList()
                 }
                 val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
                     if (granted && callWhenPermissionGranted) {
@@ -269,20 +260,8 @@ class SenshinDialerActivity : ComponentActivity() {
                         callWhenPermissionGranted = false
                     }
                 }
-                LaunchedEffect(contactsPermissionGranted) {
-                    phoneContacts = if (contactsPermissionGranted) loadDialerPhoneContacts(this@SenshinDialerActivity) else emptyList()
-                }
-                LaunchedEffect(number, phoneContacts) {
-                    val digits = number.filter(Char::isDigit).takeLast(10)
-                    matchedName = phoneContacts.firstOrNull {
-                        it.number.filter(Char::isDigit).takeLast(10) == digits && digits.length >= 6
-                    }?.name ?: lookupContactName(this@SenshinDialerActivity, number).orEmpty()
-                }
-                val filteredContacts = remember(phoneContacts, contactSearch) {
-                    val query = contactSearch.trim()
-                    if (query.isBlank()) phoneContacts else phoneContacts.filter {
-                        it.name.contains(query, ignoreCase = true) || it.number.contains(query)
-                    }
+                LaunchedEffect(number) {
+                    matchedName = lookupContactName(this@SenshinDialerActivity, number).orEmpty()
                 }
                 Surface(Modifier.fillMaxSize(), color = PhoneBackground) {
                     Column(
@@ -374,57 +353,36 @@ class SenshinDialerActivity : ComponentActivity() {
                                 }
                             }
                         }
-                        Card(
-                            Modifier.fillMaxWidth(),
-                            colors = CardDefaults.cardColors(containerColor = PhonePanel),
-                            shape = RoundedCornerShape(22.dp)
+                        OutlinedButton(
+                            onClick = {
+                                try {
+                                    this@SenshinDialerActivity.startActivity(
+                                        Intent(Intent.ACTION_VIEW, ContactsContract.Contacts.CONTENT_URI)
+                                    )
+                                } catch (viewError: Exception) {
+                                    try {
+                                        this@SenshinDialerActivity.startActivity(
+                                            Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)
+                                        )
+                                    } catch (pickError: Exception) {
+                                        android.util.Log.e("SenshinPhone", "Impossible d'ouvrir l'application Contacts.", pickError)
+                                    }
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
                         ) {
-                            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                    Text("Contacts", color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-                                    Spacer(Modifier.weight(1f))
-                                    if (!contactsPermissionGranted) {
-                                        OutlinedButton(onClick = {
-                                            contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
-                                        }) { Text("Autoriser") }
-                                    } else {
-                                        Text("${phoneContacts.size}", color = PhoneMuted, fontSize = 12.sp)
-                                    }
-                                }
-                                if (contactsPermissionGranted) {
-                                    OutlinedTextField(
-                                        value = contactSearch,
-                                        onValueChange = { contactSearch = it },
-                                        modifier = Modifier.fillMaxWidth(),
-                                        label = { Text("Rechercher par nom ou numéro") },
-                                        singleLine = true
-                                    )
-                                    if (filteredContacts.isEmpty()) {
-                                        Text("Aucun contact trouvé.", color = PhoneMuted, fontSize = 13.sp)
-                                    } else {
-                                        filteredContacts.take(35).forEach { contact ->
-                                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                                Column(Modifier.weight(1f)) {
-                                                    Text(contact.name, color = Color.White, fontWeight = FontWeight.Medium)
-                                                    Text(contact.number, color = PhoneMuted, fontSize = 12.sp)
-                                                }
-                                                Button(
-                                                    onClick = { number = contact.number; contactSearch = "" },
-                                                    colors = ButtonDefaults.buttonColors(containerColor = PhoneGreen, contentColor = Color.White),
-                                                    shape = RoundedCornerShape(18.dp)
-                                                ) { Text("Choisir") }
-                                            }
-                                        }
-                                    }
-                                } else {
-                                    Text(
-                                        "Autorise le répertoire pour afficher les noms et retrouver les contacts pendant les appels.",
-                                        color = PhoneMuted,
-                                        fontSize = 13.sp
-                                    )
-                                }
-                            }
+                            Text("Ouvrir mes contacts Android")
                         }
+                        Text(
+                            if (isDefaultDialer) {
+                                "Choisis un contact dans Android : l'appel est pris en charge par Senshinia."
+                            } else {
+                                "Choisis un contact dans Android. Pour que Senshinia gère l'appel, définis-la comme téléphone par défaut."
+                            },
+                            color = PhoneMuted,
+                            fontSize = 12.sp,
+                            textAlign = TextAlign.Center
+                        )
                         Text("Les appels passent par le réseau de ton opérateur.", color = PhoneMuted, fontSize = 12.sp, textAlign = TextAlign.Center)
                     }
                 }
@@ -591,38 +549,6 @@ private fun CallAction(title: String, symbol: String, color: Color, onClick: () 
             Text(symbol, fontSize = 26.sp)
         }
         Text(title, color = Color.White, fontSize = 12.sp)
-    }
-}
-
-private data class DialerPhoneContact(val name: String, val number: String)
-
-private fun loadDialerPhoneContacts(context: android.content.Context): List<DialerPhoneContact> {
-    if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return emptyList()
-    return try {
-        val projection = arrayOf(
-            ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
-            ContactsContract.CommonDataKinds.Phone.NUMBER
-        )
-        context.contentResolver.query(
-            ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
-            projection,
-            null,
-            null,
-            "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} ASC"
-        )?.use { cursor ->
-            val nameColumn = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
-            val numberColumn = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.NUMBER)
-            val result = mutableListOf<DialerPhoneContact>()
-            while (cursor.moveToNext()) {
-                val name = cursor.getString(nameColumn)?.trim().orEmpty()
-                val phone = cursor.getString(numberColumn)?.trim().orEmpty()
-                if (name.isNotBlank() && phone.isNotBlank()) result.add(DialerPhoneContact(name, phone))
-            }
-            result.distinctBy { it.number.filter(Char::isDigit).takeLast(10) }
-        } ?: emptyList()
-    } catch (error: Exception) {
-        android.util.Log.w("SenshinPhone", "Lecture du répertoire impossible.", error)
-        emptyList()
     }
 }
 
