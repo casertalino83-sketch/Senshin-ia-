@@ -158,6 +158,7 @@ private fun SenshinScreen(context: Context) {
     val chat = remember {
         mutableStateListOf(ChatMessage(false, "Bonjour. Je suis Senshin. Je peux gérer tes rondes, tes notes et quelques commandes vocales."))
     }
+    var spokenReply by remember { mutableStateOf("Je suis prête. Appuie sur le bouton pour me parler.") }
     var callPromptFinished by remember { mutableStateOf(false) }
     var callPromptVersion by remember { mutableIntStateOf(0) }
     var confirmationAttempts by remember { mutableIntStateOf(0) }
@@ -185,6 +186,7 @@ private fun SenshinScreen(context: Context) {
         })
     }
     fun speak(message: String) {
+        spokenReply = message
         if (pendingCall != null) {
             callPromptFinished = false
             callPromptVersion++
@@ -627,15 +629,30 @@ private fun SenshinScreen(context: Context) {
         if (Build.VERSION.SDK_INT >= 29) {
             try {
                 val roleManager = context.getSystemService(RoleManager::class.java)
-                if (roleManager != null && roleManager.isRoleAvailable(RoleManager.ROLE_DIALER)) {
-                    dialerRoleLauncher.launch(roleManager.createRequestRoleIntent(RoleManager.ROLE_DIALER))
-                } else {
-                    status = "Ce téléphone ne propose pas le rôle Téléphone via Android."
-                    speak(status)
+                when {
+                    roleManager == null -> {
+                        status = "Le gestionnaire de rôles Android est indisponible sur ce téléphone."
+                        speak(status)
+                        openAppInfo()
+                    }
+                    roleManager.isRoleHeld(RoleManager.ROLE_DIALER) -> {
+                        status = "Senshin est déjà l'application Téléphone par défaut."
+                        speak(status)
+                    }
+                    roleManager.isRoleAvailable(RoleManager.ROLE_DIALER) -> {
+                        dialerRoleLauncher.launch(roleManager.createRequestRoleIntent(RoleManager.ROLE_DIALER))
+                    }
+                    else -> {
+                        status = "Le rôle Téléphone n'est pas proposé par HyperOS. Ouvre les paramètres des applications par défaut."
+                        speak(status)
+                        try { context.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
+                        catch (_: Exception) { openAppInfo() }
+                    }
                 }
             } catch (_: Exception) {
-                status = "Impossible d'ouvrir le choix de l'application Téléphone."
+                status = "Android n'a pas ouvert la demande du rôle Téléphone. Ouvre les réglages de Senshin puis réessaie."
                 speak(status)
+                openAppInfo()
             }
         } else {
             status = "Le choix de l'application Téléphone par défaut nécessite Android 10 ou plus."
@@ -777,7 +794,7 @@ private fun SenshinScreen(context: Context) {
             when (selectedTab) {
                 SenshinTab.HOME -> HomePage(
                     modifier = Modifier.padding(innerPadding),
-                    chat = chat,
+                    assistantSpeech = spokenReply,
                     onSpeak = { startListening("command") },
                     status = status
                 )
@@ -851,13 +868,10 @@ private fun SenshinScreen(context: Context) {
 @Composable
 private fun HomePage(
     modifier: Modifier,
-    chat: List<ChatMessage>,
+    assistantSpeech: String,
     onSpeak: () -> Unit,
     status: String
 ) {
-    val latestReply = chat.lastOrNull { !it.fromUser }?.text
-        ?: "Je suis prête. Appuie sur le bouton pour me parler."
-
     Column(
         modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 22.dp),
         verticalArrangement = Arrangement.SpaceBetween,
@@ -901,8 +915,8 @@ private fun HomePage(
                 Text("ÉTAT", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
                 Text(status, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
                 HorizontalDivider()
-                Text("CE QUE SENSНIN DIT", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                Text(latestReply, style = MaterialTheme.typography.bodyLarge)
+                Text("CE QUE SENSHIN DIT", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                Text(assistantSpeech, style = MaterialTheme.typography.bodyLarge)
             }
         }
     }
