@@ -73,50 +73,58 @@ class WakeWordService : Service() {
             ACTION_STOP -> {
                 getSharedPreferences("senshin_local_data", MODE_PRIVATE)
                     .edit().putBoolean("wake_word_enabled", false).apply()
-                running.set(false)
                 paused = true
+                running.set(false)
                 releaseRecorder()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 return START_NOT_STICKY
             }
+        }
+
+        if (!WakeWordModel.isReady(this)) {
+            updateNotification("Modèle français absent. Télécharge-le depuis Paramètres.")
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            updateNotification("Microphone non autorisé. Autorise-le dans les réglages Android.")
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+
+        // Every start/resume path must be a foreground microphone service. Otherwise Android
+        // can create a background service that never gets a working microphone.
+        try {
+            createNotificationChannel()
+            val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            } else 0
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(), type)
+        } catch (error: Exception) {
+            Log.e("SenshiniaWake", "Impossible de démarrer le service micro", error)
+            updateNotification("Démarrage micro refusé par Android : ${error.message ?: "autorisation ou économie d'énergie"}")
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+
+        when (intent?.action) {
             ACTION_PAUSE -> {
                 paused = true
                 releaseRecorder()
-                updateNotification("J'écoute ta commande. Le micro de veille est en pause.")
+                updateNotification("Micro de veille en pause pendant ta commande.")
                 return START_STICKY
             }
             ACTION_RESUME -> {
                 paused = false
-                updateNotification("En veille locale. Dis simplement « Senshin ».")
+                updateNotification("Micro actif. Dis simplement « Senshin ».")
                 startWorkerIfNeeded()
                 return START_STICKY
             }
         }
 
-        if (!WakeWordModel.isReady(this)) {
-            stopSelf(startId)
-            return START_NOT_STICKY
-        }
-        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-            stopSelf(startId)
-            return START_NOT_STICKY
-        }
-
-        try {
-            createNotificationChannel()
-            val notification = buildNotification()
-            val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
-            } else 0
-            ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
-        } catch (error: Exception) {
-            Log.e("SenshiniaWake", "Impossible de démarrer le service micro", error)
-            stopSelf(startId)
-            return START_NOT_STICKY
-        }
-
         paused = false
+        updateNotification("Initialisation du moteur vocal français…")
         startWorkerIfNeeded()
         return START_STICKY
     }
