@@ -180,7 +180,17 @@ private fun SenshinScreen(context: Context) {
             callPermissionLauncher.launch(Manifest.permission.CALL_PHONE)
         }
     }
-    fun startRounds() {    fun stopRounds() {
+    fun startRounds() {
+        prefs.edit().putInt(KEY_INTERVAL, interval).putInt(KEY_ADVANCE, advance)
+            .putBoolean(KEY_ACTIVE, true).apply()
+        scheduleFirstRound(context, interval, advance)
+        active = true
+        status = "Rappels activés toutes les $interval minutes."
+        chat.add(ChatMessage(false, status))
+        speak(status)
+    }
+
+    fun stopRounds() {
         cancelAlarm(context)
         active = false
         prefs.edit().putBoolean(KEY_ACTIVE, false).remove(KEY_NEXT_TARGET).apply()
@@ -188,6 +198,7 @@ private fun SenshinScreen(context: Context) {
         chat.add(ChatMessage(false, status))
         speak(status)
     }
+
     fun processMessage(raw: String) {
         val message = raw.trim()
         if (message.isBlank()) return
@@ -597,7 +608,7 @@ private fun HomePage(
         ) {
             Text("🎙  Parler à Senshin", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
         }
-        Text("Appuie une fois, parle, puis valide la dictée Android.", style = MaterialTheme.typography.bodySmall)
+        Text("Parle directement : Senshin traite les commandes locales sans ouvrir ChatGPT.", style = MaterialTheme.typography.bodySmall)
         OutlinedTextField(
             value = chatInput, onValueChange = onChatInputChange,
             label = { Text("Écrire à Senshin…") },
@@ -611,7 +622,7 @@ private fun HomePage(
             OutlinedButton(onClick = onNotes, modifier = Modifier.weight(1f)) { Text("▤  Mes notes") }
         }
         Text(
-            "Les commandes locales fonctionnent sans abonnement. Pour une conversation libre avec une IA, Senshin transmet la demande à ChatGPT : aucun moteur IA payant n'est intégré dans l'application.",
+            "Les notes, l'heure et les commandes de rondes fonctionnent localement, sans abonnement ni envoi automatique de tes notes vers un service externe.",
             style = MaterialTheme.typography.bodySmall
         )
     }
