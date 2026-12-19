@@ -128,7 +128,7 @@ private fun SenshinScreen(context: Context) {
     fun saveNote(raw: String) {
         val cleaned = raw.trim()
             .replace(Regex("(?i)^senshin[, :]*"), "")
-            .replace(Regex("(?i)^(?:note(?: dans la main courante| de service)?|ajoute(?:r)? (?:une note|à la main courante)|ajoute dans la main courante|inscris (?:dans la main courante|une note)|enregistre (?:une note|dans la main courante)|dans la main courante|main courante|garde en mémoire|note que|note moi)\\s*[:,]?\\s*"), "")
+            .replace(Regex("(?i)^(?:note(?: dans la main courante| dans le truc main courante| de service)?|ajoute(?:r)? (?:une note|à la main courante)|ajoute dans la main courante|inscris (?:dans la main courante|une note)|enregistre (?:une note|dans la main courante)|dans la main courante|main courante|garde en mémoire|note que|note moi)\\s*[:,]?\\s*"), "")
             .trim().trim(':', '-', ' ')
         if (cleaned.isBlank()) {
             status = "Dis-moi ce que je dois inscrire dans tes notes de service."
@@ -193,10 +193,12 @@ private fun SenshinScreen(context: Context) {
         if (message.isBlank()) return
         chat.add(ChatMessage(true, message))
         val command = message.lowercase(Locale.FRANCE).replace(Regex("[’]"), "'")
+            .replace(Regex("^(?:hey|hé)?\\s*senshin[, :]*"), "").trim()
         when {
             command.startsWith("note ") || command == "note" ||
                 command.startsWith("note que ") || command.startsWith("note moi ") ||
                 command.startsWith("note dans la main courante") ||
+                command.startsWith("note dans le truc main courante") ||
                 command.startsWith("dans la main courante") || command.startsWith("main courante") ||
                 command.startsWith("note de service") ||
                 command.startsWith("ajoute une note") ||
