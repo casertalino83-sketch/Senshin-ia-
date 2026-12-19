@@ -1,0 +1,23 @@
+name: Inspect Android package
+on:
+  push:
+    paths:
+      - ".github/workflows/inspect-android-package.yml"
+permissions:
+  contents: read
+  actions: write
+jobs:
+  inspect:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Extract source archive
+        run: |
+          mkdir -p extracted
+          unzip -q senshin-ia-appli.zip -d extracted
+          find extracted -type f | sort
+      - uses: actions/upload-artifact@v4
+        with:
+          name: extracted-android-source
+          path: extracted/
+          if-no-files-found: error
