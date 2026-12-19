@@ -187,7 +187,10 @@ private fun SenshinScreen(context: Context) {
             override fun onStart(utteranceId: String?) {}
             override fun onDone(utteranceId: String?) {
                 if (utteranceId == "senshin-reply") {
-                    context.mainExecutor.execute { if (pendingCall != null) callPromptFinished = true }
+                    context.mainExecutor.execute {
+                        if (pendingCall != null) callPromptFinished = true
+                        else if (wakeWordEnabled) WakeWordService.resume(context)
+                    }
                 }
             }
             @Deprecated("Deprecated in Java")
@@ -674,11 +677,15 @@ private fun SenshinScreen(context: Context) {
     }
     val assistantRoleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         val roleManager = if (Build.VERSION.SDK_INT >= 29) context.getSystemService(RoleManager::class.java) else null
-        status = if (roleManager?.isRoleHeld(RoleManager.ROLE_ASSISTANT) == true) {
-            "Senshin est sélectionné comme assistant Android. Tu peux maintenant l'appeler avec le geste Assistant du téléphone."
+        assistantRoleEnabled = roleManager?.isRoleHeld(RoleManager.ROLE_ASSISTANT) == true
+        status = if (assistantRoleEnabled) {
+            "Senshinia est sélectionnée comme assistant Android. Le geste Assistant du téléphone peut maintenant l'ouvrir."
         } else {
-            "Android ou HyperOS a refusé le rôle Assistant. Ouvre les réglages de l'application Senshin, puis réessaie."
+            "Android ou HyperOS a refusé le rôle Assistant. Ouvre les réglages de l'application Senshinia, puis réessaie."
         }
+        if (assistantRoleEnabled && wakeWordEnabled && wakeModelReady &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        ) WakeWordService.start(context)
         chat.add(ChatMessage(false, status))
         speak(status)
     }
@@ -771,8 +778,67 @@ private fun SenshinScreen(context: Context) {
             speak(status)
         }
     }
+    val wakePermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        if (granted && assistantRoleEnabled && WakeWordModel.isReady(context)) {
+            prefs.edit().putBoolean(KEY_WAKE_ENABLED, true).apply()
+            wakeWordEnabled = true
+            WakeWordService.start(context)
+            status = "Mode réveil Senshinia activé. Tu peux dire « Senshinia » même écran verrouillé."
+        } else if (!granted) {
+            status = "Autorisation microphone refusée. Le mode réveil reste désactivé."
+        } else if (!assistantRoleEnabled) {
+            status = "Définis d'abord Senshinia comme assistant Android pour activer le mode réveil."
+        } else {
+            status = "Télécharge d'abord le modèle vocal français."
+        }
+        chat.add(ChatMessage(false, status))
+        speak(status)
+    }
+    fun setWakeWordEnabled(enabled: Boolean) {
+        if (!enabled) {
+            prefs.edit().putBoolean(KEY_WAKE_ENABLED, false).apply()
+            wakeWordEnabled = false
+            WakeWordService.stop(context)
+            status = "Mode réveil Senshinia désactivé."
+            speak(status)
+            return
+        }
+        when {
+            !assistantRoleEnabled -> {
+                status = "Active d'abord Senshinia comme assistant Android. C'est nécessaire au mode réveil en arrière-plan."
+                chat.add(ChatMessage(false, status))
+                speak(status)
+            }
+            !wakeModelReady || !WakeWordModel.isReady(context) -> {
+                status = "Télécharge d'abord le modèle vocal français dans Paramètres."
+                chat.add(ChatMessage(false, status))
+                speak(status)
+            }
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED ->
+                wakePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
+            else -> {
+                prefs.edit().putBoolean(KEY_WAKE_ENABLED, true).apply()
+                wakeWordEnabled = true
+                WakeWordService.start(context)
+                status = "Mode réveil Senshinia activé. Dis « Senshinia » pour me réveiller."
+                chat.add(ChatMessage(false, status))
+                speak(status)
+            }
+        }
+    }
+    fun startWakeModelDownload() {
+        if (modelDownloading) return
+        modelDownloading = true
+        status = "Préparation du modèle vocal français…"
+        WakeWordModel.downloadAndInstall(context) { message ->
+            status = message
+            wakeModelReady = WakeWordModel.isReady(context)
+            if (wakeModelReady || message.startsWith("Échec")) modelDownloading = false
+        }
+    }
     fun startListening(mode: String = "command") {
         pendingMicrophoneMode = mode
+        if (wakeWordEnabled) WakeWordService.pause(context)
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             listenNow()
         } else {
