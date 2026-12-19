@@ -10,6 +10,10 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.telecom.TelecomManager
+import android.util.Base64
+import android.security.keystore.KeyGenParameterSpec
+import android.security.keystore.KeyProperties
 import android.app.role.RoleManager
 import android.speech.RecognizerIntent
 import android.speech.RecognitionListener
@@ -39,6 +43,11 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.TimeUnit
+import java.security.KeyStore
+import javax.crypto.Cipher
+import javax.crypto.KeyGenerator
+import javax.crypto.SecretKey
+import javax.crypto.spec.GCMParameterSpec
 
 private const val CHANNEL_ID = "senshin_rounds"
 private const val PREFS = "senshin_local_data"
@@ -47,9 +56,21 @@ private const val KEY_ADVANCE = "advance_minutes"
 private const val KEY_ACTIVE = "rounds_active"
 private const val KEY_NEXT_TARGET = "next_round_target"
 private const val KEY_NOTES = "quick_notes"
+private const val SECURE_PREFS = "senshin_secure_local"
+private const val SECURE_NOTES = "notes_gcm"
+private const val SECURE_CONTACTS = "contacts_gcm"
+private const val NOTES_KEY_ALIAS = "senshin_local_vault_v1"
 private var ttsLanguageReady = false
 
-data class QuickNote(val id: Long, val createdAt: Long, val text: String)
+data class QuickNote(
+    val id: Long,
+    val createdAt: Long,
+    val text: String,
+    val eventAt: Long = createdAt,
+    val eventTimeExplicit: Boolean = false
+)
+data class WorkContact(val id: Long, val name: String, val phone: String)
+private data class PendingCall(val number: String, val label: String, val emergency: Boolean)
 private data class ChatMessage(val fromUser: Boolean, val text: String)
 private enum class SenshinTab(val title: String, val symbol: String) {
     HOME("Accueil", "⌂"), ROUNDS("Rondes", "◷"), NOTES("Service", "▤"), TOOLS("Outils", "⚙")
@@ -59,9 +80,14 @@ class MainActivity : ComponentActivity() {
     companion object { const val EXTRA_START_VOICE = "fr.senshin.ia.START_VOICE" }
     var voiceRequestToken by mutableIntStateOf(0)
         private set
+    var incomingDialNumber by mutableStateOf("")
+        private set
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        if (intent?.action == Intent.ACTION_DIAL) {
+            incomingDialNumber = intent.data?.schemeSpecificPart.orEmpty()
+        }
         if (intent?.getBooleanExtra(EXTRA_START_VOICE, false) == true) {
             showVoiceOnLockScreen()
             intent.removeExtra(EXTRA_START_VOICE)
@@ -77,6 +103,7 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
+        if (intent.action == Intent.ACTION_DIAL) incomingDialNumber = intent.data?.schemeSpecificPart.orEmpty()
         if (intent.getBooleanExtra(EXTRA_START_VOICE, false)) {
             showVoiceOnLockScreen()
             intent.removeExtra(EXTRA_START_VOICE)
