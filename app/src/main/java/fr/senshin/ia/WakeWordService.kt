@@ -530,24 +530,24 @@ class WakeWordService : Service() {
         Log.i("SenshiniaWake", "Déclenchement Senshin depuis les écouteurs : $source")
         updateNotification("Écouteurs détectés. Ouverture de Senshin…")
         mainHandler.post {
-            val shown = SenshinVoiceInteractionService.showWakeSession()
-            if (!shown) {
-                val launch = Intent(this, MainActivity::class.java).apply {
-                    action = Intent.ACTION_ASSIST
-                    addFlags(
-                        Intent.FLAG_ACTIVITY_NEW_TASK or
-                            Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                            Intent.FLAG_ACTIVITY_SINGLE_TOP
-                    )
-                    putExtra(MainActivity.EXTRA_START_VOICE, true)
-                }
-                try {
-                    startActivity(launch)
-                } catch (error: Exception) {
-                    Log.e("SenshiniaWake", "Android a bloqué l'ouverture depuis les écouteurs.", error)
-                    updateNotification("Appui détecté, mais Android a bloqué l'ouverture de Senshin.")
-                    paused = false
-                }
+            // Headset gesture must open the ordinary Senshin screen directly.
+            // Do not call showSession()/ACTION_ASSIST here: those enter Android's
+            // assistant surface and may bring back its setup/settings UI.
+            val launch = Intent(this, MainActivity::class.java).apply {
+                action = MainActivity.ACTION_HEADSET_VOICE
+                addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or
+                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                        Intent.FLAG_ACTIVITY_SINGLE_TOP
+                )
+                putExtra(MainActivity.EXTRA_START_VOICE, true)
+            }
+            try {
+                startActivity(launch)
+            } catch (error: Exception) {
+                Log.e("SenshiniaWake", "Android a bloqué l'ouverture directe depuis les écouteurs.", error)
+                updateNotification("Appui détecté, mais Android a bloqué l'ouverture de Senshin.")
+                paused = false
             }
         }
     }
