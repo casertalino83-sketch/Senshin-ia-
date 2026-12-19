@@ -39,6 +39,8 @@ class WakeWordService : Service() {
         private const val CHANNEL_ID = "senshinia_wake_word"
         private const val NOTIFICATION_ID = 2708
         private const val SAMPLE_RATE = 16_000
+        private const val WAKE_WORD_GRAMMAR =
+            """["une chine", "sans chien", "saint chien", "ce chien", "[unk]"]"""
 
         fun start(context: Context) {
             val intent = Intent(context, WakeWordService::class.java).setAction(ACTION_START)
@@ -143,9 +145,16 @@ class WakeWordService : Service() {
         try {
             LibVosk.setLogLevel(LogLevel.WARNINGS)
             model = Model(WakeWordModel.directory(this).absolutePath)
-            // Keep the full French acoustic/language model active. A restrictive grammar can
-            // discard the custom name before the phonetic matcher has a chance to see it.
-            recognizer = Recognizer(model, SAMPLE_RATE.toFloat())
+            // Bias the small French model toward the closest forms it commonly gives
+            // for the custom name. [unk] preserves a safe fallback for anything else.
+            // If this model build has no look-ahead graph, fall back to its full vocabulary.
+            recognizer = try {
+                Recognizer(model, SAMPLE_RATE.toFloat(), WAKE_WORD_GRAMMAR)
+            } catch (grammarError: Exception) {
+                Log.w("SenshiniaWake", "Grammaire de réveil indisponible ; retour au modèle français complet.", grammarError)
+                Recognizer(model, SAMPLE_RATE.toFloat())
+            }
+            recognizer.setMaxAlternatives(5)
             val minBuffer = AudioRecord.getMinBufferSize(
                 SAMPLE_RATE,
                 AudioFormat.CHANNEL_IN_MONO,
@@ -185,19 +194,18 @@ class WakeWordService : Service() {
 
                 val isFinal = recognizer.acceptWaveForm(buffer, count)
                 val json = if (isFinal) recognizer.result else recognizer.partialResult
-                val spoken = try {
-                    val parsed = JSONObject(json)
-                    parsed.optString("text").ifBlank { parsed.optString("partial") }
-                } catch (_: Exception) { "" }
+                val candidates = extractSpeechCandidates(json, isFinal)
+                val spoken = candidates.firstOrNull().orEmpty()
                 if (spoken.isNotBlank()) {
-                    Log.v("SenshiniaWake", "Transcription locale : $spoken")
+                    Log.v("SenshiniaWake", "Transcriptions locales : ${candidates.joinToString(" | ")}")
                     if (isFinal) updateNotification("Entendu : « $spoken ». En attente de « Senshin ».")
                 }
-                if (isWakePhrase(spoken)) {
+                val wakeMatch = candidates.firstOrNull { isWakePhrase(it) }
+                if (wakeMatch != null) {
                     val now = System.currentTimeMillis()
                     if (now - lastWakeAt > 3_000) {
                         lastWakeAt = now
-                        Log.i("SenshiniaWake", "Mot de réveil reconnu : $spoken")
+                        Log.i("SenshiniaWake", "Mot de réveil reconnu : $wakeMatch")
                         paused = true
                         releaseRecorder()
                         updateNotification("« Senshin » reconnu. Ouverture de l'assistant…")
@@ -242,6 +250,25 @@ class WakeWordService : Service() {
         )
     }
 
+    private fun extractSpeechCandidates(json: String, isFinal: Boolean): List<String> {
+        return try {
+            val parsed = JSONObject(json)
+            val candidates = mutableListOf(parsed.optString(if (isFinal) "text" else "partial"))
+            if (isFinal) {
+                val alternatives = parsed.optJSONArray("alternatives")
+                if (alternatives != null) {
+                    for (index in 0 until alternatives.length()) {
+                        val alternative = alternatives.optJSONObject(index) ?: continue
+                        candidates += alternative.optString("text")
+                    }
+                }
+            }
+            candidates.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+        } catch (_: Exception) {
+            emptyList()
+        }
+    }
+
     private fun normalizeSpeech(value: String): String =
         value.lowercase(Locale.FRENCH)
             .replace("’", "'")
@@ -280,7 +307,10 @@ class WakeWordService : Service() {
         // Match short acoustic look-alikes, but only on a short utterance/window so
         // an unrelated sentence that happens to contain "chien" cannot wake the app.
         val variants = setOf(
-            "senshin",
+            "senshin", "senshinia", "senshine",
+            // The currently observed French-model error on the user's device:
+            // "Senshin" is decoded as "une chine".
+            "une chine",
             "sans chien", "saint chien", "sein chien", "ce chien",
             "c est un chien", "c est chien", "c est en chine", "c est une chine",
             "c est chine", "sens chine", "sens chin", "saint chin", "saint chine",
