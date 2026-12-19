@@ -916,7 +916,7 @@ private fun HomePage(
                 Text(status, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
                 HorizontalDivider()
                 Text("CE QUE SENSHIN DIT", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                Text(assistantSpeech, style = MaterialTheme.typography.bodyLarge)
+                Text(assistantSpeech, style = MaterialTheme.typography.bodyLarge, maxLines = 5)
             }
         }
     }
@@ -1013,7 +1013,7 @@ private fun ToolsPage(
     onOpenAppInfo: () -> Unit
 ) {
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Outils", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Text("Paramètres", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
         Card(Modifier.fillMaxWidth()) { Text(status, Modifier.padding(14.dp), style = MaterialTheme.typography.bodyMedium) }
         Text("Contacts professionnels", style = MaterialTheme.typography.titleLarge)
         Text("Enregistre le PC, le chef de poste et les numéros utiles. Senshin peut ensuite les appeler par leur nom, après confirmation vocale.")
