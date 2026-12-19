@@ -127,7 +127,9 @@ class MainActivity : ComponentActivity() {
 private fun SenshinScreen(context: Context) {
     val voiceRequestToken = (context as? MainActivity)?.voiceRequestToken ?: 0
     val prefs = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
-    var selectedTab by remember { mutableStateOf(SenshinTab.HOME) }
+    var selectedTab by remember((context as? MainActivity)?.incomingDialNumber) {
+        mutableStateOf(if ((context as? MainActivity)?.incomingDialNumber?.isNotBlank() == true) SenshinTab.TOOLS else SenshinTab.HOME)
+    }
     var interval by remember { mutableIntStateOf(prefs.getInt(KEY_INTERVAL, 90)) }
     var advance by remember { mutableIntStateOf(prefs.getInt(KEY_ADVANCE, 5)) }
     var active by remember { mutableStateOf(prefs.getBoolean(KEY_ACTIVE, false)) }
@@ -138,7 +140,9 @@ private fun SenshinScreen(context: Context) {
     var pendingMicrophoneMode by remember { mutableStateOf("command") }
     var contactNameInput by remember { mutableStateOf("") }
     var contactPhoneInput by remember { mutableStateOf("") }
-    var dialNumber by remember { mutableStateOf((context as? MainActivity)?.incomingDialNumber ?: "") }
+    var dialNumber by remember((context as? MainActivity)?.incomingDialNumber) {
+        mutableStateOf((context as? MainActivity)?.incomingDialNumber ?: "")
+    }
     var pendingCall by remember { mutableStateOf<PendingCall?>(null) }
     val contacts = remember { mutableStateListOf<WorkContact>().apply { addAll(loadWorkContacts(context)) } }
     val notes = remember { mutableStateListOf<QuickNote>().apply { addAll(loadNotes(context)) } }
@@ -173,7 +177,10 @@ private fun SenshinScreen(context: Context) {
             }.timeInMillis
         } else now
         val cleaned = if (explicitTime != null) {
-            cleanedStart.removeRange(explicitTime.range).replace(Regex("\\s{2,}"), " ").trim(' ', ',', ';', ':', '-')
+            cleanedStart.removeRange(explicitTime.range)
+                .replace(Regex("\\s{2,}"), " ")
+                .replace(Regex("\\s*[,;]\\s*[,;]+\\s*"), ", ")
+                .trim(' ', ',', ';', ':', '-')
         } else cleanedStart
         if (cleaned.isBlank()) {
             status = "Dis-moi ce que je dois inscrire dans tes notes de service."
@@ -300,7 +307,9 @@ private fun SenshinScreen(context: Context) {
                     chat.add(ChatMessage(false, status))
                     speak(status)
                 }
-                command in affirmative && (!fromVoice || ((confidence == null || confidence >= 0.62f) && !conflictingAlternative)) -> confirmPendingCall()
+                command in affirmative && (!fromVoice ||
+                    ((confidence != null && confidence >= 0.62f && !conflictingAlternative) ||
+                        (confidence == null && command != "oui" && !conflictingAlternative))) -> confirmPendingCall()
                 command in affirmative -> {
                     status = "Je n'ai pas assez de certitude sur ta réponse. Dis clairement « oui je confirme » ou « non »."
                     chat.add(ChatMessage(false, status))
@@ -729,6 +738,8 @@ private fun SenshinScreen(context: Context) {
                     onCallContact = { requestCall(it.phone, it.name) },
                     onDeleteContact = { contacts.remove(it); persistWorkContacts(context, contacts); status = "Contact supprimé." },
                     onDialNumberChange = { dialNumber = it.filter { ch -> ch.isDigit() || ch == '+' || ch == ' ' }.take(20) },
+                    onDialDigit = { digit -> dialNumber = (dialNumber + digit).take(20) },
+                    onClearDialNumber = { dialNumber = dialNumber.dropLast(1) },
                     onCallNumber = { if (dialNumber.isNotBlank()) requestCall(dialNumber, "le numéro $dialNumber") },
                     onDial = { number ->
                         val label = when (number) { "17" -> "la police, 17"; "18" -> "les pompiers, 18"; "15" -> "le SAMU, 15"; else -> "les secours, 112" }
@@ -899,6 +910,8 @@ private fun ToolsPage(
     onCallContact: (WorkContact) -> Unit,
     onDeleteContact: (WorkContact) -> Unit,
     onDialNumberChange: (String) -> Unit,
+    onDialDigit: (String) -> Unit,
+    onClearDialNumber: () -> Unit,
     onCallNumber: () -> Unit,
     onDial: (String) -> Unit,
     onShareLocation: () -> Unit,
@@ -929,6 +942,16 @@ private fun ToolsPage(
         HorizontalDivider()
         Text("Composer un numéro", style = MaterialTheme.typography.titleLarge)
         OutlinedTextField(value = dialNumber, onValueChange = onDialNumberChange, label = { Text("Numéro") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+        listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("+", "0", "⌫")).forEach { row ->
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                row.forEach { key ->
+                    OutlinedButton(
+                        onClick = { if (key == "⌫") onClearDialNumber() else onDialDigit(key) },
+                        modifier = Modifier.weight(1f)
+                    ) { Text(key, style = MaterialTheme.typography.titleLarge) }
+                }
+            }
+        }
         Button(onClick = onCallNumber, enabled = dialNumber.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Appeler ce numéro") }
         HorizontalDivider()
         Text("Numéros d'urgence", style = MaterialTheme.typography.titleLarge)
