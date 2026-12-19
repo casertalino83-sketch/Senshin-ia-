@@ -1,64 +1,57 @@
 # Senshin IA — application Android native
 
-## État du projet
+## Version et périmètre
 
-Le projet Android est développé sur la branche `android-native`. La branche `main` et l'ancienne version web/PWA sont laissées intactes.
+Le projet Android natif est développé sur la branche `android-native`. La branche `main` et l'ancienne version web/PWA restent intactes.
 
-- Identifiant Android de diffusion : `fr.senshin.ia`
-- Identifiant Android de test : `fr.senshin.ia.preview`
+- Version de travail : **1.0.6**
+- Application de test : `fr.senshin.ia.preview` — nom affiché **Senshin IA — Test**
+- Application de diffusion : `fr.senshin.ia`
 - Langue : français
-- Stockage des notes : local sur l'appareil
-- Aucun compte Senshin requis
+- Aucun compte Senshin, serveur ou abonnement requis
 - Aucune API IA payante intégrée
-- Aucun abonnement ou paiement automatique prévu
 
-## Fonctions présentes dans le prototype Android
+## Fonctions de travail
 
-- Accueil avec conversation, saisie de texte et bouton micro à un appui.
-- Onglets séparés Accueil, Rondes, Notes et Outils.
-- Rappels de ronde configurables, avec intervalle libre en minutes.
-- Réglage du délai d'avertissement avant la ronde.
-- Restauration des rappels après redémarrage du téléphone.
-- Notes personnelles horodatées, écrites ou dictées.
-- Lecture vocale des dernières notes et suppression d'une note.
+- Accueil sous forme de conversation avec commande vocale ou texte.
+- Gestion des rappels de rondes, des intervalles et de la reprise après redémarrage.
+- Notes de service enregistrées sur l'appareil, avec date/heure réelle de saisie.
+- Heure de l'événement séparée de l'heure de saisie lorsque l'agent indique explicitement une heure (par exemple « il est 4 h 18 »).
+- Lecture, recherche, suppression et export manuel des notes.
+- Répertoire distinct de contacts professionnels : PC, chef de poste, collègues et numéros utiles. Il ne remplace pas et ne modifie pas les contacts personnels du téléphone.
+- Appels sortants soumis à une confirmation explicite (« oui je confirme » ou « non »).
+- Demande du rôle Téléphone Android par défaut, pavé numérique, interface d'appel entrant et interface pendant un appel.
+- Partage volontaire de la position uniquement à la demande.
 
-Les rappels dépendent des autorisations Android et des restrictions de batterie du fabricant. L'application doit être testée sur le téléphone réel avant de s'y fier pendant un service.
+Les notes et contacts sont chiffrés localement en AES-GCM avec une clé conservée dans Android Keystore. Ils ne sont pas envoyés automatiquement à un service externe. L'export est déclenché manuellement depuis l'application.
 
-La dictée de note utilise le service de reconnaissance vocale Android. Elle n'est pas encore un mot-clé d'écoute permanente. L'écoute « Senshin » en arrière-plan reste à concevoir et tester avec un service microphone visible et les restrictions Android récentes.
+Les anciennes notes et l'ancien contact unique de la version précédente sont migrés vers le stockage chiffré lors de la mise à jour, si le chiffrement local réussit.
 
-Les notes personnelles ne constituent pas une main courante officielle et ne remplacent pas le PDA ni les procédures du site.
+## Reconnaissance vocale et confidentialité
 
-## APK de test et mises à jour
+Senshin privilégie le moteur de reconnaissance vocale embarqué d'Android. Il ne bascule pas silencieusement vers une reconnaissance distante. Pour utiliser la dictée hors ligne, le moteur Android du téléphone doit prendre en charge la reconnaissance embarquée et disposer du modèle français téléchargé. Si ce moteur n'est pas disponible, Senshin l'indique au lieu d'envoyer les notes de service dans le cloud.
 
-Le workflow GitHub Actions produit une APK de test `fr.senshin.ia.preview`, affichée sous le nom **Senshin IA — Test**. Elle s'installe à côté d'une ancienne version `fr.senshin.ia`, sans la désinstaller ni effacer ses données.
+La qualité de reconnaissance dépend du microphone du téléphone, du modèle vocal installé, du bruit ambiant, de la distance et de la façon de parler. La confirmation d'appel refuse les réponses vocales trop ambiguës ; une réponse courte « oui » sans score de confiance suffisant est redemandée.
 
-La variante de test utilise une clé de signature dédiée et persistante dans `ci/senshin-preview-debug.keystore`. Cette clé est publique et réservée aux builds de test ; elle ne doit jamais signer une version de diffusion. Toutes les nouvelles APK de test conservent ainsi la même identité Android et peuvent se mettre à jour entre elles.
+## Téléphone et appels d'urgence
 
-Les premières APK de test `fr.senshin.ia` étaient signées avec des clés temporaires différentes par les runners CI. Android ne peut pas les mettre à jour directement avec une autre signature. Garder l'ancienne application installée et utiliser **Senshin IA — Test** évite toute perte de ses données locales.
+Senshin déclare les éléments Android nécessaires pour demander le rôle `ROLE_DIALER` : intent `ACTION_DIAL`, pavé de numérotation et service `InCallService` avec écrans d'appel entrant/en cours. L'utilisateur doit accepter explicitement le changement dans Android.
 
-## Signature et diffusion
+Lorsque Senshin est effectivement l'application Téléphone par défaut, l'application utilise `TelecomManager.placeCall()`, y compris pour les numéros d'urgence. Android conserve toutefois la main sur l'interface d'appel d'urgence et peut afficher son application Téléphone système. Aucun appel vers le 15, 17, 18 ou 112 ne doit être effectué pour tester l'application.
 
-La version de diffusion conserve l'identifiant `fr.senshin.ia` et utilise uniquement la clé privée PKCS#12 de production. Le propriétaire doit conserver une copie du fichier de keystore et son mot de passe dans des emplacements sûrs. Ne jamais déposer la clé de production, son contenu Base64, ni ses mots de passe dans ce dépôt.
+Le rôle Téléphone par défaut change la gestion habituelle des appels entrants et sortants. Il est donc recommandé de tester d'abord les appels vers un contact professionnel non urgent et de vérifier le comportement sur le téléphone réel.
 
-Le workflow produit un APK signé de diffusion lorsque les secrets `SENSHIN_KEYSTORE_BASE64` et `SENSHIN_KEYSTORE_PASSWORD` sont configurés dans GitHub Actions. L'alias fixe est `senshin-release`.
+## Limites à vérifier sur le POCO / HyperOS
 
-Ne pas changer l'identifiant `fr.senshin.ia` ni remplacer la clé de production après la première installation distribuée.
+- Le service Android d'assistant permet à Senshin d'être sélectionné comme assistant et d'être lancé par les mécanismes système compatibles, y compris depuis l'écran verrouillé. **Le mot-clé personnalisé « Senshin » en écoute permanente n'est pas encore implémenté.** La disponibilité d'un déclencheur vocal matériel et son fonctionnement en français doivent être vérifiés sur le modèle de téléphone.
+- L'application n'a pas encore été testée sur le POCO réel. Le build Android valide la compilation et la génération de l'APK, pas la fiabilité du microphone, le fonctionnement écran éteint ni l'acceptation du rôle Téléphone par HyperOS.
+- Les restrictions de batterie, l'autorisation du microphone, l'autorisation d'appel, le modèle vocal hors ligne et le rôle Téléphone doivent être configurés et validés sur le téléphone.
+- Les notes de Senshin sont un carnet de travail local. Elles ne constituent pas une main courante officielle et ne remplacent ni le PDA de l'entreprise ni les procédures du site.
 
-<!-- CI preview package uses a persistent test signing identity. -->
+## APK de test et diffusion
 
-<!-- Rebuild after assistant and lockscreen entry-point changes. -->
-<!-- Lock-screen assistant preview build requested. -->
+Le workflow GitHub Actions produit une APK de test `fr.senshin.ia.preview`, signée avec une clé persistante de test. Elle peut s'installer à côté de l'ancienne application `fr.senshin.ia` et ne doit pas être considérée comme une version de production.
 
-<!-- Rebuild preview for local service notes, voice commands and lock-screen assistant improvements. -->
+La version de diffusion `fr.senshin.ia` nécessite les secrets de signature privés `SENSHIN_KEYSTORE_BASE64` et `SENSHIN_KEYSTORE_PASSWORD` dans GitHub Actions. Ne jamais déposer la clé de production ou son mot de passe dans le dépôt ou dans une conversation.
 
-<!-- Rebuild preview for explicit contact calls via Android permission. -->
-
-<!-- Rebuild after Compose compile fix. -->
-
-<!-- Rebuild after command-prefix routing fix. -->
-
-<!-- Rebuild after call-flow UI wording update. -->
-
-<!-- Rebuild after MaterialTheme scope correction. -->
-
-<!-- Rebuild after restoring rounds helper functions. -->
+Ne jamais changer l'identifiant `fr.senshin.ia` ni remplacer la clé de signature de production après la première diffusion.
