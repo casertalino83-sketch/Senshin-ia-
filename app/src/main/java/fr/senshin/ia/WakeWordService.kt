@@ -71,7 +71,10 @@ class WakeWordService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         when (intent?.action) {
             ACTION_STOP -> {
+                getSharedPreferences("senshin_local_data", MODE_PRIVATE)
+                    .edit().putBoolean("wake_word_enabled", false).apply()
                 running.set(false)
+                paused = true
                 releaseRecorder()
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
