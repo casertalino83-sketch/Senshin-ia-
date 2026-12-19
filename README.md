@@ -2,7 +2,7 @@
 
 ## Version
 
-- Version de travail : **1.1.4**
+- Version de travail : **1.1.5**
 - Application de test : `fr.senshin.ia.preview`
 - Nom affiché sous l'icône : **Senshinia**
 - Application de diffusion : `fr.senshin.ia`
