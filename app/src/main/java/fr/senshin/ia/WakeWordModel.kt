@@ -72,7 +72,7 @@ object WakeWordModel {
                 ZipInputStream(BufferedInputStream(FileInputStream(archive))).use { zip ->
                     while (true) {
                         val entry = zip.nextEntry ?: break
-                        val safeName = entry.name.replace('\\\\', '/').trimStart('/')
+                        val safeName = entry.name.replace('\\', '/').trimStart('/')
                         val prefix = "vosk-model-small-fr-0.22/"
                         val relative = if (safeName.startsWith(prefix)) safeName.removePrefix(prefix) else safeName
                         if (relative.isNotBlank()) {
