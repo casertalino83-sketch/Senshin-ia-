@@ -502,7 +502,13 @@ private fun SenshinScreen(context: Context) {
                 speak(status)
             }
 
-            command.startsWith("appelle ") -> {
+            command.startsWith("appelle ") && !(
+                command.contains("police") || command.contains("forces de l'ordre") ||
+                command.contains("gendarmes") || command.contains("gendarmerie") ||
+                command.contains("le 17") || command.contains("le 112") ||
+                command.contains("les secours") || command.contains("pompiers") ||
+                command.contains("le 18") || command.contains("samu") || command.contains("le 15")
+            ) -> {
                 status = "Je ne trouve pas ce nom dans tes contacts. Vérifie le nom enregistré dans ton téléphone."
                 chat.add(ChatMessage(false, status))
                 speak(status)
