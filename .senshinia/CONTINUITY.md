@@ -87,3 +87,11 @@ Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. I
 - ROLE_DIALER est nécessaire pour que l'appel sélectionné dans Contacts utilise l'écran Senshinia.
 - PhoneLookup conserve l'affichage du nom pour un numéro saisi manuellement si READ_CONTACTS est accordé.
 - Version cible : 1.4.1 / versionCode 25.
+
+
+## Validation CI — 1.4.1
+- Commit compilé : `abeda57c70940da0a04d6d2392825b6397c6d1cf`.
+- GitHub Actions run `50474771740` terminé avec succès.
+- Artefact `senshin-ia-preview-debug-apk`, ID `17304801338`.
+- APK contrôlé : `Senshinia-1.4.1-preview.apk`, SHA-256 `00f80472d98b21edd3f5e4b63632c94d3ed8f7c2d6ebfc8493cbef0520d04443`.
+- Tests matériels à faire : ouverture Contacts Android, appel repris par Senshinia avec ROLE_DIALER, micro mains libres et raccourci écouteurs.

@@ -118,3 +118,13 @@ Dernière mise à jour : 19 décembre 2026
 - Les appels sélectionnés depuis Contacts Android sont gérés par Senshinia si ROLE_DIALER est accordé.
 - Le nom correspondant à un numéro tapé manuellement est encore résolu par PhoneLookup, si READ_CONTACTS est déjà accordé.
 - Version 1.4.1 / versionCode 25. CI à vérifier.
+
+
+## Validation CI — 1.4.1
+- Commit Android testé : `abeda57c70940da0a04d6d2392825b6397c6d1cf`.
+- GitHub Actions : run `50474771740`, terminé avec succès le 19 décembre 2026.
+- Étapes Build preview APK et Upload artifact : succès.
+- Artefact : `senshin-ia-preview-debug-apk`, ID `17304801338`.
+- APK contrôlé : archive ZIP valide et Android APK présente, nom local `Senshinia-1.4.1-preview.apk`, SHA-256 `00f80472d98b21edd3f5e4b63632c94d3ed8f7c2d6ebfc8493cbef0520d04443`.
+- Variante test : `fr.senshin.ia.preview`. La release signée a été ignorée par le workflow car aucune clé privée de production n'est configurée.
+- À tester sur POCO X7 Pro : ouvrir Contacts Android depuis le composeur, choisir un contact et vérifier que l'appel est repris par Senshinia après attribution de ROLE_DIALER ; vérifier aussi la voix et le geste des écouteurs.
