@@ -379,7 +379,7 @@ private fun SenshinScreen(context: Context) {
                     speak(status)
                 } else {
                     val latest = notes.take(5).joinToString(". ") {
-                        "${SimpleDateFormat("HH:mm", Locale.FRANCE).format(Date(it.createdAt))} : ${it.text}"
+                        "${SimpleDateFormat("HH:mm", Locale.FRANCE).format(Date(it.eventAt))} : ${it.text}"
                     }
                     status = "Voici tes ${minOf(5, notes.size)} dernières notes."
                     chat.add(ChatMessage(false, latest))
@@ -396,7 +396,7 @@ private fun SenshinScreen(context: Context) {
                 status = if (matches.isEmpty()) {
                     if (query.isBlank()) "Dis-moi les mots à rechercher." else "Je n'ai trouvé aucune note contenant « $query »."
                 } else {
-                    "J'ai trouvé ${matches.size} note(s) : " + matches.joinToString(". ") { "${formatDate(it.createdAt)} : ${it.text}" }
+                    "J'ai trouvé ${matches.size} note(s) : " + matches.joinToString(". ") { "${formatDate(it.eventAt)} : ${it.text}" }
                 }
                 chat.add(ChatMessage(false, status))
                 speak(status)
@@ -712,7 +712,7 @@ private fun SenshinScreen(context: Context) {
                     onTextChange = { noteText = it }, onSave = { saveNote(noteText) },
                     onDictate = { startListening("note") }, onRead = {
                         if (notes.isEmpty()) status = "Tu n'as pas encore de note."
-                        else speak(notes.take(10).joinToString(". ") { "${formatDate(it.createdAt)} : ${it.text}" })
+                        else speak(notes.take(10).joinToString(". ") { "${formatDate(it.eventAt)} : ${it.text}" })
                     }, onShare = { shareNotes(context, notes) },
                     onDelete = { note -> notes.remove(note); persistNotes(context, notes); status = "Note supprimée." }
                 )
@@ -875,7 +875,8 @@ private fun NotesPage(
         notes.forEach { note ->
             Card(Modifier.fillMaxWidth()) {
                 Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(formatDate(note.createdAt), style = MaterialTheme.typography.labelMedium)
+                    Text("Fait observé : ${formatDate(note.eventAt)}" + if (note.eventTimeExplicit) " (heure dictée)" else " (heure automatique)", style = MaterialTheme.typography.labelMedium)
+            Text("Enregistré dans Senshin : ${formatDate(note.createdAt)}", style = MaterialTheme.typography.labelSmall)
                     Text(note.text, style = MaterialTheme.typography.bodyLarge)
                     TextButton(onClick = { onDelete(note) }) { Text("Supprimer") }
                 }
@@ -981,12 +982,15 @@ private fun sharePromptToChatGPT(context: Context, prompt: String): Boolean {
 private fun shareNotes(context: Context, notes: List<QuickNote>) {
     if (notes.isEmpty()) return
     val exportText = buildString {
-        append("NOTES DE SERVICE — SENSHIN IA\n")
-        append("Export du ${formatDate(System.currentTimeMillis())}\n\n")
+        append("NOTES DE SERVICE — SENSHIN IA\\n")
+        append("Export du ${formatDate(System.currentTimeMillis())}\\n")
+        append("Relevé de travail local. Ce document ne remplace pas la main courante officielle.\\n\\n")
         notes.sortedByDescending { it.createdAt }.forEach { note ->
-            append("• ${formatDate(note.createdAt)}\n")
+            append("Fait observé : ${formatDate(note.eventAt)}")
+            if (note.eventTimeExplicit) append(" (heure indiquée oralement)")
+            append("\\nSaisie dans Senshin : ${formatDate(note.createdAt)}\\n")
             append(note.text.trim())
-            append("\n\n")
+            append("\\n\\n")
         }
     }
     val send = Intent(Intent.ACTION_SEND).apply {
@@ -998,19 +1002,29 @@ private fun shareNotes(context: Context, notes: List<QuickNote>) {
     catch (_: Exception) { }
 }
 
-private fun startContactCall(context: Context, number: String) {
-    val digits = number.filter { it.isDigit() }
+private fun placePhoneCall(context: Context, number: String): Boolean {
+    val digits = number.filter(Char::isDigit)
     val emergencyNumbers = setOf("15", "17", "18", "112", "114", "115", "119", "191", "196")
-    if (digits in emergencyNumbers) {
+    val roleManager = if (Build.VERSION.SDK_INT >= 29) context.getSystemService(RoleManager::class.java) else null
+    val isDefaultDialer = roleManager?.isRoleHeld(RoleManager.ROLE_DIALER) == true
+    if (digits in emergencyNumbers && !isDefaultDialer) {
         openDialer(context, number)
-        return
+        return false
     }
-    try {
-        context.startActivity(Intent(Intent.ACTION_CALL, Uri.fromParts("tel", number, null)))
+    return try {
+        if (isDefaultDialer) {
+            val telecom = context.getSystemService(Context.TELECOM_SERVICE) as TelecomManager
+            telecom.placeCall(Uri.fromParts("tel", number, null), Bundle())
+        } else {
+            context.startActivity(Intent(Intent.ACTION_CALL, Uri.fromParts("tel", number, null)))
+        }
+        true
     } catch (_: SecurityException) {
         openDialer(context, number)
+        false
     } catch (_: Exception) {
         openDialer(context, number)
+        false
     }
 }
 
@@ -1062,25 +1076,121 @@ private fun sendPosition(context: Context, location: Location, onStatus: (String
 private fun speechIntent() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).apply {
     putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
     putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fr-FR")
+    putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "fr-FR")
+    putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
     putExtra(RecognizerIntent.EXTRA_PROMPT, "Parle à Senshin")
-    putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 1)
+    putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
 }
 
+private fun getLocalVaultKey(): SecretKey {
+    val store = KeyStore.getInstance("AndroidKeyStore").apply { load(null) }
+    (store.getKey(NOTES_KEY_ALIAS, null) as? SecretKey)?.let { return it }
+    val generator = KeyGenerator.getInstance(KeyProperties.KEY_ALGORITHM_AES, "AndroidKeyStore")
+    generator.init(
+        KeyGenParameterSpec.Builder(
+            NOTES_KEY_ALIAS,
+            KeyProperties.PURPOSE_ENCRYPT or KeyProperties.PURPOSE_DECRYPT
+        )
+            .setBlockModes(KeyProperties.BLOCK_MODE_GCM)
+            .setEncryptionPaddings(KeyProperties.ENCRYPTION_PADDING_NONE)
+            .setRandomizedEncryptionRequired(true)
+            .build()
+    )
+    return generator.generateKey()
+}
+
+private fun encryptLocalValue(raw: String): String? = try {
+    val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+    cipher.init(Cipher.ENCRYPT_MODE, getLocalVaultKey())
+    val encrypted = cipher.doFinal(raw.toByteArray(Charsets.UTF_8))
+    Base64.encodeToString(cipher.iv + encrypted, Base64.NO_WRAP)
+} catch (_: Exception) { null }
+
+private fun decryptLocalValue(payload: String): String? = try {
+    val bytes = Base64.decode(payload, Base64.NO_WRAP)
+    if (bytes.size <= 12) return null
+    val iv = bytes.copyOfRange(0, 12)
+    val body = bytes.copyOfRange(12, bytes.size)
+    val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+    cipher.init(Cipher.DECRYPT_MODE, getLocalVaultKey(), GCMParameterSpec(128, iv))
+    String(cipher.doFinal(body), Charsets.UTF_8)
+} catch (_: Exception) { null }
+
 private fun loadNotes(context: Context): List<QuickNote> {
-    val raw = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_NOTES, "[]") ?: "[]"
+    val secure = context.getSharedPreferences(SECURE_PREFS, Context.MODE_PRIVATE)
+    val encrypted = secure.getString(SECURE_NOTES, null)
+    val legacy = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY_NOTES, null)
+    val raw = when {
+        encrypted != null -> decryptLocalValue(encrypted) ?: return emptyList()
+        else -> legacy ?: "[]"
+    }
     return try {
         val array = JSONArray(raw)
-        (0 until array.length()).map { i ->
+        val loaded = (0 until array.length()).map { i ->
             val item = array.getJSONObject(i)
-            QuickNote(item.getLong("id"), item.getLong("createdAt"), item.getString("text"))
+            val created = item.getLong("createdAt")
+            QuickNote(
+                item.getLong("id"),
+                created,
+                item.getString("text"),
+                item.optLong("eventAt", created),
+                item.optBoolean("eventTimeExplicit", false)
+            )
         }.sortedByDescending { it.createdAt }
+        if (encrypted == null && legacy != null && loaded.isNotEmpty()) persistNotes(context, loaded)
+        loaded
     } catch (_: Exception) { emptyList() }
 }
 
 private fun persistNotes(context: Context, notes: List<QuickNote>) {
     val array = JSONArray()
-    notes.forEach { note -> array.put(JSONObject().put("id", note.id).put("createdAt", note.createdAt).put("text", note.text)) }
-    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY_NOTES, array.toString()).apply()
+    notes.forEach { note ->
+        array.put(
+            JSONObject()
+                .put("id", note.id)
+                .put("createdAt", note.createdAt)
+                .put("eventAt", note.eventAt)
+                .put("eventTimeExplicit", note.eventTimeExplicit)
+                .put("text", note.text)
+        )
+    }
+    val encrypted = encryptLocalValue(array.toString()) ?: return
+    context.getSharedPreferences(SECURE_PREFS, Context.MODE_PRIVATE)
+        .edit().putString(SECURE_NOTES, encrypted).apply()
+    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_NOTES).apply()
+}
+
+private fun loadWorkContacts(context: Context): List<WorkContact> {
+    val secure = context.getSharedPreferences(SECURE_PREFS, Context.MODE_PRIVATE)
+    val encrypted = secure.getString(SECURE_CONTACTS, null)
+    if (encrypted != null) {
+        val raw = decryptLocalValue(encrypted) ?: return emptyList()
+        return try {
+            val array = JSONArray(raw)
+            (0 until array.length()).map { i ->
+                val item = array.getJSONObject(i)
+                WorkContact(item.getLong("id"), item.getString("name"), item.getString("phone"))
+            }
+        } catch (_: Exception) { emptyList() }
+    }
+    val legacyPrefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    val legacyName = legacyPrefs.getString("trust_contact_name", "").orEmpty().trim()
+    val legacyPhone = legacyPrefs.getString("trust_contact_phone", "").orEmpty().trim()
+    if (legacyName.isBlank() || legacyPhone.isBlank()) return emptyList()
+    val migrated = listOf(WorkContact(System.currentTimeMillis(), legacyName, legacyPhone))
+    persistWorkContacts(context, migrated)
+    legacyPrefs.edit().remove("trust_contact_name").remove("trust_contact_phone").apply()
+    return migrated
+}
+
+private fun persistWorkContacts(context: Context, contacts: List<WorkContact>) {
+    val array = JSONArray()
+    contacts.forEach { contact ->
+        array.put(JSONObject().put("id", contact.id).put("name", contact.name).put("phone", contact.phone))
+    }
+    val encrypted = encryptLocalValue(array.toString()) ?: return
+    context.getSharedPreferences(SECURE_PREFS, Context.MODE_PRIVATE)
+        .edit().putString(SECURE_CONTACTS, encrypted).apply()
 }
 
 private fun formatDate(timestamp: Long) = SimpleDateFormat("dd/MM/yyyy à HH:mm:ss", Locale.FRANCE).format(Date(timestamp))
