@@ -46,6 +46,7 @@ class HeadsetButtonService : Service() {
     private var pendingSingleTap: Runnable? = null
     private var lastWakeAt = 0L
     @Volatile private var serviceDestroyed = false
+    @Volatile private var serviceDestroyed = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -220,7 +221,7 @@ class HeadsetButtonService : Service() {
         Log.i(TAG, "Ouverture directe de Senshin depuis les écouteurs : $source")
         val launch = Intent(this, MainActivity::class.java).apply {
             // ACTION_MAIN is deliberate: do not invoke Android's assistant settings/session UI.
-            action = Intent.ACTION_MAIN
+            action = MainActivity.ACTION_HEADSET_VOICE
             addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or
                     Intent.FLAG_ACTIVITY_CLEAR_TOP or
@@ -241,7 +242,7 @@ class HeadsetButtonService : Service() {
             this,
             2712,
             Intent(this, MainActivity::class.java).apply {
-                action = Intent.ACTION_MAIN
+                action = MainActivity.ACTION_HEADSET_VOICE
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
                 putExtra(MainActivity.EXTRA_START_VOICE, true)
             },
