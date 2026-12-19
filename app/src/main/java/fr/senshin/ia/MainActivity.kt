@@ -82,11 +82,14 @@ class MainActivity : ComponentActivity() {
         private set
     var incomingDialNumber by mutableStateOf("")
         private set
+    var dialerPageRequested by mutableStateOf(false)
+        private set
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (intent?.action == Intent.ACTION_DIAL) {
             incomingDialNumber = intent.data?.schemeSpecificPart.orEmpty()
+            dialerPageRequested = true
         }
         if (intent?.getBooleanExtra(EXTRA_START_VOICE, false) == true) {
             showVoiceOnLockScreen()
@@ -103,7 +106,10 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.action == Intent.ACTION_DIAL) incomingDialNumber = intent.data?.schemeSpecificPart.orEmpty()
+        if (intent.action == Intent.ACTION_DIAL) {
+            incomingDialNumber = intent.data?.schemeSpecificPart.orEmpty()
+            dialerPageRequested = true
+        }
         if (intent.getBooleanExtra(EXTRA_START_VOICE, false)) {
             showVoiceOnLockScreen()
             intent.removeExtra(EXTRA_START_VOICE)
@@ -127,8 +133,8 @@ class MainActivity : ComponentActivity() {
 private fun SenshinScreen(context: Context) {
     val voiceRequestToken = (context as? MainActivity)?.voiceRequestToken ?: 0
     val prefs = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
-    var selectedTab by remember((context as? MainActivity)?.incomingDialNumber) {
-        mutableStateOf(if ((context as? MainActivity)?.incomingDialNumber?.isNotBlank() == true) SenshinTab.TOOLS else SenshinTab.HOME)
+    var selectedTab by remember((context as? MainActivity)?.dialerPageRequested, (context as? MainActivity)?.incomingDialNumber) {
+        mutableStateOf(if ((context as? MainActivity)?.dialerPageRequested == true) SenshinTab.TOOLS else SenshinTab.HOME)
     }
     var interval by remember { mutableIntStateOf(prefs.getInt(KEY_INTERVAL, 90)) }
     var advance by remember { mutableIntStateOf(prefs.getInt(KEY_ADVANCE, 5)) }
@@ -669,7 +675,18 @@ private fun SenshinScreen(context: Context) {
     LaunchedEffect(pendingCall?.number, pendingCall?.label) {
         val waitingFor = pendingCall
         if (waitingFor != null) {
-            kotlinx.coroutines.delay(20_000)
+            // Let the spoken prompt finish, then listen automatically for the required yes/no.
+            kotlinx.coroutines.delay(2_200)
+            if (pendingCall?.number == waitingFor.number && pendingCall?.label == waitingFor.label) {
+                if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
+                    startListening("command")
+                } else {
+                    status = "Autorise le microphone une première fois pour confirmer les appels à la voix."
+                    chat.add(ChatMessage(false, status))
+                    speak(status)
+                }
+            }
+            kotlinx.coroutines.delay(17_800)
             if (pendingCall?.number == waitingFor.number && pendingCall?.label == waitingFor.label) {
                 pendingCall = null
                 status = "Confirmation expirée. Aucun appel n'a été lancé."
