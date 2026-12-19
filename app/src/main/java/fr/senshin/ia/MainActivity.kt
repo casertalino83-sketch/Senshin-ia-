@@ -101,6 +101,9 @@ class MainActivity : ComponentActivity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        // The Bluetooth button listener is independent of the experimental wake word.
+        // It stays available after the app UI is backgrounded.
+        HeadsetButtonService.start(this)
         if (intent?.action == Intent.ACTION_DIAL) {
             incomingDialNumber = intent.data?.schemeSpecificPart.orEmpty()
             dialerPageRequested = true
@@ -655,7 +658,13 @@ private fun SenshinScreen(context: Context) {
     }
     val speechRecognizer = remember {
         try {
-            if (onDeviceRecognitionAvailable) SpeechRecognizer.createOnDeviceSpeechRecognizer(context) else null
+            when {
+                onDeviceRecognitionAvailable ->
+                    SpeechRecognizer.createOnDeviceSpeechRecognizer(context)
+                SpeechRecognizer.isRecognitionAvailable(context) ->
+                    SpeechRecognizer.createSpeechRecognizer(context)
+                else -> null
+            }
         } catch (_: Exception) { null }
     }
     DisposableEffect(speechRecognizer) {
@@ -790,7 +799,7 @@ private fun SenshinScreen(context: Context) {
             status = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
                 "La reconnaissance vocale entièrement hors ligne nécessite Android 12 ou plus."
             } else {
-                "Le service vocal hors ligne n'est pas disponible. Installe le modèle français hors connexion dans les réglages vocaux Android. Senshin ne transmet pas tes notes à un service distant."
+                "Aucun service de reconnaissance vocale n'est disponible sur ce téléphone. Le microphone Senshin reste prêt dès qu'un service vocal Android est disponible."
             }
             chat.add(ChatMessage(false, status))
             speak(status)
