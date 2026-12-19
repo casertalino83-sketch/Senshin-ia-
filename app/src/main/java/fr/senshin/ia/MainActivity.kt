@@ -1377,6 +1377,49 @@ private fun persistWorkContacts(context: Context, contacts: List<WorkContact>): 
     return true
 }
 
+private fun loadPersonalContacts(context: Context): List<PersonalContact> {
+    val secure = context.getSharedPreferences(SECURE_PREFS, Context.MODE_PRIVATE)
+    val encrypted = secure.getString(SECURE_PERSONAL_CONTACTS, null) ?: return emptyList()
+    val raw = decryptLocalValue(encrypted) ?: return emptyList()
+    return try {
+        val array = JSONArray(raw)
+        (0 until array.length()).map { i ->
+            val item = array.getJSONObject(i)
+            PersonalContact(item.getLong("id"), item.getString("name"), item.getString("phone"))
+        }.take(3)
+    } catch (_: Exception) { emptyList() }
+}
+
+private fun persistPersonalContacts(context: Context, contacts: List<PersonalContact>): Boolean {
+    if (contacts.size > 3) return false
+    val array = JSONArray()
+    contacts.forEach { contact ->
+        array.put(JSONObject().put("id", contact.id).put("name", contact.name).put("phone", contact.phone))
+    }
+    val encrypted = encryptLocalValue(array.toString()) ?: return false
+    context.getSharedPreferences(SECURE_PREFS, Context.MODE_PRIVATE)
+        .edit().putString(SECURE_PERSONAL_CONTACTS, encrypted).apply()
+    return true
+}
+
+private fun openPhoneContacts(context: Context): Boolean {
+    val intent = Intent(Intent.ACTION_VIEW, ContactsContract.Contacts.CONTENT_URI).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    }
+    return try {
+        context.startActivity(intent)
+        true
+    } catch (_: Exception) {
+        try {
+            context.startActivity(
+                Intent(Intent.ACTION_PICK, ContactsContract.CommonDataKinds.Phone.CONTENT_URI)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+            true
+        } catch (_: Exception) { false }
+    }
+}
+
 private fun formatDate(timestamp: Long) = SimpleDateFormat("dd/MM/yyyy à HH:mm:ss", Locale.FRANCE).format(Date(timestamp))
 
 private fun scheduleFirstRound(context: Context, interval: Int, advance: Int) {
