@@ -241,3 +241,12 @@ Voir `.senshinia/ROADMAP.md` pour les fonctions proposées (Spotify, GPS, agenda
 - Si le service vocal Android est absent ou si le microphone est refusé, la session se ferme au lieu de répéter une réponse TTS sans fin.
 - La confirmation d'appel s'arrête après plusieurs échecs de reconnaissance ; aucun appel n'est lancé sans « oui » clair.
 - Les expressions de dates dans les chaînes de regex sont corrigées pour être interprétées correctement par Kotlin.
+
+
+## Validation APK 1.5.0
+- Commit source compilé : `2edd14578444b22d42d782602408f116046af074`.
+- GitHub Actions : run `50511537851`, conclusion `success`; étape Build preview APK et Upload artifact réussies.
+- Artefact : `senshin-ia-preview-debug-apk`, ID `17318548338`.
+- APK contrôlé : `Senshinia-1.5.0-preview.apk`, 53 879 759 octets, SHA-256 `b3f955390476e35776c5adc88951f657b47dd86dc48b7b9a94805133a888be72`.
+- Package de test : `fr.senshin.ia.preview`. Release signée non produite car les secrets de signature de production ne sont pas configurés.
+- Tests matériels obligatoires sur POCO X7 Pro : micro multi-tours, écran éteint / HyperOS, Bluetooth, commande Spotify après autorisation Notifications, navigation Maps, agenda et rappels.

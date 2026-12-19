@@ -163,3 +163,12 @@ Dernière mise à jour : 19 décembre 2026
 - Build 50511296912 : erreurs Kotlin sur déclaration requestedDuration dupliquée et trois appels à listenNow placés avant sa déclaration locale.
 - Correction : déduplication et callback retrySpeechCapture lié après la déclaration de listenNow.
 - Nouveau build requis. Version de travail : 1.5.0 / versionCode 26.
+
+
+## Validation APK 1.5.0
+- Commit source compilé : `2edd14578444b22d42d782602408f116046af074`.
+- GitHub Actions : run `50511537851`, conclusion `success`; étape Build preview APK et Upload artifact réussies.
+- Artefact : `senshin-ia-preview-debug-apk`, ID `17318548338`.
+- APK contrôlé : `Senshinia-1.5.0-preview.apk`, 53 879 759 octets, SHA-256 `b3f955390476e35776c5adc88951f657b47dd86dc48b7b9a94805133a888be72`.
+- Package de test : `fr.senshin.ia.preview`. Release signée non produite car les secrets de signature de production ne sont pas configurés.
+- Tests matériels obligatoires sur POCO X7 Pro : micro multi-tours, écran éteint / HyperOS, Bluetooth, commande Spotify après autorisation Notifications, navigation Maps, agenda et rappels.
