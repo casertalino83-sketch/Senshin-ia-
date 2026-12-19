@@ -331,8 +331,8 @@ private fun SenshinScreen(context: Context) {
     fun addPersonalContact() {
         val name = personalContactNameInput.trim()
         val phone = personalContactPhoneInput.trim()
-        if (personalContacts.size >= 3) {
-            status = "Tu as déjà tes trois contacts personnels. Supprime-en un pour le remplacer."
+        if (personalContacts.size >= 10) {
+            status = "Tu as déjà dix favoris personnels. Supprime-en un pour le remplacer."
             speak(status)
             return
         }
@@ -1359,19 +1359,19 @@ private fun ToolsPage(
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("3 contacts personnels", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Text("Contacts personnels", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                     Spacer(Modifier.weight(1f))
-                    Text("${personalContacts.size}/3", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text("${personalContacts.size}/10", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 }
-                Text("Tes trois favoris personnels sont séparés du répertoire professionnel.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (personalContacts.size < 3) {
+                Text("Tes dix favoris personnels maximum sont séparés du répertoire professionnel.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (personalContacts.size < 10) {
                     OutlinedTextField(value = personalContactName, onValueChange = onPersonalNameChange, label = { Text("Nom (ex. famille)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     OutlinedTextField(value = personalContactPhone, onValueChange = onPersonalPhoneChange, label = { Text("Numéro personnel") }, singleLine = true, modifier = Modifier.fillMaxWidth())
                     Button(onClick = onAddPersonalContact, enabled = personalContactName.isNotBlank() && personalContactPhone.filter(Char::isDigit).length >= 3, modifier = Modifier.fillMaxWidth()) {
-                        Text("Ajouter parmi mes 3 favoris")
+                        Text("Ajouter parmi mes 10 favoris")
                     }
                 } else {
-                    Text("Les trois emplacements sont occupés. Retire un favori pour le remplacer.", style = MaterialTheme.typography.bodySmall)
+                    Text("Les dix emplacements sont occupés. Retire un favori pour le remplacer.", style = MaterialTheme.typography.bodySmall)
                 }
                 if (personalContacts.isEmpty()) Text("Aucun favori personnel enregistré.", style = MaterialTheme.typography.bodySmall)
                 personalContacts.forEach { contact ->
@@ -1757,12 +1757,12 @@ private fun loadPersonalContacts(context: Context): List<PersonalContact> {
         (0 until array.length()).map { i ->
             val item = array.getJSONObject(i)
             PersonalContact(item.getLong("id"), item.getString("name"), item.getString("phone"))
-        }.take(3)
+        }.take(10)
     } catch (_: Exception) { emptyList() }
 }
 
 private fun persistPersonalContacts(context: Context, contacts: List<PersonalContact>): Boolean {
-    if (contacts.size > 3) return false
+    if (contacts.size > 10) return false
     val array = JSONArray()
     contacts.forEach { contact ->
         array.put(JSONObject().put("id", contact.id).put("name", contact.name).put("phone", contact.phone))
