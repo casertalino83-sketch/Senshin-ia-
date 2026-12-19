@@ -1705,7 +1705,7 @@ private fun shareNotes(context: Context, notes: List<QuickNote>) {
     catch (_: Exception) { }
 }
 
-private fun openDialer(context: Context, number: String) {
+internal fun openDialer(context: Context, number: String) {
     if (number.isBlank()) return
     val dialIntent = Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null))
         .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)

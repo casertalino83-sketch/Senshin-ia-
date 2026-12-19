@@ -503,7 +503,7 @@ private fun lookupContactName(context: android.content.Context, number: String):
     }
 }
 
-private fun placePhoneCall(context: android.content.Context, number: String) {
+internal fun placePhoneCall(context: android.content.Context, number: String) {
     try {
         val telecomManager = context.getSystemService(TelecomManager::class.java)
         telecomManager.placeCall(Uri.fromParts("tel", number, null), Bundle())
