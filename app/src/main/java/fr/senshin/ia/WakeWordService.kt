@@ -1,0 +1,288 @@
+package fr.senshin.ia
+
+import android.Manifest
+import android.app.Notification
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
+import android.app.Service
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.media.AudioFormat
+import android.media.AudioRecord
+import android.media.MediaRecorder
+import android.os.Build
+import android.os.IBinder
+import android.os.Looper
+import android.os.Handler
+import android.content.pm.ServiceInfo
+import android.util.Log
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
+import androidx.core.content.ContextCompat
+import org.json.JSONObject
+import org.vosk.LibVosk
+import org.vosk.LogLevel
+import org.vosk.Model
+import org.vosk.Recognizer
+import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
+
+class WakeWordService : Service() {
+    companion object {
+        const val ACTION_START = "fr.senshin.ia.wake.START"
+        const val ACTION_STOP = "fr.senshin.ia.wake.STOP"
+        const val ACTION_PAUSE = "fr.senshin.ia.wake.PAUSE"
+        const val ACTION_RESUME = "fr.senshin.ia.wake.RESUME"
+
+        private const val CHANNEL_ID = "senshinia_wake_word"
+        private const val NOTIFICATION_ID = 2708
+        private const val SAMPLE_RATE = 16_000
+
+        fun start(context: Context) {
+            val intent = Intent(context, WakeWordService::class.java).setAction(ACTION_START)
+            ContextCompat.startForegroundService(context, intent)
+        }
+
+        fun stop(context: Context) {
+            context.startService(Intent(context, WakeWordService::class.java).setAction(ACTION_STOP))
+        }
+
+        fun pause(context: Context) {
+            context.startService(Intent(context, WakeWordService::class.java).setAction(ACTION_PAUSE))
+        }
+
+        fun resume(context: Context) {
+            context.startService(Intent(context, WakeWordService::class.java).setAction(ACTION_RESUME))
+        }
+    }
+
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val running = AtomicBoolean(false)
+    @Volatile private var paused = false
+    @Volatile private var lastWakeAt = 0L
+    @Volatile private var audioRecord: AudioRecord? = null
+    private var worker: Thread? = null
+
+    override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        when (intent?.action) {
+            ACTION_STOP -> {
+                running.set(false)
+                releaseRecorder()
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                stopSelf()
+                return START_NOT_STICKY
+            }
+            ACTION_PAUSE -> {
+                paused = true
+                releaseRecorder()
+                return START_STICKY
+            }
+            ACTION_RESUME -> {
+                paused = false
+                startWorkerIfNeeded()
+                return START_STICKY
+            }
+        }
+
+        if (!WakeWordModel.isReady(this)) {
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+
+        try {
+            createNotificationChannel()
+            val notification = buildNotification()
+            val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+            } else 0
+            ServiceCompat.startForeground(this, NOTIFICATION_ID, notification, type)
+        } catch (error: Exception) {
+            Log.e("SenshiniaWake", "Impossible de démarrer le service micro", error)
+            stopSelf(startId)
+            return START_NOT_STICKY
+        }
+
+        paused = false
+        startWorkerIfNeeded()
+        return START_STICKY
+    }
+
+    private fun startWorkerIfNeeded() {
+        if (!running.compareAndSet(false, true)) return
+        worker = Thread({ listenLoop() }, "Senshinia-Hotword").apply {
+            isDaemon = true
+            start()
+        }
+    }
+
+    private fun listenLoop() {
+        var model: Model? = null
+        var recognizer: Recognizer? = null
+        try {
+            LibVosk.setLogLevel(LogLevel.WARNINGS)
+            model = Model(WakeWordModel.directory(this).absolutePath)
+            val grammar = """["senshinia", "senshin ia", "senshin", "[unk]"]"""
+            recognizer = Recognizer(model, SAMPLE_RATE.toFloat(), grammar)
+            val minBuffer = AudioRecord.getMinBufferSize(
+                SAMPLE_RATE,
+                AudioFormat.CHANNEL_IN_MONO,
+                AudioFormat.ENCODING_PCM_16BIT
+            )
+            if (minBuffer <= 0) throw IllegalStateException("Taille de tampon microphone invalide.")
+            val buffer = ByteArray(maxOf(minBuffer * 2, 8_192))
+
+            while (running.get()) {
+                if (paused) {
+                    Thread.sleep(100)
+                    continue
+                }
+
+                val recorder = audioRecord ?: createRecorder(buffer.size).also { audioRecord = it }
+                if (recorder.state != AudioRecord.STATE_INITIALIZED) {
+                    releaseRecorder()
+                    Thread.sleep(500)
+                    continue
+                }
+                if (recorder.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+                    try {
+                        recorder.startRecording()
+                    } catch (error: Exception) {
+                        Log.e("SenshiniaWake", "Échec de démarrage du microphone", error)
+                        releaseRecorder()
+                        Thread.sleep(700)
+                        continue
+                    }
+                }
+
+                val count = try {
+                    recorder.read(buffer, 0, buffer.size)
+                } catch (error: Exception) {
+                    Log.e("SenshiniaWake", "Lecture microphone impossible", error)
+                    -1
+                }
+                if (count <= 0) {
+                    if (count < 0) {
+                        releaseRecorder()
+                        Thread.sleep(300)
+                    }
+                    continue
+                }
+
+                val json = if (recognizer.acceptWaveForm(buffer, count)) {
+                    recognizer.result
+                } else {
+                    recognizer.partialResult
+                }
+                val spoken = try {
+                    val parsed = JSONObject(json)
+                    parsed.optString("text", parsed.optString("partial", ""))
+                } catch (_: Exception) { "" }
+                if (isWakePhrase(spoken)) {
+                    val now = System.currentTimeMillis()
+                    if (now - lastWakeAt > 3_000) {
+                        lastWakeAt = now
+                        paused = true
+                        releaseRecorder()
+                        mainHandler.post {
+                            val shown = SenshinVoiceInteractionService.showWakeSession()
+                            if (!shown) {
+                                Log.w("SenshiniaWake", "La session assistant n'a pas pu être affichée.")
+                                paused = false
+                            }
+                        }
+                    }
+                }
+            }
+        } catch (error: Exception) {
+            Log.e("SenshiniaWake", "Le détecteur vocal s'est arrêté", error)
+        } finally {
+            releaseRecorder()
+            try { recognizer?.close() } catch (_: Exception) {}
+            try { model?.close() } catch (_: Exception) {}
+            running.set(false)
+            worker = null
+            if (WakeWordModel.isReady(this) &&
+                getSharedPreferences("senshin_local_data", MODE_PRIVATE).getBoolean("wake_word_enabled", false)
+            ) {
+                mainHandler.postDelayed({
+                    if (!paused && !running.get() && !isDestroyed) startWorkerIfNeeded()
+                }, 1_000)
+            }
+        }
+    }
+
+    private fun createRecorder(bufferSize: Int): AudioRecord {
+        return AudioRecord(
+            MediaRecorder.AudioSource.VOICE_RECOGNITION,
+            SAMPLE_RATE,
+            AudioFormat.CHANNEL_IN_MONO,
+            AudioFormat.ENCODING_PCM_16BIT,
+            bufferSize
+        )
+    }
+
+    private fun isWakePhrase(value: String): Boolean {
+        val normalized = value.lowercase(Locale.FRENCH)
+            .replace(Regex("[^a-zà-ÿ ]"), " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        return normalized == "senshinia" ||
+            normalized == "senshin ia" ||
+            normalized == "senshin"
+    }
+
+    private fun releaseRecorder() {
+        val old = audioRecord
+        audioRecord = null
+        try { old?.stop() } catch (_: Exception) {}
+        try { old?.release() } catch (_: Exception) {}
+    }
+
+    private fun createNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            val manager = getSystemService(NotificationManager::class.java)
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    CHANNEL_ID,
+                    "Mode réveil Senshinia",
+                    NotificationManager.IMPORTANCE_LOW
+                ).apply { description = "Indique quand Senshinia écoute localement le mot de réveil." }
+            )
+        }
+    }
+
+    private fun buildNotification(): Notification {
+        val openApp = PendingIntent.getActivity(
+            this, 2708, Intent(this, MainActivity::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val stopService = PendingIntent.getService(
+            this, 2709, Intent(this, WakeWordService::class.java).setAction(ACTION_STOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentTitle("Senshinia écoute localement")
+            .setContentText("Dis « Senshinia » pour réveiller ton assistant.")
+            .setContentIntent(openApp)
+            .setOngoing(true)
+            .setCategory(NotificationCompat.CATEGORY_SERVICE)
+            .addAction(android.R.drawable.ic_media_pause, "Désactiver", stopService)
+            .build()
+    }
+
+    override fun onDestroy() {
+        running.set(false)
+        paused = true
+        releaseRecorder()
+        super.onDestroy()
+    }
+}
