@@ -45,6 +45,7 @@ class HeadsetButtonService : Service() {
     private var mediaSession: MediaSession? = null
     private var pendingSingleTap: Runnable? = null
     private var lastWakeAt = 0L
+    @Volatile private var serviceDestroyed = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -188,7 +189,7 @@ class HeadsetButtonService : Service() {
             Log.w(TAG, "Impossible de transmettre l'appui simple au lecteur musical.", error)
         } finally {
             handler.postDelayed({
-                if (!isDestroyed) {
+                if (!serviceDestroyed) {
                     session.isActive = true
                     val playing = getSystemService(AudioManager::class.java)?.isMusicActive == true
                     session.setPlaybackState(
@@ -292,6 +293,7 @@ class HeadsetButtonService : Service() {
     }
 
     override fun onDestroy() {
+        serviceDestroyed = true
         cancelPendingSingleTap()
         mediaSession?.let {
             try { it.isActive = false } catch (_: Exception) {}
