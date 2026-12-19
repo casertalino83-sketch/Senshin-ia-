@@ -88,6 +88,13 @@ class MainActivity : ComponentActivity() {
         private set
     var dialerPageRequested by mutableStateOf(false)
         private set
+    var resumeCounter by mutableIntStateOf(0)
+        private set
+
+    override fun onResume() {
+        super.onResume()
+        resumeCounter++
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -140,6 +147,7 @@ class MainActivity : ComponentActivity() {
 @Composable
 private fun SenshinScreen(context: Context) {
     val voiceRequestToken = (context as? MainActivity)?.voiceRequestToken ?: 0
+    val resumeCounter = (context as? MainActivity)?.resumeCounter ?: 0
     val prefs = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
     var selectedTab by remember((context as? MainActivity)?.dialerPageRequested, (context as? MainActivity)?.incomingDialNumber) {
         mutableStateOf(if ((context as? MainActivity)?.dialerPageRequested == true) SenshinTab.TOOLS else SenshinTab.HOME)
@@ -148,6 +156,27 @@ private fun SenshinScreen(context: Context) {
     var advance by remember { mutableIntStateOf(prefs.getInt(KEY_ADVANCE, 5)) }
     var active by remember { mutableStateOf(prefs.getBoolean(KEY_ACTIVE, false)) }
     var status by remember { mutableStateOf(if (active) "Rappels de ronde activés" else "Prêt") }
+    LaunchedEffect(resumeCounter) {
+        val assistantSelected = roleManager?.isRoleHeld(RoleManager.ROLE_ASSISTANT) == true
+        assistantRoleEnabled = assistantSelected
+        val savedWakeEnabled = prefs.getBoolean(KEY_WAKE_ENABLED, false)
+        wakeWordEnabled = savedWakeEnabled
+        wakeModelReady = WakeWordModel.isReady(context)
+        val micAllowed = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        when {
+            savedWakeEnabled && assistantSelected && wakeModelReady && micAllowed -> {
+                try {
+                    WakeWordService.start(context)
+                } catch (_: Exception) {
+                    status = "Android a bloqué le démarrage du mode réveil. Vérifie l'autorisation microphone et la batterie."
+                }
+            }
+            savedWakeEnabled -> {
+                WakeWordService.pause(context)
+                status = "Pour réveiller Senshin écran verrouillé, sélectionne Senshinia comme assistant Android et autorise le microphone."
+            }
+        }
+    }
     var custom by remember(interval) { mutableStateOf(interval.toString()) }
     var personalContactNameInput by remember { mutableStateOf("") }
     var personalContactPhoneInput by remember { mutableStateOf("") }
