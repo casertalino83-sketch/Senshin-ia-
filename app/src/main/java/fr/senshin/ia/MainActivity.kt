@@ -274,12 +274,53 @@ private fun SenshinScreen(context: Context) {
         speak(status)
     }
 
-    fun processMessage(raw: String) {
+    fun processMessage(
+        raw: String,
+        fromVoice: Boolean = false,
+        alternatives: List<String> = emptyList(),
+        confidence: Float? = null
+    ) {
         val message = raw.trim()
         if (message.isBlank()) return
         chat.add(ChatMessage(true, message))
         val command = message.lowercase(Locale.FRANCE).replace(Regex("[’]"), "'")
             .replace(Regex("^(?:hey|hé)?\\s*senshin[, :]*"), "").trim()
+            .trimEnd('.', '!', '?', ',')
+        if (pendingCall != null) {
+            val affirmative = setOf("oui", "oui je confirme", "je confirme", "confirme", "vas-y confirme", "vas y confirme")
+            val negative = setOf("non", "non annule", "annule", "annuler", "stop", "ne lance pas", "laisse tomber")
+            val conflictingAlternative = alternatives.drop(1).any {
+                it.lowercase(Locale.FRANCE).replace(Regex("[’]"), "'").trim().trimEnd('.', '!', '?', ',') in
+                    (affirmative + negative)
+            }
+            when {
+                command in negative -> {
+                    pendingCall = null
+                    status = "Appel annulé. Aucun numéro n'a été composé."
+                    chat.add(ChatMessage(false, status))
+                    speak(status)
+                }
+                command in affirmative && (!fromVoice || ((confidence == null || confidence >= 0.62f) && !conflictingAlternative)) -> confirmPendingCall()
+                command in affirmative -> {
+                    status = "Je n'ai pas assez de certitude sur ta réponse. Dis clairement « oui je confirme » ou « non »."
+                    chat.add(ChatMessage(false, status))
+                    speak(status)
+                }
+                else -> {
+                    status = "Je n'ai pas compris la confirmation. Aucun appel n'est lancé. Dis « oui je confirme » ou « non »."
+                    chat.add(ChatMessage(false, status))
+                    speak(status)
+                }
+            }
+            return
+        }
+        val pcContact = contacts.firstOrNull {
+            val name = it.name.lowercase(Locale.FRANCE)
+            name.contains("pc") || name.contains("poste de contrôle") || name.contains("poste de controle")
+        }
+        val namedContact = contacts.firstOrNull {
+            command.startsWith("appelle ") && command.contains(it.name.lowercase(Locale.FRANCE))
+        }
         when {
             command.startsWith("note ") || command == "note" ||
                 command.startsWith("note que ") || command.startsWith("note moi ") ||
@@ -294,21 +335,38 @@ private fun SenshinScreen(context: Context) {
                 command.startsWith("enregistre dans la main courante") ||
                 command.startsWith("garde en mémoire ") -> saveNote(message)
 
-            (command.contains("appelle mon pc") || command.contains("appelle le pc") ||
-                command.contains("appelle le poste de contrôle") || command.contains("appelle le poste de controle") ||
-                (trustName.isNotBlank() && trustPhone.isNotBlank() && command.contains("appelle ${trustName.lowercase(Locale.FRANCE)}"))) -> callSavedContact()
+            command.contains("appelle mon pc") || command.contains("appelle le pc") ||
+                command.contains("appelle le poste de contrôle") || command.contains("appelle le poste de controle") -> {
+                if (pcContact != null) requestCall(pcContact.phone, pcContact.name)
+                else {
+                    status = "Je n'ai pas encore de contact PC enregistré. Ajoute-le dans Contacts professionnels."
+                    chat.add(ChatMessage(false, status))
+                    speak(status)
+                }
+            }
 
-            (command.startsWith("appelle") && (
+            namedContact != null -> requestCall(namedContact.phone, namedContact.name)
+
+            command.startsWith("appelle") && (
                 command.contains("police") || command.contains("forces de l'ordre") ||
                 command.contains("gendarmes") || command.contains("gendarmerie") ||
                 command.contains("le 17") || command.contains("le 112") ||
-                command.contains("les secours")
-            )) || command.startsWith("compose le 17") || command.startsWith("compose le 112") -> {
-                val number = if (command.contains("112") || command.contains("secours")) "112" else "17"
-                status = "J'ouvre le composeur sur le $number. Appuie sur le bouton d'appel pour lancer l'appel."
-                chat.add(ChatMessage(false, status))
-                speak("J'ouvre le composeur sur le $number.")
-                openDialer(context, number)
+                command.contains("les secours") || command.contains("pompiers") ||
+                command.contains("le 18") || command.contains("samu") || command.contains("le 15")
+            ) -> {
+                val number = when {
+                    command.contains("112") || command.contains("secours") -> "112"
+                    command.contains("pompier") || command.contains("18") -> "18"
+                    command.contains("samu") || command.contains("15") -> "15"
+                    else -> "17"
+                }
+                val label = when (number) {
+                    "17" -> "la police, 17"
+                    "18" -> "les pompiers, 18"
+                    "15" -> "le SAMU, 15"
+                    else -> "les secours, 112"
+                }
+                requestCall(number, label)
             }
 
             command.contains("lis mes notes") || command.contains("relis mes notes") ||
@@ -483,12 +541,41 @@ private fun SenshinScreen(context: Context) {
             try { speechRecognizer?.cancel(); speechRecognizer?.destroy() } catch (_: Exception) { }
         }
     }
+    val dialerRoleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        val roleManager = if (Build.VERSION.SDK_INT >= 29) context.getSystemService(RoleManager::class.java) else null
+        status = if (roleManager?.isRoleHeld(RoleManager.ROLE_DIALER) == true) {
+            "Senshin est maintenant l'application Téléphone par défaut. Les appels seront gérés par Senshin."
+        } else {
+            "Android n'a pas validé Senshin comme application Téléphone par défaut."
+        }
+        chat.add(ChatMessage(false, status))
+        speak(status)
+    }
     val assistantRoleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         val roleManager = if (Build.VERSION.SDK_INT >= 29) context.getSystemService(RoleManager::class.java) else null
         status = if (roleManager?.isRoleHeld(RoleManager.ROLE_ASSISTANT) == true) {
             "Senshin est maintenant sélectionné comme assistant Android."
         } else {
             "Android n'a pas confirmé le choix. Vérifie Assistant numérique dans les paramètres."
+        }
+    }
+    fun requestDialerRole() {
+        if (Build.VERSION.SDK_INT >= 29) {
+            try {
+                val roleManager = context.getSystemService(RoleManager::class.java)
+                if (roleManager != null && roleManager.isRoleAvailable(RoleManager.ROLE_DIALER)) {
+                    dialerRoleLauncher.launch(roleManager.createRequestRoleIntent(RoleManager.ROLE_DIALER))
+                } else {
+                    status = "Ce téléphone ne propose pas le rôle Téléphone via Android."
+                    speak(status)
+                }
+            } catch (_: Exception) {
+                status = "Impossible d'ouvrir le choix de l'application Téléphone."
+                speak(status)
+            }
+        } else {
+            status = "Le choix de l'application Téléphone par défaut nécessite Android 10 ou plus."
+            speak(status)
         }
     }
     fun openAssistantSettings() {
