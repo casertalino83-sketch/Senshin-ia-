@@ -2,7 +2,7 @@
 
 ## Version
 
-- Version de travail : **1.1.2**
+- Version de travail : **1.1.4**
 - Application de test : `fr.senshin.ia.preview`
 - Nom affiché sous l'icône : **Senshinia**
 - Application de diffusion : `fr.senshin.ia`
@@ -94,3 +94,10 @@ Sur POCO/HyperOS, le geste documenté de lancement de l'assistant avec le bouton
 - Les variantes ambiguës comme « une chine » demandent un score de confiance plus élevé ; la comparaison n'est plus faite sur n'importe quel morceau de phrase.
 - Les effets de réduction du bruit, d'écho et de gain automatique sont activés lorsqu'ils sont disponibles sur le téléphone. Les effets non pris en charge sont ignorés sans arrêter le service.
 - L'APK compile en CI ; la réception exacte du geste reste à confirmer selon le modèle d'écouteurs et le firmware HyperOS.
+
+
+## Correctif 1.1.4 — commandes média des écouteurs
+
+- L'appui simple lecture/pause est transmis à nouveau au lecteur musical actif.
+- Le double appui est traité par le mécanisme natif Android et redirigé vers Senshin.
+- Après le transfert d'un appui simple, Senshin reprend la priorité Bluetooth lorsque l'écran reste éteint.
