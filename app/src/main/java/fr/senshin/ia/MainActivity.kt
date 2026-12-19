@@ -61,6 +61,7 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         if (intent?.getBooleanExtra(EXTRA_START_VOICE, false) == true) {
+            showVoiceOnLockScreen()
             intent.removeExtra(EXTRA_START_VOICE)
             voiceRequestToken++
         }
@@ -75,8 +76,20 @@ class MainActivity : ComponentActivity() {
         super.onNewIntent(intent)
         setIntent(intent)
         if (intent.getBooleanExtra(EXTRA_START_VOICE, false)) {
+            showVoiceOnLockScreen()
             intent.removeExtra(EXTRA_START_VOICE)
             voiceRequestToken++
+        }
+    }
+
+    private fun showVoiceOnLockScreen() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O_MR1) {
+            setShowWhenLocked(true)
+            setTurnScreenOn(true)
+        } else {
+            @Suppress("DEPRECATION")
+            window.addFlags(android.view.WindowManager.LayoutParams.FLAG_SHOW_WHEN_LOCKED or
+                android.view.WindowManager.LayoutParams.FLAG_TURN_SCREEN_ON)
         }
     }
 }
@@ -209,6 +222,28 @@ private fun SenshinScreen(context: Context) {
             status = "Écoute terminée. Appuie sur le micro pour recommencer."
         }
     }
+    val assistantRoleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        val roleManager = if (Build.VERSION.SDK_INT >= 29) context.getSystemService(RoleManager::class.java) else null
+        status = if (roleManager?.isRoleHeld(RoleManager.ROLE_ASSISTANT) == true) {
+            "Senshin est maintenant sélectionné comme assistant Android."
+        } else {
+            "Android n'a pas confirmé le choix. Vérifie Assistant numérique dans les paramètres."
+        }
+    }
+    fun openAssistantSettings() {
+        val settingsIntents = listOf(
+            Intent("android.settings.VOICE_INPUT_SETTINGS"),
+            Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)
+        )
+        for (settingsIntent in settingsIntents) {
+            try {
+                context.startActivity(settingsIntent)
+                status = "Choisis Senshin dans les paramètres d'assistant numérique."
+                return
+            } catch (_: Exception) { }
+        }
+        status = "Les paramètres d'assistant ne sont pas accessibles sur cette version Android."
+    }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) {
             try {
@@ -315,6 +350,7 @@ private fun SenshinScreen(context: Context) {
                 )
                 SenshinTab.TOOLS -> ToolsPage(
                     modifier = Modifier.padding(innerPadding),
+                    status = status,
                     trustName = trustName, trustPhone = trustPhone,
                     onNameChange = { trustName = it }, onPhoneChange = { trustPhone = it.filter { ch -> ch.isDigit() || ch == '+' || ch == ' ' }.take(20) },
                     onSaveContact = {
@@ -331,13 +367,15 @@ private fun SenshinScreen(context: Context) {
                     },
                     onSetAssistant = {
                         try {
-                            if (Build.VERSION.SDK_INT >= 29) {
-                                val roleManager = context.getSystemService(RoleManager::class.java)
-                                if (roleManager != null && roleManager.isRoleAvailable(RoleManager.ROLE_ASSISTANT)) {
-                                    context.startActivity(roleManager.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT))
-                                } else context.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
-                            } else context.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
-                        } catch (_: Exception) { status = "Impossible d'ouvrir les réglages de l'assistant Android." }
+                            val roleManager = if (Build.VERSION.SDK_INT >= 29) context.getSystemService(RoleManager::class.java) else null
+                            if (roleManager != null && roleManager.isRoleAvailable(RoleManager.ROLE_ASSISTANT)) {
+                                assistantRoleLauncher.launch(roleManager.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT))
+                            } else {
+                                openAssistantSettings()
+                            }
+                        } catch (_: Exception) {
+                            openAssistantSettings()
+                        }
                     }
                 )
             }
@@ -475,13 +513,14 @@ private fun NotesPage(
 
 @Composable
 private fun ToolsPage(
-    modifier: Modifier, trustName: String, trustPhone: String,
+    modifier: Modifier, status: String, trustName: String, trustPhone: String,
     onNameChange: (String) -> Unit, onPhoneChange: (String) -> Unit,
     onSaveContact: () -> Unit, onCallContact: () -> Unit, onDial: (String) -> Unit,
     onShareLocation: () -> Unit, onSetAssistant: () -> Unit
 ) {
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Outils", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+        Card(Modifier.fillMaxWidth()) { Text(status, Modifier.padding(14.dp), style = MaterialTheme.typography.bodyMedium) }
         Text("Urgence", style = MaterialTheme.typography.titleLarge)
         Text("Chaque bouton demande confirmation puis ouvre le composeur. Aucun appel n'est lancé automatiquement.")
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
