@@ -46,7 +46,6 @@ class HeadsetButtonService : Service() {
     private var pendingSingleTap: Runnable? = null
     private var lastWakeAt = 0L
     @Volatile private var serviceDestroyed = false
-    @Volatile private var serviceDestroyed = false
 
     override fun onBind(intent: Intent?): IBinder? = null
 
