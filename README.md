@@ -47,3 +47,4 @@ Ne pas changer l'identifiant `fr.senshin.ia` ni remplacer la clé de production 
 <!-- CI preview package uses a persistent test signing identity. -->
 
 <!-- Rebuild after assistant and lockscreen entry-point changes. -->
+<!-- Lock-screen assistant preview build requested. -->
