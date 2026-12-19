@@ -1,6 +1,7 @@
 package fr.senshin.ia
 
 import android.os.Bundle
+import android.util.Log
 import android.service.voice.VoiceInteractionService
 import androidx.core.content.ContextCompat
 
@@ -9,11 +10,15 @@ class SenshinVoiceInteractionService : VoiceInteractionService() {
         @Volatile private var activeInstance: SenshinVoiceInteractionService? = null
 
         fun showWakeSession(): Boolean {
-            val service = activeInstance ?: return false
+            val service = activeInstance ?: run {
+                Log.w("SenshiniaWake", "VoiceInteractionService inactif : Senshinia n'est pas l'assistant système sélectionné.")
+                return false
+            }
             return try {
-                service.showSession(Bundle().apply { putBoolean("senshinia_wake_word", true) }, 0)
+                service.showSession(Bundle().apply { putBoolean("senshin_wake_word", true) }, 0)
                 true
-            } catch (_: Exception) {
+            } catch (error: Exception) {
+                Log.e("SenshiniaWake", "Android a refusé l'ouverture de la session vocale.", error)
                 false
             }
         }
@@ -29,13 +34,16 @@ class SenshinVoiceInteractionService : VoiceInteractionService() {
         ) == android.content.pm.PackageManager.PERMISSION_GRANTED
         if (enabled && hasMic && WakeWordModel.isReady(this)) {
             try {
+                Log.i("SenshiniaWake", "Assistant Android actif : démarrage de l'écoute locale Senshin.")
                 ContextCompat.startForegroundService(
                     this,
                     android.content.Intent(this, WakeWordService::class.java).setAction(WakeWordService.ACTION_START)
                 )
-            } catch (_: Exception) {
-                // The user can restart the wake-word mode from Senshinia settings.
+            } catch (error: Exception) {
+                Log.e("SenshiniaWake", "Android a bloqué le démarrage du service de réveil.", error)
             }
+        } else if (enabled) {
+            Log.w("SenshiniaWake", "Mode réveil demandé mais rôle Assistant, modèle ou autorisation microphone manquant.")
         }
     }
 
