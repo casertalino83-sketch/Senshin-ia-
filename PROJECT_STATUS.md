@@ -1,71 +1,44 @@
-# Senshinia — point de reprise du projet
+# Senshinia — état du projet
 
 Dernière mise à jour : 19 décembre 2026
 
 ## Source de vérité
-
 - Dépôt : https://github.com/casertalino83-sketch/Senshin-ia-
 - Branche Android native : `android-native`
-- Ne pas effectuer les changements Android sur `main` (branche PWA/web).
-- Fichiers principaux :
-  - `app/src/main/java/fr/senshin/ia/MainActivity.kt`
-  - `app/src/main/java/fr/senshin/ia/PhoneCallSupport.kt`
-  - `app/src/main/AndroidManifest.xml`
-  - `app/build.gradle.kts`
-  - `README.md`
+- Ne pas modifier `main` pour les fonctions Android.
+- Toujours repartir du dernier commit de `android-native`.
+- Après chaque changement : lancer le workflow Android, lire les journaux, corriger tout échec, vérifier l'APK et actualiser ce fichier ainsi que le README.
 
-## Version courante
+## Version visée par ce changement
+- Version : **1.1.9**
+- `versionCode` : **20**
+- Variante de test : `fr.senshin.ia.preview`
+- CI : workflow `.github/workflows/android.yml`, déclenché sur chaque push à `android-native`.
 
-- Version : **1.1.8**
-- `versionCode = 19`
-- Package de test : `fr.senshin.ia.preview`
-- Branche active : `android-native`
+## Téléphone
+- `SenshinDialerActivity` est le composeur natif Android et accepte ACTION_DIAL avec ou sans numéro initial.
+- `SenshinInCallService` et `SenshinCallActivity` gèrent l'interface d'appel entrant/en cours : répondre, refuser, raccrocher, muet, haut-parleur, pause, durée et DTMF.
+- Le nom du correspondant est résolu via ContactsContract PhoneLookup ; le numéro s'affiche dessous.
+- Le composeur donne accès à la recherche et la sélection de contacts par nom et numéro.
+- L'utilisateur doit accorder le rôle Android ROLE_DIALER pour que Senshinia remplace l'écran Téléphone système.
+- Les appels vocaux exigent une confirmation : un « oui » isolé valide, « non » annule. Le code examine les alternatives du SpeechRecognizer et utilise des callbacks actualisés.
+- CALL_PHONE est nécessaire pour passer un appel depuis l'application ; READ_CONTACTS pour trouver les noms.
 
-## Fonctions livrées en 1.1.8
+## Assistant vocal et limites
+- Les commandes locales existantes couvrent les notes de service, la lecture/recherche de notes, les rondes, l'heure, la date, les contacts, les appels et quelques commandes d'application.
+- Il n'y a pas de moteur d'IA conversationnelle distant configuré. Ne jamais prétendre qu'il répond à toutes les questions : cela exige un backend sécurisé, une API et une clé gardée côté serveur, jamais intégrée à l'APK.
+- Le mot de réveil local reste distinct du bouton de parole et du raccourci assistant Android. Tester sur POCO/HyperOS.
 
-### Confirmation vocale et appels
-- Une réponse « oui » seule suffit à confirmer un appel demandé par Senshin. La confirmation ne dépend plus du score de confiance SpeechRecognizer.
-- « Ouais » et « oui je confirme » sont aussi acceptés.
-- « Non », « non annule », « annule », « stop » annulent l'appel.
-- Après confirmation, l'application demande `CALL_PHONE` si nécessaire et utilise `TelecomManager.placeCall`.
-- Une interface `SenshinDialerActivity` gère les intents Android `ACTION_DIAL` et fournit un pavé numérique.
-- Les paramètres permettent de demander le rôle Android `ROLE_DIALER` afin que Senshinia devienne l'application Téléphone par défaut.
+## Vérifications après compilation
+1. Le workflow `Build Senshin IA Android` doit terminer en succès et produire `senshin-ia-preview-debug-apk`.
+2. Sur le POCO, définir Senshinia comme application Téléphone par défaut depuis le composeur.
+3. Autoriser Contacts, puis appeler un contact enregistré par nom et vérifier le nom sur le composeur et l'écran d'appel.
+4. Tester « appelle [contact] », attendre la confirmation et répondre uniquement « oui ».
+5. Tester également « non », appels entrants, répondre/refuser/raccrocher, haut-parleur, muet, pause et DTMF.
+6. Si un comportement échoue, noter le modèle, la version Android/HyperOS et le message observé.
 
-### Écran d'appel
-- Interface dédiée sombre, entrante et en communication.
-- Nom du correspondant prioritaire, résolu depuis `ContactsContract.PhoneLookup` lorsque le droit Contacts est disponible.
-- Numéro affiché en secondaire.
-- État et durée de l'appel.
-- Répondre, refuser, raccrocher, couper/rétablir le micro, haut-parleur, mise en attente et pavé DTMF repliable.
-
-## Vérification de build
-
-- GitHub Actions : https://github.com/casertalino83-sketch/Senshin-ia-/actions/runs/50467561400
-- Exécution du build preview : étape `Build preview APK` réussie ; upload de l'artefact réussi.
-- Artefact : `senshin-ia-preview-debug-apk`
-- APK récupéré et validé comme Android APK : `app-debug.apk`
-- SHA-256 : `19deb1dff6b6d2a7091465eca405af54ae43953002bbe6527abfcfe2ef931de6`
-
-## Points à tester sur le POCO / HyperOS
-
-1. Dire « appelle [nom du contact] », attendre la question, puis répondre uniquement « oui ».
-2. Vérifier que l'appel part sans devoir répéter « je confirme ».
-3. Dans Paramètres > Téléphone Senshinia, demander le rôle Téléphone par défaut et accepter la boîte de dialogue Android.
-4. Tester un appel sortant et un appel entrant réels.
-5. Vérifier le nom du contact (accès Contacts requis), le numéro secondaire, le haut-parleur, le micro, la mise en attente, le clavier et le raccrochage.
-6. Tester le comportement audio avec l'écran verrouillé et avec un casque Bluetooth.
-
-## Limites connues
-
-- Le résultat de compilation ne valide pas le réseau opérateur, les permissions ou le comportement précis de POCO/HyperOS : les essais réels restent nécessaires.
-- Les noms ne peuvent être résolus que si le contact est enregistré et que l'accès Android aux Contacts est accordé.
-- Android utilise toujours son composeur préinstallé pour les appels d'urgence, même lorsqu'une application tierce est l'application Téléphone par défaut.
-- Senshin ne dispose pas encore d'un moteur IA connecté pour répondre librement à n'importe quelle question. Les commandes de service existantes restent locales. Une IA conversationnelle complète nécessite un backend sécurisé et une clé côté serveur ; aucune clé secrète ne doit être intégrée dans l'APK.
-
-## Consignes de reprise pour les prochains changements
-
-1. Lire ce fichier avant d'intervenir.
-2. Relire le dernier commit de `android-native` et les sources touchées.
-3. Ne pas écraser les fonctions déjà présentes.
-4. Mettre à jour la version Android et ce journal pour chaque livraison significative.
-5. Lancer `assembleDebug` via GitHub Actions, vérifier le résultat et l'APK, puis donner le lien de téléchargement.
+## Continuité
+- Ne pas repartir d'un zip PWA ou de la branche `main`.
+- Ne jamais annoncer une compilation réussie sans vérifier le dernier workflow.
+- Ne pas annoncer Senshinia comme téléphone par défaut avant validation du rôle Android et du test matériel.
+- À chaque commit, actualiser la version, le commit et les résultats CI dans ce fichier.

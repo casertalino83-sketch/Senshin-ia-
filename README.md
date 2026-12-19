@@ -2,7 +2,7 @@
 
 ## Version
 
-- Version de travail : **1.1.7**
+- Version de travail : **1.1.9**
 - Application de test : `fr.senshin.ia.preview`
 - Nom affiché sous l'icône : **Senshinia**
 - Application de diffusion : `fr.senshin.ia`
@@ -142,3 +142,13 @@ Sur POCO/HyperOS, le geste documenté de lancement de l'assistant avec le bouton
 - Version de test : `1.1.8` (`versionCode 19`).
 - À vérifier sur le POCO : acceptation de « oui » dans le flux vocal réel, affichage du nom selon READ_CONTACTS, attribution du rôle Téléphone et gestion réelle d'un appel entrant et sortant. La compilation ne peut pas valider le comportement opérateur/constructeur.
 - Les réponses générales de type assistant conversationnel ne sont pas encore générées par un moteur IA intégré. Les fonctions locales restent les commandes explicitement implémentées ; une connexion sécurisée à un service IA devra être ajoutée séparément pour les questions ouvertes.
+
+
+## Correctifs 1.1.9 — confirmation vocale et composeur
+
+- La demande de confirmation dit uniquement « oui » ou « non ». Le moteur vocal recherche une hypothèse exacte de confirmation parmi les alternatives, au lieu de prendre systématiquement la première.
+- Les callbacks de reconnaissance et de synthèse vocale lisent désormais l'état d'appel actualisé : cela évite de traiter « oui » avec un ancien état de l'appel en attente.
+- Un raccourci Téléphone figure dans la barre du bas et la commande « ouvre le téléphone » ouvre le composeur natif.
+- Le composeur propose l'activation comme application Téléphone par défaut, l'autorisation du répertoire, une recherche par nom ou numéro et une liste de contacts sélectionnables.
+- La version est portée à `1.1.9` (`versionCode 20`).
+- À tester sur POCO/HyperOS : confirmation par « oui » seul, annulation par « non », attribution du rôle Téléphone, accès Contacts, nom du correspondant, appels entrants et sortants, mute, haut-parleur, pause et DTMF.

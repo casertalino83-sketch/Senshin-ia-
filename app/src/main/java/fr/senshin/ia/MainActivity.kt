@@ -207,6 +207,7 @@ private fun SenshinScreen(context: Context) {
         mutableStateOf((context as? MainActivity)?.incomingDialNumber ?: "")
     }
     var pendingCall by remember { mutableStateOf<PendingCall?>(null) }
+    val latestPendingCall by rememberUpdatedState(pendingCall)
     var confirmedCall by remember { mutableStateOf<PendingCall?>(null) }
     val contacts = remember { mutableStateListOf<WorkContact>().apply { addAll(loadWorkContacts(context)) } }
     val personalContacts = remember { mutableStateListOf<PersonalContact>().apply { addAll(loadPersonalContacts(context)) } }
@@ -235,7 +236,7 @@ private fun SenshinScreen(context: Context) {
             override fun onDone(utteranceId: String?) {
                 if (utteranceId == "senshin-reply") {
                     context.mainExecutor.execute {
-                        if (pendingCall != null) callPromptFinished = true
+                        if (latestPendingCall != null) callPromptFinished = true
                         else if (wakeWordEnabled) WakeWordService.resume(context)
                     }
                 }
@@ -244,7 +245,7 @@ private fun SenshinScreen(context: Context) {
             override fun onError(utteranceId: String?) {
                 if (utteranceId == "senshin-reply") {
                     context.mainExecutor.execute {
-                        if (pendingCall != null) callPromptFinished = true
+                        if (latestPendingCall != null) callPromptFinished = true
                         else if (wakeWordEnabled) WakeWordService.resume(context)
                     }
                 }
@@ -338,7 +339,7 @@ private fun SenshinScreen(context: Context) {
         callPromptFinished = false
         confirmationAttempts = 0
         pendingCall = PendingCall(number, label, emergency)
-        status = "Je vais appeler $label. Dis « oui je confirme » pour lancer l'appel, ou « non » pour annuler."
+        status = "Je vais appeler $label. Dis simplement « oui » pour lancer l'appel, ou « non » pour annuler."
         chat.add(ChatMessage(false, status))
         speak(status)
     }
@@ -608,6 +609,18 @@ private fun SenshinScreen(context: Context) {
                 speak(status)
             }
 
+            command.contains("ouvre le téléphone") || command.contains("ouvre le telephone") ||
+                command.contains("ouvre le composeur") || command.contains("ouvre le clavier") -> {
+                try {
+                    context.startActivity(Intent(context, SenshinDialerActivity::class.java))
+                    status = "J'ouvre le téléphone Senshin."
+                } catch (_: Exception) {
+                    status = "Impossible d'ouvrir le téléphone Senshin."
+                }
+                chat.add(ChatMessage(false, status))
+                speak(status)
+            }
+
             command.contains("ouvre les contacts") || command.contains("ouvre le répertoire") ||
                 command.contains("ouvre mon répertoire") -> {
                 openPhoneContacts(context)
@@ -664,6 +677,9 @@ private fun SenshinScreen(context: Context) {
         }
     }
 
+    val latestProcessMessage by rememberUpdatedState<(String, Boolean, List<String>, Float?) -> Unit> { raw, fromVoice, alternatives, confidence ->
+        processMessage(raw, fromVoice, alternatives, confidence)
+    }
     var isListening by remember { mutableStateOf(false) }
     val onDeviceRecognitionAvailable = remember {
         Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
@@ -705,12 +721,23 @@ private fun SenshinScreen(context: Context) {
             override fun onResults(results: Bundle?) {
                 isListening = false
                 val candidates = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.toList().orEmpty()
-                val spoken = candidates.firstOrNull().orEmpty().trim()
-                val confidence = results?.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES)?.firstOrNull()
+                val confirmationWords = setOf(
+                    "oui", "ouais", "ok", "d'accord", "d accord", "je confirme", "oui je confirme",
+                    "non", "non annule", "annule", "annuler", "stop"
+                )
+                val selectedCandidate = if (latestPendingCall != null) {
+                    candidates.firstOrNull { candidate ->
+                        candidate.lowercase(Locale.FRANCE).replace(Regex("[’]"), "'")
+                            .trim().trimEnd('.', '!', '?', ',') in confirmationWords
+                    }
+                } else null
+                val spoken = (selectedCandidate ?: candidates.firstOrNull()).orEmpty().trim()
+                val selectedIndex = candidates.indexOf(spoken).takeIf { it >= 0 } ?: 0
+                val confidence = results?.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES)?.getOrNull(selectedIndex)
                 if (spoken.isNotBlank()) {
-                    if (pendingCall != null) processMessage(spoken, fromVoice = true, alternatives = candidates, confidence = confidence)
+                    if (latestPendingCall != null) latestProcessMessage(spoken, true, candidates, confidence)
                     else if (pendingMicrophoneMode == "note") saveNote(spoken)
-                    else processMessage(spoken, fromVoice = true, alternatives = candidates, confidence = confidence)
+                    else latestProcessMessage(spoken, true, candidates, confidence)
                 } else {
                     status = "Je n'ai pas compris. Réessaie en parlant distinctement."
                     chat.add(ChatMessage(false, status))
@@ -966,6 +993,19 @@ private fun SenshinScreen(context: Context) {
                             label = { Text(tab.title) }
                         )
                     }
+                    NavigationBarItem(
+                        selected = false,
+                        onClick = {
+                            try {
+                                context.startActivity(Intent(context, SenshinDialerActivity::class.java))
+                            } catch (error: Exception) {
+                                status = "Impossible d'ouvrir le téléphone Senshin."
+                                android.util.Log.e("SenshinPhone", "Ouverture du composeur impossible.", error)
+                            }
+                        },
+                        icon = { Text("☎", fontSize = 20.sp) },
+                        label = { Text("Téléphone") }
+                    )
                 }
             }
         ) { innerPadding ->
