@@ -129,7 +129,7 @@ private fun SenshinScreen(context: Context) {
     fun saveNote(raw: String) {
         val cleaned = raw.trim()
             .replace(Regex("(?i)^senshin[, :]*"), "")
-            .replace(Regex("(?i)^(?:note(?: dans la main courante| de service)?|ajoute(?:r)? (?:une note|à la main courante)|ajoute dans la main courante|inscris (?:dans la main courante|une note)|enregistre (?:une note|dans la main courante)|garde en mémoire|note que|note moi)\\s*[:,]?\\s*"), "")
+            .replace(Regex("(?i)^(?:note(?: dans la main courante| de service)?|ajoute(?:r)? (?:une note|à la main courante)|ajoute dans la main courante|inscris (?:dans la main courante|une note)|enregistre (?:une note|dans la main courante)|dans la main courante|main courante|garde en mémoire|note que|note moi)\\s*[:,]?\\s*"), "")
             .trim().trim(':', '-', ' ')
         if (cleaned.isBlank()) {
             status = "Dis-moi ce que je dois inscrire dans tes notes de service."
@@ -173,6 +173,7 @@ private fun SenshinScreen(context: Context) {
             command.startsWith("note ") || command == "note" ||
                 command.startsWith("note que ") || command.startsWith("note moi ") ||
                 command.startsWith("note dans la main courante") ||
+                command.startsWith("dans la main courante") || command.startsWith("main courante") ||
                 command.startsWith("note de service") ||
                 command.startsWith("ajoute une note") ||
                 command.startsWith("ajoute à la main courante") ||
@@ -734,12 +735,12 @@ private fun sharePromptToChatGPT(context: Context, prompt: String): Boolean {
 private fun shareNotes(context: Context, notes: List<QuickNote>) {
     if (notes.isEmpty()) return
     val exportText = buildString {
-        append("NOTES DE SERVICE — SENSHIN IA\\n")
-        append("Export du ${formatDate(System.currentTimeMillis())}\\n\\n")
+        append("NOTES DE SERVICE — SENSHIN IA\n")
+        append("Export du ${formatDate(System.currentTimeMillis())}\n\n")
         notes.sortedByDescending { it.createdAt }.forEach { note ->
-            append("• ${formatDate(note.createdAt)}\\n")
+            append("• ${formatDate(note.createdAt)}\n")
             append(note.text.trim())
-            append("\\n\\n")
+            append("\n\n")
         }
     }
     val send = Intent(Intent.ACTION_SEND).apply {
