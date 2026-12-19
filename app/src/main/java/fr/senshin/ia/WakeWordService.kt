@@ -135,10 +135,9 @@ class WakeWordService : Service() {
         try {
             LibVosk.setLogLevel(LogLevel.WARNINGS)
             model = Model(WakeWordModel.directory(this).absolutePath)
-            // Use the wake word and a few close French phonetic transcriptions.
-            // Vosk's French vocabulary may hear a custom name as a common phrase.
-            val grammar = """["senshin", "ce chien", "c'est un chien", "c'est une chine", "c'est en chine", "saint chien", "saint chine", "c'est chinois", "[unk]"]"""
-            recognizer = Recognizer(model, SAMPLE_RATE.toFloat(), grammar)
+            // Keep the full French acoustic/language model active. A restrictive grammar can
+            // discard the custom name before the phonetic matcher has a chance to see it.
+            recognizer = Recognizer(model, SAMPLE_RATE.toFloat())
             val minBuffer = AudioRecord.getMinBufferSize(
                 SAMPLE_RATE,
                 AudioFormat.CHANNEL_IN_MONO,
@@ -184,15 +183,15 @@ class WakeWordService : Service() {
                     continue
                 }
 
-                val json = if (recognizer.acceptWaveForm(buffer, count)) {
-                    recognizer.result
-                } else {
-                    recognizer.partialResult
-                }
+                val isFinal = recognizer.acceptWaveForm(buffer, count)
+                val json = if (isFinal) recognizer.result else recognizer.partialResult
                 val spoken = try {
                     val parsed = JSONObject(json)
-                    parsed.optString("text", parsed.optString("partial", ""))
+                    parsed.optString("text").ifBlank { parsed.optString("partial") }
                 } catch (_: Exception) { "" }
+                if (spoken.isNotBlank()) {
+                    Log.v("SenshiniaWake", "Transcription locale : $spoken")
+                }
                 if (isWakePhrase(spoken)) {
                     val now = System.currentTimeMillis()
                     if (now - lastWakeAt > 3_000) {
@@ -214,6 +213,7 @@ class WakeWordService : Service() {
             }
         } catch (error: Exception) {
             Log.e("SenshiniaWake", "Le détecteur vocal s'est arrêté", error)
+            updateNotification("Erreur du détecteur vocal : ${error.message ?: "modèle ou microphone indisponible"}")
         } finally {
             releaseRecorder()
             try { recognizer?.close() } catch (_: Exception) {}
@@ -247,19 +247,32 @@ class WakeWordService : Service() {
             .replace("'", " ")
             .replace(Regex("\\s+"), " ")
             .trim()
+        if (normalized.isBlank()) return false
 
-        val accepted = setOf(
+        // The keyword is always spoken as "Senshin". These are common short French
+        // transcriptions of the same two syllables from the lightweight French model.
+        val variants = setOf(
             "senshin",
-            "ce chien",
-            "c est un chien",
-            "c est une chine",
-            "c est en chine",
+            "sans chien",
             "saint chien",
+            "sein chien",
+            "ce chien",
+            "c est chien",
+            "c est en chine",
+            "c est chine",
+            "sens chine",
+            "s en chine",
+            "s enchaîne",
+            "s en chain",
+            "s en chêne",
+            "s en chienne",
             "saint chine",
-            "c est chinois"
+            "cinq chiens"
         )
-        return normalized in accepted || accepted.any { phrase ->
-            normalized.startsWith("$phrase ") || normalized.endsWith(" $phrase")
+        val words = normalized.split(" ").filter { it.isNotBlank() }
+        if (words.size > 4) return false
+        return normalized in variants || variants.any { variant ->
+            normalized.startsWith("$variant ") || normalized.endsWith(" $variant")
         }
     }
 
