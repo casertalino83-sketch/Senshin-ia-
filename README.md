@@ -232,3 +232,12 @@ Voir `.senshinia/ROADMAP.md` pour les fonctions proposées (Spotify, GPS, agenda
 - Applications : lancement de Spotify, Maps, Agenda, Waze, YouTube, WhatsApp, ChatGPT, appareil photo et alarmes.
 - Les demandes d'applications externes terminent la session vocale avant ouverture ; les appels nécessitent toujours une confirmation.
 - Version : `1.5.0` (`versionCode 26`).
+
+
+## Correctif 1.5.0 — commandes média et sécurité vocale
+
+- Lecture, pause, lecture/reprise, morceau suivant, morceau précédent et titre en cours sont des actions distinctes.
+- Le contrôle ne cible que la session Spotify active ; il ne pilote plus par erreur un autre lecteur média.
+- Si le service vocal Android est absent ou si le microphone est refusé, la session se ferme au lieu de répéter une réponse TTS sans fin.
+- La confirmation d'appel s'arrête après plusieurs échecs de reconnaissance ; aucun appel n'est lancé sans « oui » clair.
+- Les expressions de dates dans les chaînes de regex sont corrigées pour être interprétées correctement par Kotlin.

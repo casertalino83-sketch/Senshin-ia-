@@ -150,3 +150,10 @@ Dernière mise à jour : 19 décembre 2026
 - Lancement vocal de Spotify, Maps, Waze, Agenda, YouTube, WhatsApp, ChatGPT, appareil photo et alarmes.
 - Limites à vérifier : autorisation notification Spotify, disponibilité d'une application Maps/Agenda, compatibilité du service SpeechRecognizer / TTS et tests écran verrouillé sur POCO X7 Pro.
 - Version 1.5.0 / versionCode 26.
+
+
+## Correctifs 1.5.0 — durcissement
+- Contrôle média restreint à la session Spotify active, avec commandes séparées lecture / pause / bascule.
+- Si aucun moteur SpeechRecognizer ou aucune permission micro n'est disponible, la session vocale se ferme pour éviter une boucle TTS.
+- Limite des nouvelles tentatives de confirmation d'appel ; expiration sans appel si aucune réponse affirmative claire.
+- Correction des regex de date/heure Kotlin utilisant des raw strings.

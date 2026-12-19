@@ -119,3 +119,11 @@ Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. I
 - Ouverture vocale applications usuelles.
 - Voir `README.md`, `SenshinDeviceActions.kt` et `SenshinMediaNotificationListener.kt`.
 - Version cible : 1.5.0 / versionCode 26.
+
+
+## Correctifs 1.5.0 — durcissement
+- Le contrôle média pilote uniquement Spotify, pas un autre lecteur média actif.
+- Les actions lecture/reprise et pause sont distinctes.
+- La session vocale se ferme si le moteur speech manque ou si l'autorisation micro est refusée.
+- La confirmation d'appel a un nombre limité de tentatives et expire sans composer.
+- Expressions régulières Kotlin des dates/horaires corrigées.

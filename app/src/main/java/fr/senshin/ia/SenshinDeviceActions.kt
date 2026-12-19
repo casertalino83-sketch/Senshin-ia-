@@ -7,6 +7,7 @@ import android.media.MediaMetadata
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.net.Uri
+import android.provider.AlarmClock
 import android.provider.CalendarContract
 import android.provider.MediaStore
 import android.provider.Settings
@@ -19,7 +20,7 @@ import java.time.format.DateTimeFormatter
 import java.text.Normalizer
 import java.util.Locale
 
-enum class SenshinMediaCommand { TOGGLE, NEXT, PREVIOUS, NOW }
+enum class SenshinMediaCommand { TOGGLE, PLAY, PAUSE, NEXT, PREVIOUS, NOW }
 
 data class SenshinCalendarDraft(
     val title: String,
@@ -67,9 +68,8 @@ object SenshinDeviceActions {
             val listener = ComponentName(context, SenshinMediaNotificationListener::class.java)
             val sessions = manager.getActiveSessions(listener)
             val controller = sessions.firstOrNull { it.packageName == SPOTIFY_PACKAGE }
-                ?: sessions.firstOrNull()
             if (controller == null) {
-                return if (command == SenshinMediaCommand.TOGGLE) openSpotify(context)
+                return if (command == SenshinMediaCommand.TOGGLE || command == SenshinMediaCommand.PLAY) openSpotify(context)
                 else "Aucune lecture Spotify n'est active. Dis « ouvre Spotify » pour lancer l'application."
             }
 
@@ -83,6 +83,14 @@ object SenshinDeviceActions {
                         controls.play()
                         "Je relance la musique."
                     }
+                }
+                SenshinMediaCommand.PLAY -> {
+                    controls.play()
+                    "Je relance Spotify."
+                }
+                SenshinMediaCommand.PAUSE -> {
+                    controls.pause()
+                    "Je mets Spotify en pause."
                 }
                 SenshinMediaCommand.NEXT -> {
                     controls.skipToNext()
@@ -256,7 +264,7 @@ object SenshinDeviceActions {
             "horloge", "alarme" -> {
                 try {
                     context.startActivity(
-                        Intent(Intent.ACTION_SHOW_ALARMS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        Intent(AlarmClock.ACTION_SHOW_ALARMS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                     )
                     "J'ouvre tes alarmes."
                 } catch (_: Exception) { "Je ne trouve pas l'application Horloge." }
@@ -351,7 +359,7 @@ fun parseFrenchDateTimeMillis(text: String, now: LocalDateTime = LocalDateTime.n
         }
     }
 
-    val time = Regex("""(?:\\b(?:a|vers)\\s*)?\\b([01]?\\d|2[0-3])\\s*(?:h|:|heures?)\\s*([0-5]\\d)?\\b""")
+    val time = Regex("""(?:\b(?:a|vers)\s*)?\b([01]?\d|2[0-3])\s*(?:h|:|heures?)\s*([0-5]\d)?\b""")
         .find(normalized) ?: return null
     val hour = time.groupValues[1].toIntOrNull() ?: return null
     val minute = time.groupValues[2].takeIf { it.isNotBlank() }?.toIntOrNull() ?: 0
@@ -363,37 +371,37 @@ fun parseCalendarEventRequest(text: String): SenshinCalendarDraft? {
     val start = parseFrenchDateTimeMillis(text) ?: return null
     var title = text
         .replace(
-            Regex("""(?i)^(?:ajoute|crée|cree|planifie|programme|inscris|mets)\\s+(?:(?:moi|un|une)\\s+)?(?:événement|evenement|rendez[- ]vous|rdv)?\\s*"""),
+            Regex("""(?i)^(?:ajoute|crée|cree|planifie|programme|inscris|mets)\s+(?:(?:moi|un|une)\s+)?(?:événement|evenement|rendez[- ]vous|rdv)?\s*"""),
             ""
         )
-        .replace(Regex("""(?i)^(?:dans|à|a)\\s+(?:mon|l')?\\s*agenda\\s*"""), "")
+        .replace(Regex("""(?i)^(?:dans|à|a)\s+(?:mon|l')?\s*agenda\s*"""), "")
     val dateTimePatterns = listOf(
-        Regex("""(?i)\\b(?:aujourd'hui|aujourd hui|demain|après-demain|apres-demain|apres demain|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\\b"""),
-        Regex("""(?i)\\b(?:le )?\\d{1,2}(?:er)?\\s+(?:janvier|février|fevrier|mars|avril|mai|juin|juillet|août|aout|septembre|octobre|novembre|décembre|decembre)\\b"""),
-        Regex("""(?i)\\b(?:le )?\\d{1,2}/\\d{1,2}(?:/\\d{4})?\\b"""),
-        Regex("""(?i)(?:à|a|vers)?\\s*\\b(?:[01]?\\d|2[0-3])\\s*(?:h|:|heures?)\\s*[0-5]?\\d?\\b""")
+        Regex("""(?i)\b(?:aujourd'hui|aujourd hui|demain|après-demain|apres-demain|apres demain|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\b"""),
+        Regex("""(?i)\b(?:le )?\d{1,2}(?:er)?\s+(?:janvier|février|fevrier|mars|avril|mai|juin|juillet|août|aout|septembre|octobre|novembre|décembre|decembre)\b"""),
+        Regex("""(?i)\b(?:le )?\d{1,2}/\d{1,2}(?:/\d{4})?\b"""),
+        Regex("""(?i)(?:à|a|vers)?\s*\b(?:[01]?\d|2[0-3])\s*(?:h|:|heures?)\s*[0-5]?\d?\b""")
     )
     dateTimePatterns.forEach { pattern -> title = title.replace(pattern, " ") }
-    title = title.replace(Regex("""(?i)\\b(?:le|pour|à|a|vers|de)\\b"""), " ")
-        .replace(Regex("""[^\\p{L}\\p{N}' -]+"""), " ")
+    title = title.replace(Regex("""(?i)\b(?:le|pour|à|a|vers|de)\b"""), " ")
+        .replace(Regex("""[^\p{L}\p{N}' -]+"""), " ")
         .trim(' ', '-', ',', '.', ':')
-        .replace(Regex("""\\s+"""), " ")
+        .replace(Regex("""\s+"""), " ")
     if (title.isBlank()) title = "Rendez-vous"
     return SenshinCalendarDraft(title, start, start + 60L * 60L * 1000L)
 }
 
 fun extractSpokenReminderLabel(text: String): String {
     return text
-        .replace(Regex("""(?i)^rappelle(?:-moi)?\\s*"""), "")
-        .replace(Regex("""(?i)^préviens(?:-moi)?\\s*"""), "")
+        .replace(Regex("""(?i)^rappelle(?:-moi)?\s*"""), "")
+        .replace(Regex("""(?i)^préviens(?:-moi)?\s*"""), "")
         .replace(
-            Regex("""(?i)\\b(?:aujourd'hui|aujourd hui|demain|après-demain|apres-demain|apres demain|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\\b"""),
+            Regex("""(?i)\b(?:aujourd'hui|aujourd hui|demain|après-demain|apres-demain|apres demain|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\b"""),
             " "
         )
-        .replace(Regex("""(?i)\\b(?:le )?\\d{1,2}(?:er)?\\s+(?:janvier|février|fevrier|mars|avril|mai|juin|juillet|août|aout|septembre|octobre|novembre|décembre|decembre)\\b"""), " ")
-        .replace(Regex("""(?i)(?:à|a|vers)?\\s*\\b(?:[01]?\\d|2[0-3])\\s*(?:h|:|heures?)\\s*[0-5]?\\d?\\b"""), " ")
-        .replace(Regex("""(?i)\\b(?:de|pour|que)\\b"""), " ")
-        .replace(Regex("""\\s+"""), " ")
+        .replace(Regex("""(?i)\b(?:le )?\d{1,2}(?:er)?\s+(?:janvier|février|fevrier|mars|avril|mai|juin|juillet|août|aout|septembre|octobre|novembre|décembre|decembre)\b"""), " ")
+        .replace(Regex("""(?i)(?:à|a|vers)?\s*\b(?:[01]?\d|2[0-3])\s*(?:h|:|heures?)\s*[0-5]?\d?\b"""), " ")
+        .replace(Regex("""(?i)\b(?:de|pour|que)\b"""), " ")
+        .replace(Regex("""\s+"""), " ")
         .trim(' ', '.', ',', ':', '-')
         .ifBlank { "Ton rappel Senshin" }
 }

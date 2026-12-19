@@ -657,15 +657,19 @@ private fun SenshinScreen(context: Context) {
             command.contains("passe la suivante") || command.contains("passe au suivant")
         val isMusicPrevious = command.contains("musique précédente") || command.contains("musique precedente") ||
             command.contains("morceau précédent") || command.contains("morceau precedent")
-        val isMusicToggle = command.contains("mets la musique") || command.contains("lance la musique") ||
-            command.contains("reprends la musique") || command.contains("mets spotify") ||
-            command.contains("pause la musique") || command.contains("mets en pause") ||
-            command.contains("arrête la musique") || command.contains("arrete la musique")
-        if (isMusicNow || isMusicNext || isMusicPrevious || isMusicToggle) {
+        val isMusicPause = command.contains("pause la musique") || command.contains("mets en pause") ||
+            command.contains("arrête la musique") || command.contains("arrete la musique") ||
+            command.contains("pause spotify")
+        val isMusicPlay = command.contains("lance la musique") || command.contains("reprends la musique") ||
+            command.contains("reprends spotify") || command.contains("lecture spotify")
+        val isMusicToggle = command.contains("mets la musique") || command.contains("mets spotify")
+        if (isMusicNow || isMusicNext || isMusicPrevious || isMusicPause || isMusicPlay || isMusicToggle) {
             val mediaCommand = when {
                 isMusicNow -> SenshinMediaCommand.NOW
                 isMusicNext -> SenshinMediaCommand.NEXT
                 isMusicPrevious -> SenshinMediaCommand.PREVIOUS
+                isMusicPause -> SenshinMediaCommand.PAUSE
+                isMusicPlay -> SenshinMediaCommand.PLAY
                 else -> SenshinMediaCommand.TOGGLE
             }
             status = SenshinDeviceActions.controlSpotify(context, mediaCommand)
@@ -1147,7 +1151,13 @@ private fun SenshinScreen(context: Context) {
                     (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
                 ) {
                     voiceRecognitionFailures++
-                    if (pendingCall == null && voiceRecognitionFailures >= 2) {
+                    if (pendingCall != null && voiceRecognitionFailures >= 3) {
+                        pendingCall = null
+                        voiceSessionActive = false
+                        status = "Je n'ai pas compris la confirmation. Aucun appel n'a été lancé."
+                        chat.add(ChatMessage(false, status))
+                        speak(status)
+                    } else if (pendingCall == null && voiceRecognitionFailures >= 2) {
                         voiceSessionActive = false
                         status = "Je repasse en veille. Dis « Senshin » pour me reparler."
                         if (wakeWordEnabled) WakeWordService.resume(context)
@@ -1208,7 +1218,13 @@ private fun SenshinScreen(context: Context) {
                 } else {
                     if (voiceSessionActive) {
                         voiceRecognitionFailures++
-                        if (voiceRecognitionFailures >= 2 && pendingCall == null) {
+                        if (pendingCall != null && voiceRecognitionFailures >= 3) {
+                            pendingCall = null
+                            voiceSessionActive = false
+                            status = "Je n'ai pas compris la confirmation. Aucun appel n'a été lancé."
+                            chat.add(ChatMessage(false, status))
+                            speak(status)
+                        } else if (voiceRecognitionFailures >= 2 && pendingCall == null) {
                             voiceSessionActive = false
                             status = "Je repasse en veille."
                             if (wakeWordEnabled) WakeWordService.resume(context)
@@ -1312,6 +1328,7 @@ private fun SenshinScreen(context: Context) {
     fun listenNow() {
         val recognizer = speechRecognizer
         if (recognizer == null) {
+            voiceSessionActive = false
             status = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
                 "La reconnaissance vocale entièrement hors ligne nécessite Android 12 ou plus."
             } else {
@@ -1348,6 +1365,7 @@ private fun SenshinScreen(context: Context) {
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) listenNow()
         else {
+            voiceSessionActive = false
             status = "Autorisation du microphone refusée. Active-la dans les réglages de l'application."
             chat.add(ChatMessage(false, status))
             speak(status)
