@@ -2,7 +2,7 @@
 
 ## Version
 
-- Version de travail : **1.0.9**
+- Version de travail : **1.1.2**
 - Application de test : `fr.senshin.ia.preview`
 - Nom affiché sous l'icône : **Senshinia**
 - Application de diffusion : `fr.senshin.ia`
@@ -74,3 +74,12 @@ La version de production `fr.senshin.ia` nécessite les secrets privés `SENSHIN
 - Le matcher accepte plusieurs transcriptions françaises courtes possibles, tout en limitant la recherche aux fenêtres courtes pour réduire les réveils accidentels.
 
 Sur POCO/HyperOS, le geste documenté de lancement de l'assistant avec le bouton Marche/Arrêt est un **appui maintenu environ 0,5 seconde** (Paramètres > Paramètres supplémentaires > Raccourcis gestuels > Lancer l'assistant numérique). Le double appui n'est pas le raccourci assistant standard sur ces appareils.
+
+
+## Correctifs 1.1.2 — mot de réveil et ouverture directe
+
+- Le détecteur examine jusqu'à cinq propositions du moteur français au lieu de ne vérifier que sa transcription principale.
+- Une grammaire de réveil légère privilégie les transcriptions phonétiques françaises proches de « Senshin » ; si le modèle installé ne prend pas cette grammaire en charge, le moteur complet reste utilisé.
+- La transcription observée « une chine » est reconnue comme variante de « Senshin ».
+- Le lancement ouvre désormais en priorité la tâche normale de Senshinia et démarre directement l'écoute de commande, sans passer par la tâche spéciale superposée de l'assistant Android. Un repli système reste prévu si Android refuse ce lancement.
+- La qualité réelle du réveil et l'ouverture écran verrouillé restent à valider sur le POCO : la compilation seule ne peut pas confirmer le comportement matériel.
