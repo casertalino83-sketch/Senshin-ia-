@@ -52,7 +52,7 @@ private var ttsLanguageReady = false
 data class QuickNote(val id: Long, val createdAt: Long, val text: String)
 private data class ChatMessage(val fromUser: Boolean, val text: String)
 private enum class SenshinTab(val title: String, val symbol: String) {
-    HOME("Accueil", "⌂"), ROUNDS("Rondes", "◷"), NOTES("Notes service", "▤"), TOOLS("Outils", "⚙")
+    HOME("Accueil", "⌂"), ROUNDS("Rondes", "◷"), NOTES("Service", "▤"), TOOLS("Outils", "⚙")
 }
 
 class MainActivity : ComponentActivity() {
@@ -181,6 +181,21 @@ private fun SenshinScreen(context: Context) {
                 command.startsWith("inscris dans la main courante") ||
                 command.startsWith("enregistre dans la main courante") ||
                 command.startsWith("garde en mémoire ") -> saveNote(message)
+
+            (command.contains("appelle mon pc") || command.contains("appelle le pc") ||
+                command.contains("appelle le poste de contrôle") || command.contains("appelle le poste de controle") ||
+                (trustName.isNotBlank() && trustPhone.isNotBlank() && command.contains("appelle ${trustName.lowercase(Locale.FRANCE)}"))) -> {
+                if (trustPhone.isBlank()) {
+                    status = "Enregistre d'abord le numéro du PC ou de ton contact dans Outils."
+                    chat.add(ChatMessage(false, status))
+                    speak(status)
+                } else {
+                    numberToDial = trustPhone.trim()
+                    status = "Je prépare l'appel vers ${if (trustName.isBlank()) "ton contact" else trustName}. Confirme dans Senshin."
+                    chat.add(ChatMessage(false, status))
+                    speak(status)
+                }
+            }
 
             (command.startsWith("appelle") && (
                 command.contains("police") || command.contains("forces de l'ordre") ||
