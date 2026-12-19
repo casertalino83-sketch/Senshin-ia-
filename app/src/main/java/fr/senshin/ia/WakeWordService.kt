@@ -19,7 +19,6 @@ import android.media.audiofx.NoiseSuppressor
 import android.media.session.MediaSession
 import android.media.session.PlaybackState
 import android.view.KeyEvent
-import android.os.PowerManager
 import android.content.BroadcastReceiver
 import android.content.IntentFilter
 import android.os.Build
@@ -80,9 +79,9 @@ class WakeWordService : Service() {
 
     private val screenStateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {
-            when (intent?.action) {
-                Intent.ACTION_SCREEN_OFF -> headsetMediaSession?.isActive = true
-                Intent.ACTION_SCREEN_ON -> headsetMediaSession?.isActive = false
+            // Keep the Bluetooth command session available after lock/unlock transitions.
+            if (intent?.action == Intent.ACTION_SCREEN_OFF || intent?.action == Intent.ACTION_SCREEN_ON) {
+                headsetMediaSession?.isActive = true
             }
         }
     }
@@ -448,9 +447,10 @@ class WakeWordService : Service() {
                     .build()
             )
             headsetMediaSession = session
-            val power = getSystemService(PowerManager::class.java)
-            session.isActive = power?.isInteractive == false
-            Log.i("SenshiniaWake", "Session Bluetooth prête. Active écran éteint : ${session.isActive}.")
+            // It remains active while wake mode is enabled. Single play/pause taps are
+            // forwarded to the music app; double taps are routed to Senshin.
+            session.isActive = true
+            Log.i("SenshiniaWake", "Session Bluetooth Senshin active.")
         } catch (error: Exception) {
             Log.e("SenshiniaWake", "Impossible d'activer la réception des boutons Bluetooth.", error)
         }
@@ -458,7 +458,6 @@ class WakeWordService : Service() {
 
     private fun forwardMediaButtonToMusic(keyCode: Int) {
         val session = headsetMediaSession ?: return
-        val power = getSystemService(PowerManager::class.java)
         // Temporarily yield media-key priority so the music app can process the single tap.
         try {
             session.isActive = false
@@ -476,7 +475,7 @@ class WakeWordService : Service() {
             Log.w("SenshiniaWake", "Impossible de transmettre l'appui simple à la musique.", error)
         }
         mainHandler.postDelayed({
-            if (!serviceDestroyed && power?.isInteractive == false) {
+            if (!serviceDestroyed) {
                 try {
                     session.isActive = true
                     val audioManager = getSystemService(AudioManager::class.java)
