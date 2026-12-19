@@ -136,8 +136,11 @@ private fun SenshinScreen(context: Context) {
     var noteText by remember { mutableStateOf("") }
     var chatInput by remember { mutableStateOf("") }
     var pendingMicrophoneMode by remember { mutableStateOf("command") }
-    var trustName by remember { mutableStateOf(prefs.getString("trust_contact_name", "") ?: "") }
-    var trustPhone by remember { mutableStateOf(prefs.getString("trust_contact_phone", "") ?: "") }
+    var contactNameInput by remember { mutableStateOf("") }
+    var contactPhoneInput by remember { mutableStateOf("") }
+    var dialNumber by remember { mutableStateOf((context as? MainActivity)?.incomingDialNumber ?: "") }
+    var pendingCall by remember { mutableStateOf<PendingCall?>(null) }
+    val contacts = remember { mutableStateListOf<WorkContact>().apply { addAll(loadWorkContacts(context)) } }
     val notes = remember { mutableStateListOf<QuickNote>().apply { addAll(loadNotes(context)) } }
     val chat = remember {
         mutableStateListOf(ChatMessage(false, "Bonjour. Je suis Senshin. Je peux gérer tes rondes, tes notes et quelques commandes vocales."))
@@ -153,59 +156,104 @@ private fun SenshinScreen(context: Context) {
         if (ttsLanguageReady) tts.speak(message, TextToSpeech.QUEUE_FLUSH, null, "senshin-reply")
     }
     fun saveNote(raw: String) {
-        val cleaned = raw.trim()
+        val cleanedStart = raw.trim()
             .replace(Regex("(?i)^senshin[, :]*"), "")
             .replace(Regex("(?i)^(?:note(?: dans la main courante| dans le truc main courante| de service)?|ajoute(?:r)? (?:une note|à la main courante)|ajoute dans la main courante|inscris (?:dans la main courante|une note)|enregistre (?:une note|dans la main courante)|dans la main courante|main courante|garde en mémoire|note que|note moi)\\s*[:,]?\\s*"), "")
             .trim().trim(':', '-', ' ')
+        val explicitTime = Regex("(?i)(?:\\b(?:il est|à|a|vers|heure)\\s+)?\\b([01]?\\d|2[0-3])\\s*h\\s*([0-5]\\d)?\\b").find(cleanedStart)
+        val now = System.currentTimeMillis()
+        val eventAt = if (explicitTime != null) {
+            val hour = explicitTime.groupValues[1].toIntOrNull() ?: -1
+            val minute = explicitTime.groupValues[2].takeIf { it.isNotBlank() }?.toIntOrNull() ?: 0
+            java.util.Calendar.getInstance().apply {
+                set(java.util.Calendar.HOUR_OF_DAY, hour)
+                set(java.util.Calendar.MINUTE, minute)
+                set(java.util.Calendar.SECOND, 0)
+                set(java.util.Calendar.MILLISECOND, 0)
+            }.timeInMillis
+        } else now
+        val cleaned = if (explicitTime != null) {
+            cleanedStart.removeRange(explicitTime.range).replace(Regex("\\s{2,}"), " ").trim(' ', ',', ';', ':', '-')
+        } else cleanedStart
         if (cleaned.isBlank()) {
             status = "Dis-moi ce que je dois inscrire dans tes notes de service."
             chat.add(ChatMessage(false, status))
             speak(status)
         } else {
-            val now = System.currentTimeMillis()
-            notes.add(0, QuickNote(now, now, cleaned))
+            notes.add(0, QuickNote(now, now, cleaned, eventAt, explicitTime != null))
             if (notes.size > 500) notes.subList(500, notes.size).clear()
             persistNotes(context, notes)
             noteText = ""
-            status = "Note de service enregistrée à ${SimpleDateFormat("HH:mm:ss", Locale.FRANCE).format(Date(now))}."
+            val eventLabel = SimpleDateFormat("HH:mm", Locale.FRANCE).format(Date(eventAt))
+            val savedLabel = SimpleDateFormat("HH:mm:ss", Locale.FRANCE).format(Date(now))
+            status = if (explicitTime != null) "Fait horodaté à $eventLabel. Note enregistrée à $savedLabel."
+                else "Note enregistrée à $savedLabel."
             chat.add(ChatMessage(false, "Note enregistrée : $cleaned"))
-            speak("C'est noté. Note de service enregistrée.")
+            speak(if (explicitTime != null) "C'est noté. Fait à $eventLabel, enregistré à $savedLabel." else "C'est noté. Note enregistrée à $savedLabel.")
         }
     }
 
     val callPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        val target = trustPhone.trim()
-        if (target.isBlank()) {
-            status = "Aucun numéro de contact n'est enregistré."
+        val target = pendingCall
+        if (target == null) {
+            status = "Aucun appel en attente."
         } else if (granted) {
-            startContactCall(context, target)
-            status = "Appel demandé vers ${if (trustName.isBlank()) target else trustName}."
+            pendingCall = null
+            val started = placePhoneCall(context, target.number)
+            status = if (started) "Appel lancé vers ${target.label}." else "Le composeur Téléphone s'est ouvert pour ${target.label}. Vérifie le numéro puis valide l'appel."
+        } else if (target.emergency) {
+            pendingCall = null
+            status = "Autorisation manquante. J'ouvre le composeur système ; valide l'appel après vérification."
+            openDialer(context, target.number)
         } else {
-            status = "Autorisation d'appel refusée. J'ouvre le composeur à la place."
-            openDialer(context, target)
+            pendingCall = null
+            status = "Autorisation d'appel refusée. Aucun appel n'a été lancé."
         }
         chat.add(ChatMessage(false, status))
         speak(status)
     }
-    fun callSavedContact() {
-        val target = trustPhone.trim()
-        if (target.isBlank()) {
-            status = "Enregistre d'abord le numéro du PC ou de ton contact dans Outils."
-            chat.add(ChatMessage(false, status))
-            speak(status)
-        } else if (target.filter { it.isDigit() } in setOf("15", "17", "18", "112", "114", "115", "119", "191", "196")) {
-            status = "Ce numéro est un numéro d'urgence. J'ouvre le composeur ; valide l'appel dans Téléphone."
-            chat.add(ChatMessage(false, status))
-            speak(status)
-            openDialer(context, target)
-        } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED) {
-            startContactCall(context, target)
-            status = "Appel demandé vers ${if (trustName.isBlank()) target else trustName}."
+    fun confirmPendingCall() {
+        val target = pendingCall ?: return
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED) {
+            pendingCall = null
+            val started = placePhoneCall(context, target.number)
+            status = if (started) "Appel lancé vers ${target.label}." else "Le composeur Téléphone s'est ouvert pour ${target.label}. Vérifie le numéro puis valide l'appel."
             chat.add(ChatMessage(false, status))
             speak(status)
         } else {
             callPermissionLauncher.launch(Manifest.permission.CALL_PHONE)
         }
+    }
+    fun requestCall(number: String, label: String) {
+        val digits = number.filter(Char::isDigit)
+        if (digits.isBlank()) {
+            status = "Numéro de téléphone invalide. Aucun appel lancé."
+            chat.add(ChatMessage(false, status))
+            speak(status)
+            return
+        }
+        val emergency = digits in setOf("15", "17", "18", "112", "114", "115", "119", "191", "196")
+        pendingCall = PendingCall(number, label, emergency)
+        status = "Je vais appeler $label. Dis « oui je confirme » pour lancer l'appel, ou « non » pour annuler."
+        chat.add(ChatMessage(false, status))
+        speak(status)
+    }
+    fun addWorkContact() {
+        val name = contactNameInput.trim()
+        val phone = contactPhoneInput.trim()
+        if (name.isBlank() || phone.filter(Char::isDigit).length < 3) {
+            status = "Renseigne un nom et un numéro valide."
+            speak(status)
+            return
+        }
+        val contact = WorkContact(System.currentTimeMillis(), name, phone)
+        contacts.add(contact)
+        persistWorkContacts(context, contacts)
+        contactNameInput = ""
+        contactPhoneInput = ""
+        status = "Contact professionnel $name enregistré localement."
+        chat.add(ChatMessage(false, status))
+        speak(status)
     }
     fun startRounds() {
         prefs.edit().putInt(KEY_INTERVAL, interval).putInt(KEY_ADVANCE, advance)
