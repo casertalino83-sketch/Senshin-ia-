@@ -180,7 +180,7 @@ private fun SenshinScreen(context: Context) {
                 }
             }
             savedWakeEnabled -> {
-                WakeWordService.pause(context)
+                context.stopService(Intent(context, WakeWordService::class.java))
                 status = "Pour réveiller Senshin écran verrouillé, sélectionne Senshinia comme assistant Android et autorise le microphone."
             }
         }
