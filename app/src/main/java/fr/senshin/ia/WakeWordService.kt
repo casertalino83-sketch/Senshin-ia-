@@ -162,19 +162,14 @@ class WakeWordService : Service() {
 
                 val recorder = audioRecord ?: createRecorder(buffer.size).also { audioRecord = it }
                 if (recorder.state != AudioRecord.STATE_INITIALIZED) {
-                    releaseRecorder()
-                    Thread.sleep(500)
-                    continue
+                    throw IllegalStateException("Android n'a pas initialisé le microphone (AudioRecord).")
                 }
                 if (recorder.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
-                    try {
-                        recorder.startRecording()
-                    } catch (error: Exception) {
-                        Log.e("SenshiniaWake", "Échec de démarrage du microphone", error)
-                        releaseRecorder()
-                        Thread.sleep(700)
-                        continue
+                    recorder.startRecording()
+                    if (recorder.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
+                        throw IllegalStateException("Le microphone n'est pas passé en mode écoute.")
                     }
+                    updateNotification("Microphone actif. Dis « Senshin ».")
                 }
 
                 val count = try {
@@ -183,13 +178,10 @@ class WakeWordService : Service() {
                     Log.e("SenshiniaWake", "Lecture microphone impossible", error)
                     -1
                 }
-                if (count <= 0) {
-                    if (count < 0) {
-                        releaseRecorder()
-                        Thread.sleep(300)
-                    }
-                    continue
+                if (count < 0) {
+                    throw IllegalStateException("Erreur de lecture du microphone (code $count).")
                 }
+                if (count == 0) continue
 
                 val isFinal = recognizer.acceptWaveForm(buffer, count)
                 val json = if (isFinal) recognizer.result else recognizer.partialResult
@@ -199,6 +191,7 @@ class WakeWordService : Service() {
                 } catch (_: Exception) { "" }
                 if (spoken.isNotBlank()) {
                     Log.v("SenshiniaWake", "Transcription locale : $spoken")
+                    if (isFinal) updateNotification("Entendu : « $spoken ». En attente de « Senshin ».")
                 }
                 if (isWakePhrase(spoken)) {
                     val now = System.currentTimeMillis()
@@ -220,8 +213,9 @@ class WakeWordService : Service() {
                 }
             }
         } catch (error: Exception) {
+            paused = true
             Log.e("SenshiniaWake", "Le détecteur vocal s'est arrêté", error)
-            updateNotification("Erreur du détecteur vocal : ${error.message ?: "modèle ou microphone indisponible"}")
+            updateNotification("Mode réveil arrêté : ${error.message ?: "modèle ou microphone indisponible"}")
         } finally {
             releaseRecorder()
             try { recognizer?.close() } catch (_: Exception) {}
@@ -248,39 +242,66 @@ class WakeWordService : Service() {
         )
     }
 
-    private fun isWakePhrase(value: String): Boolean {
-        val normalized = value.lowercase(Locale.FRENCH)
+    private fun normalizeSpeech(value: String): String =
+        value.lowercase(Locale.FRENCH)
             .replace("’", "'")
             .replace(Regex("[^a-zà-ÿ']"), " ")
             .replace("'", " ")
             .replace(Regex("\\s+"), " ")
             .trim()
-        if (normalized.isBlank()) return false
 
-        // The keyword is always spoken as "Senshin". These are common short French
-        // transcriptions of the same two syllables from the lightweight French model.
+    private fun editDistance(a: String, b: String): Int {
+        if (a == b) return 0
+        if (a.isEmpty()) return b.length
+        if (b.isEmpty()) return a.length
+        var previous = IntArray(b.length + 1) { it }
+        for (i in a.indices) {
+            val current = IntArray(b.length + 1)
+            current[0] = i + 1
+            for (j in b.indices) {
+                val substitution = previous[j] + if (a[i] == b[j]) 0 else 1
+                current[j + 1] = minOf(
+                    current[j] + 1,
+                    previous[j + 1] + 1,
+                    substitution
+                )
+            }
+            previous = current
+        }
+        return previous[b.length]
+    }
+
+    private fun isWakePhrase(value: String): Boolean {
+        val normalized = normalizeSpeech(value)
+        if (normalized.isBlank()) return false
+        if (normalized.split(" ").any { it == "senshin" }) return true
+
+        // Vosk's general French model often writes the proper name as ordinary words.
+        // Match short acoustic look-alikes, but only on a short utterance/window so
+        // an unrelated sentence that happens to contain "chien" cannot wake the app.
         val variants = setOf(
             "senshin",
-            "sans chien",
-            "saint chien",
-            "sein chien",
-            "ce chien",
-            "c est chien",
-            "c est en chine",
-            "c est chine",
-            "sens chine",
-            "s en chine",
-            "s enchaîne",
-            "s en chain",
-            "s en chêne",
-            "s en chienne",
-            "saint chine",
-            "cinq chiens"
+            "sans chien", "saint chien", "sein chien", "ce chien",
+            "c est un chien", "c est chien", "c est en chine", "c est une chine",
+            "c est chine", "sens chine", "sens chin", "saint chin", "saint chine",
+            "sans chin", "cinq chiens", "cinq chine", "cinq chin", "cent chiens",
+            "s en chine", "s enchaîne", "s en chain", "s en chêne", "s en chienne",
+            "c est shine", "ce chin"
         )
+
         val words = normalized.split(" ").filter { it.isNotBlank() }
-        if (words.size > 4) return false
-        return normalized in variants || variants.any { variant ->
-            normalized.startsWith("$variant ") || normalized.endsWith(" $variant")
+        val candidates = mutableSetOf(normalized)
+        for (size in 1..minOf(4, words.size)) {
+            for (start in 0..(words.size - size)) {
+                candidates += words.subList(start, start + size).joinToString(" ")
+            }
+        }
+        return candidates.any { candidate ->
+            variants.any { target ->
+                candidate == target ||
+                    (kotlin.math.abs(candidate.length - target.length) <= 1 &&
+                        editDistance(candidate.replace(" ", ""), target.replace(" ", "")) <= 1)
+            }
         }
     }
 
