@@ -23,6 +23,10 @@ import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
@@ -31,6 +35,10 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
@@ -161,6 +169,13 @@ private fun SenshinScreen(context: Context) {
     val voiceRequestToken = (context as? MainActivity)?.voiceRequestToken ?: 0
     val resumeCounter = (context as? MainActivity)?.resumeCounter ?: 0
     val prefs = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
+    LaunchedEffect(Unit) {
+        context.getSharedPreferences(SECURE_PREFS, Context.MODE_PRIVATE).edit()
+            .remove(SECURE_CONTACTS)
+            .remove(SECURE_PERSONAL_CONTACTS)
+            .apply()
+        prefs.edit().remove("trust_contact_name").remove("trust_contact_phone").apply()
+    }
     var selectedTab by remember((context as? MainActivity)?.dialerPageRequested, (context as? MainActivity)?.incomingDialNumber) {
         mutableStateOf(if ((context as? MainActivity)?.dialerPageRequested == true) SenshinTab.TOOLS else SenshinTab.HOME)
     }
@@ -169,8 +184,6 @@ private fun SenshinScreen(context: Context) {
     var active by remember { mutableStateOf(prefs.getBoolean(KEY_ACTIVE, false)) }
     var status by remember { mutableStateOf(if (active) "Rappels de ronde activés" else "Prêt") }
     var custom by remember(interval) { mutableStateOf(interval.toString()) }
-    var personalContactNameInput by remember { mutableStateOf("") }
-    var personalContactPhoneInput by remember { mutableStateOf("") }
     var wakeWordEnabled by remember { mutableStateOf(prefs.getBoolean(KEY_WAKE_ENABLED, false)) }
     var wakeModelReady by remember { mutableStateOf(WakeWordModel.isReady(context)) }
     var modelDownloading by remember { mutableStateOf(false) }
@@ -202,16 +215,9 @@ private fun SenshinScreen(context: Context) {
     var notesSearch by remember { mutableStateOf("") }
     var noteText by remember { mutableStateOf("") }
     var pendingMicrophoneMode by remember { mutableStateOf("command") }
-    var contactNameInput by remember { mutableStateOf("") }
-    var contactPhoneInput by remember { mutableStateOf("") }
-    var dialNumber by remember((context as? MainActivity)?.incomingDialNumber) {
-        mutableStateOf((context as? MainActivity)?.incomingDialNumber ?: "")
-    }
     var pendingCall by remember { mutableStateOf<PendingCall?>(null) }
     val latestPendingCall by rememberUpdatedState(pendingCall)
     var confirmedCall by remember { mutableStateOf<PendingCall?>(null) }
-    val contacts = remember { mutableStateListOf<WorkContact>().apply { addAll(loadWorkContacts(context)) } }
-    val personalContacts = remember { mutableStateListOf<PersonalContact>().apply { addAll(loadPersonalContacts(context)) } }
     var phoneBookContacts by remember { mutableStateOf(loadPhoneBookContacts(context)) }
     var phoneContactsAccessGranted by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED)
@@ -376,7 +382,7 @@ private fun SenshinScreen(context: Context) {
             status = "Accès au répertoire autorisé : ${phoneBookContacts.size} contacts avec numéro sont disponibles dans Senshin."
         } else {
             phoneBookContacts = emptyList()
-            status = "Accès aux contacts refusé. Les contacts ajoutés manuellement restent disponibles."
+            status = "Accès au répertoire refusé. Les appels par nom ne sont pas disponibles tant que l'autorisation n'est pas accordée."
         }
         chat.add(ChatMessage(false, status))
         speak(status)
@@ -405,61 +411,7 @@ private fun SenshinScreen(context: Context) {
         chat.add(ChatMessage(false, status))
         speak(status)
     }
-    fun addWorkContact() {
-        val name = contactNameInput.trim()
-        val phone = contactPhoneInput.trim()
-        if (name.isBlank() || phone.filter(Char::isDigit).length < 3) {
-            status = "Renseigne un nom et un numéro valide."
-            speak(status)
-            return
-        }
-        val contact = WorkContact(System.currentTimeMillis(), name, phone)
-        contacts.add(contact)
-        if (!persistWorkContacts(context, contacts)) {
-            contacts.remove(contact)
-            status = "Échec du chiffrement local. Le contact n'a pas été enregistré."
-            speak(status)
-            return
-        }
-        contactNameInput = ""
-        contactPhoneInput = ""
-        status = "Contact professionnel $name enregistré localement."
-        chat.add(ChatMessage(false, status))
-        speak(status)
-    }
-    fun addPersonalContact() {
-        val name = personalContactNameInput.trim()
-        val phone = personalContactPhoneInput.trim()
-        if (personalContacts.size >= 10) {
-            status = "Tu as déjà dix favoris personnels. Supprime-en un pour le remplacer."
-            speak(status)
-            return
-        }
-        if (name.isBlank() || phone.filter(Char::isDigit).length < 3) {
-            status = "Renseigne un nom et un numéro valide."
-            speak(status)
-            return
-        }
-        if (personalContacts.any { it.name.equals(name, ignoreCase = true) || it.phone == phone }) {
-            status = "Ce contact personnel est déjà enregistré."
-            speak(status)
-            return
-        }
-        val contact = PersonalContact(System.currentTimeMillis(), name, phone)
-        personalContacts.add(contact)
-        if (!persistPersonalContacts(context, personalContacts)) {
-            personalContacts.remove(contact)
-            status = "Échec du chiffrement local. Le contact personnel n'a pas été enregistré."
-            speak(status)
-            return
-        }
-        personalContactNameInput = ""
-        personalContactPhoneInput = ""
-        status = "Contact personnel $name enregistré sur ce téléphone."
-        chat.add(ChatMessage(false, status))
-        speak(status)
-    }
-    fun startRounds() {
+    fun startRounds() {    fun startRounds() {
         prefs.edit().putInt(KEY_INTERVAL, interval).putInt(KEY_ADVANCE, advance)
             .putBoolean(KEY_ACTIVE, true).apply()
         scheduleFirstRound(context, interval, advance)
@@ -515,19 +467,20 @@ private fun SenshinScreen(context: Context) {
             command.contains("police municipale") || command.contains("police municipal")
         )
         if (asksMunicipalPolice) {
+            if (!phoneContactsAccessGranted) {
+                status = "Autorise l'accès à tes contacts pour que je retrouve la police municipale enregistrée sur ce téléphone."
+                chat.add(ChatMessage(false, status))
+                speak(status)
+                contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+                return
+            }
             val municipalContact = phoneBookContacts.firstOrNull {
                 contactNameMatches("police municipale", it.name)
-            }?.let { it.phone to it.name }
-                ?: contacts.firstOrNull {
-                    normalizeContactName(it.name).contains("police municipale")
-                }?.let { it.phone to it.name }
-                ?: personalContacts.firstOrNull {
-                    normalizeContactName(it.name).contains("police municipale")
-                }?.let { it.phone to it.name }
+            }
             if (municipalContact != null) {
-                requestCall(municipalContact.first, municipalContact.second)
+                requestCall(municipalContact.phone, municipalContact.name)
             } else {
-                status = "Je ne trouve pas de contact Police municipale enregistré. Ajoute le numéro de la commune où tu travailles."
+                status = "Je ne trouve pas Police municipale dans les contacts de ton téléphone."
                 chat.add(ChatMessage(false, status))
                 speak(status)
             }
@@ -561,6 +514,14 @@ private fun SenshinScreen(context: Context) {
                 else -> "les urgences, 112"
             }
             requestCall(number, label)
+            return
+        }
+
+        if (command.startsWith("appelle ") && !phoneContactsAccessGranted) {
+            status = "Autorise l'accès à tes contacts pour que je puisse appeler le nom demandé."
+            chat.add(ChatMessage(false, status))
+            speak(status)
+            contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
             return
         }
 
@@ -688,17 +649,14 @@ private fun SenshinScreen(context: Context) {
             return
         }
 
-        val pcContact = contacts.firstOrNull {
-            val name = it.name.lowercase(Locale.FRANCE)
-            name.contains("pc") || name.contains("poste de contrôle") || name.contains("poste de controle")
-        }
-        val namedWorkContact = contacts.firstOrNull {
-            command.startsWith("appelle ") && command.contains(it.name.lowercase(Locale.FRANCE))
-        }
-        val namedPersonalContact = personalContacts.firstOrNull {
-            command.startsWith("appelle ") && command.contains(it.name.lowercase(Locale.FRANCE))
+        val pcContact = phoneBookContacts.firstOrNull {
+            val name = normalizeContactName(it.name)
+            name == "pc" || name.startsWith("pc ") || name.endsWith(" pc") ||
+                name.contains("poste de controle") || name.contains("pc securite")
         }
         val requestedContactName = command.removePrefix("appelle").trim()
+            .replace(Regex("""^(?:moi |mon |ma |mes |le |la |les )"""), "")
+            .replace(Regex("""\\s+(?:s'il te plait|s il te plait|stp|svp)$"""), "")
         val namedPhoneBookContact = if (command.startsWith("appelle ")) {
             phoneBookContacts.firstOrNull { contactNameMatches(requestedContactName, it.name) }
         } else null
@@ -720,21 +678,13 @@ private fun SenshinScreen(context: Context) {
                 command.contains("appelle le poste de contrôle") || command.contains("appelle le poste de controle") -> {
                 if (pcContact != null) requestCall(pcContact.phone, pcContact.name)
                 else {
-                    status = "Je n'ai pas encore de contact PC enregistré. Ajoute-le dans Contacts professionnels."
+                    status = "Je ne trouve pas de contact PC ou Poste de contrôle dans le répertoire de ton téléphone."
                     chat.add(ChatMessage(false, status))
                     speak(status)
                 }
             }
 
-            namedWorkContact != null -> requestCall(namedWorkContact.phone, namedWorkContact.name)
-            namedPersonalContact != null -> requestCall(namedPersonalContact.phone, namedPersonalContact.name)
             namedPhoneBookContact != null -> requestCall(namedPhoneBookContact.phone, namedPhoneBookContact.name)
-
-            command.startsWith("appelle ") && !phoneContactsAccessGranted -> {
-                status = "Je n'ai pas accès à ton répertoire. Autorise Contacts dans les paramètres de Senshin, puis répète le nom."
-                chat.add(ChatMessage(false, status))
-                speak(status)
-            }
 
             command.startsWith("appelle ") && !(
                 command.contains("police") || command.contains("forces de l'ordre") ||
@@ -1161,8 +1111,10 @@ private fun SenshinScreen(context: Context) {
         }
     }
 
-    LaunchedEffect(resumeCounter, phoneContactsAccessGranted) {
-        if (phoneContactsAccessGranted) phoneBookContacts = loadPhoneBookContacts(context)
+    LaunchedEffect(resumeCounter) {
+        val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
+        phoneContactsAccessGranted = granted
+        phoneBookContacts = if (granted) loadPhoneBookContacts(context) else emptyList()
     }
     LaunchedEffect(voiceRequestToken) {
         if (voiceRequestToken > 0) {
@@ -1221,10 +1173,23 @@ private fun SenshinScreen(context: Context) {
         else status = "Autorisation de localisation refusée."
     }
 
-    MaterialTheme {
+    MaterialTheme(
+        colorScheme = darkColorScheme(
+            primary = Color(0xFFFF4058),
+            onPrimary = Color.White,
+            secondary = Color(0xFFFF8290),
+            background = Color(0xFF080B12),
+            onBackground = Color(0xFFF3F5FA),
+            surface = Color(0xFF111824),
+            onSurface = Color(0xFFF3F5FA),
+            surfaceVariant = Color(0xFF1A2432),
+            onSurfaceVariant = Color(0xFFA8B2C2)
+        )
+    ) {
         Scaffold(
+            containerColor = Color(0xFF080B12),
             bottomBar = {
-                NavigationBar {
+                NavigationBar(containerColor = Color(0xFF0D131D)) {
                     SenshinTab.values().forEach { tab ->
                         NavigationBarItem(
                             selected = selectedTab == tab,
@@ -1300,72 +1265,26 @@ private fun SenshinScreen(context: Context) {
                 SenshinTab.TOOLS -> ToolsPage(
                     modifier = Modifier.padding(innerPadding),
                     status = status,
-                    contacts = contacts,
-                    contactName = contactNameInput,
-                    contactPhone = contactPhoneInput,
-                    personalContacts = personalContacts,
-                    phoneBookContacts = phoneBookContacts,
-                    phoneContactsAccessGranted = phoneContactsAccessGranted,
-                    personalContactName = personalContactNameInput,
-                    personalContactPhone = personalContactPhoneInput,
-                    dialNumber = dialNumber,
                     assistantEnabled = assistantRoleEnabled,
                     dialerEnabled = dialerRoleEnabled,
                     wakeWordEnabled = wakeWordEnabled,
                     wakeModelReady = wakeModelReady,
                     modelDownloading = modelDownloading,
-                    onContactNameChange = { contactNameInput = it },
-                    onContactPhoneChange = { contactPhoneInput = it.filter { ch -> ch.isDigit() || ch == '+' || ch == ' ' }.take(20) },
-                    onAddContact = { addWorkContact() },
-                    onCallContact = { requestCall(it.phone, it.name) },
-                    onDeleteContact = {
-                        val index = contacts.indexOf(it)
-                        if (index >= 0) {
-                            val updated = contacts.toMutableList().apply { removeAt(index) }
-                            if (persistWorkContacts(context, updated)) {
-                                contacts.removeAt(index)
-                                status = "Contact professionnel supprimé."
-                            } else status = "Impossible de mettre à jour les contacts chiffrés."
+                    onOpenPhone = {
+                        try {
+                            context.startActivity(Intent(context, SenshinDialerActivity::class.java))
+                        } catch (error: Exception) {
+                            status = "Impossible d'ouvrir le téléphone Senshin."
+                            android.util.Log.e("SenshinPhone", "Ouverture du composeur impossible.", error)
                         }
                     },
-                    onPersonalNameChange = { personalContactNameInput = it },
-                    onPersonalPhoneChange = { personalContactPhoneInput = it.filter { ch -> ch.isDigit() || ch == '+' || ch == ' ' }.take(20) },
-                    onAddPersonalContact = { addPersonalContact() },
-                    onCallPersonalContact = { requestCall(it.phone, it.name) },
-                    onDeletePersonalContact = {
-                        val index = personalContacts.indexOf(it)
-                        if (index >= 0) {
-                            val updated = personalContacts.toMutableList().apply { removeAt(index) }
-                            if (persistPersonalContacts(context, updated)) {
-                                personalContacts.removeAt(index)
-                                status = "Contact personnel supprimé."
-                            } else status = "Impossible de mettre à jour les contacts chiffrés."
-                        }
-                    },
-                    onOpenPhoneContacts = {
-                        if (phoneContactsAccessGranted) {
-                            phoneBookContacts = loadPhoneBookContacts(context)
-                            status = "Répertoire actualisé : ${phoneBookContacts.size} contacts avec numéro sont disponibles."
-                            openPhoneContacts(context)
-                        } else {
-                            contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
-                        }
-                    },
-                    onRequestPhoneContacts = {
-                        if (phoneContactsAccessGranted) {
-                            phoneBookContacts = loadPhoneBookContacts(context)
-                            status = "Répertoire actualisé : ${phoneBookContacts.size} contacts avec numéro."
-                            chat.add(ChatMessage(false, status))
-                            speak(status)
-                        } else contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
-                    },
-                    onCallPhoneBookContact = { requestCall(it.phone, it.name) },
-                    onDialNumberChange = { dialNumber = it.filter { ch -> ch.isDigit() || ch == '+' || ch == ' ' }.take(20) },
-                    onDialDigit = { digit -> dialNumber = (dialNumber + digit).take(20) },
-                    onClearDialNumber = { dialNumber = dialNumber.dropLast(1) },
-                    onCallNumber = { if (dialNumber.isNotBlank()) requestCall(dialNumber, "le numéro $dialNumber") },
                     onDial = { number ->
-                        val label = when (number) { "17" -> "la police, 17"; "18" -> "les pompiers, 18"; "15" -> "le SAMU, 15"; else -> "les secours, 112" }
+                        val label = when (number) {
+                            "17" -> "la police, 17"
+                            "18" -> "les pompiers, 18"
+                            "15" -> "le SAMU, 15"
+                            else -> "les secours, 112"
+                        }
                         requestCall(number, label)
                     },
                     onShareLocation = {
@@ -1408,53 +1327,180 @@ private fun HomePage(
     onSpeak: () -> Unit,
     status: String
 ) {
-    Column(
-        modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 22.dp),
-        verticalArrangement = Arrangement.SpaceBetween,
-        horizontalAlignment = Alignment.CenterHorizontally
+    val accent = Color(0xFFFF4058)
+    Box(
+        modifier = modifier
+            .fillMaxSize()
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color(0xFF080B12), Color(0xFF101725), Color(0xFF080B12))
+                )
+            )
     ) {
         Column(
-            Modifier.fillMaxWidth(),
-            verticalArrangement = Arrangement.spacedBy(4.dp),
-            horizontalAlignment = Alignment.CenterHorizontally
-        ) {
-            Text("SENSHIN", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-            Text("Ton assistant de service", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-        }
-
-        Column(
+            Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.spacedBy(12.dp)
+            verticalArrangement = Arrangement.SpaceBetween
         ) {
-            Button(
-                onClick = onSpeak,
-                modifier = Modifier.size(164.dp),
-                shape = CircleShape,
-                contentPadding = PaddingValues(8.dp)
+            Column(horizontalAlignment = Alignment.CenterHorizontally) {
+                Text(
+                    "SENSHIN",
+                    color = Color.White,
+                    fontSize = 25.sp,
+                    fontWeight = FontWeight.Black,
+                    letterSpacing = 5.sp
+                )
+                Text(
+                    "ASSISTANT VOCAL",
+                    color = accent.copy(alpha = 0.9f),
+                    fontSize = 10.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 3.sp
+                )
+            }
+
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.spacedBy(18.dp)
             ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                Box(
+                    Modifier
+                        .size(218.dp)
+                        .border(1.dp, accent.copy(alpha = 0.28f), CircleShape)
+                        .clickable(onClick = onSpeak),
+                    contentAlignment = Alignment.Center
                 ) {
-                    Text("◎", fontSize = 48.sp, lineHeight = 52.sp)
-                    Text("SENSHIN", fontSize = 18.sp, fontWeight = FontWeight.Bold)
+                    Box(
+                        Modifier
+                            .size(190.dp)
+                            .border(1.dp, Color(0xFF4A2633).copy(alpha = 0.85f), CircleShape)
+                    )
+                    Box(
+                        Modifier
+                            .size(162.dp)
+                            .border(1.dp, accent.copy(alpha = 0.18f), CircleShape)
+                    )
+                    SenshinEyeMark(
+                        modifier = Modifier.size(width = 156.dp, height = 94.dp),
+                        accent = accent
+                    )
+                }
+                Text(
+                    "TOUCHE L’ŒIL POUR PARLER",
+                    color = Color.White,
+                    fontSize = 12.sp,
+                    fontWeight = FontWeight.Bold,
+                    letterSpacing = 1.5.sp
+                )
+                Text(
+                    "Ou dis « Senshin » pour me réveiller",
+                    color = Color(0xFF9CA9BA),
+                    fontSize = 12.sp
+                )
+            }
+
+            Column(
+                Modifier.fillMaxWidth(),
+                verticalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Card(
+                    Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF141D2A)),
+                    shape = RoundedCornerShape(18.dp)
+                ) {
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 13.dp)) {
+                        Text(
+                            "ÉTAT",
+                            color = accent,
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 2.sp
+                        )
+                        Text(
+                            status,
+                            color = Color(0xFFE7ECF4),
+                            fontSize = 13.sp,
+                            maxLines = 2
+                        )
+                    }
+                }
+                Card(
+                    Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = Color(0xFF101722)),
+                    shape = RoundedCornerShape(18.dp)
+                ) {
+                    Column(Modifier.padding(horizontal = 16.dp, vertical = 13.dp)) {
+                        Text(
+                            "SENSHIN",
+                            color = Color(0xFF8492A6),
+                            fontSize = 10.sp,
+                            fontWeight = FontWeight.Bold,
+                            letterSpacing = 2.sp
+                        )
+                        Text(
+                            assistantSpeech,
+                            color = Color.White,
+                            fontSize = 15.sp,
+                            maxLines = 3
+                        )
+                    }
                 }
             }
-            Text("Appuie pour parler", style = MaterialTheme.typography.bodyMedium)
         }
+    }
+}
 
-        Card(Modifier.fillMaxWidth()) {
-            Column(
-                Modifier.padding(16.dp),
-                verticalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text("ÉTAT", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                Text(status, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
-                HorizontalDivider()
-                Text("CE QUE SENSHIN DIT", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
-                Text(assistantSpeech, style = MaterialTheme.typography.bodyLarge, maxLines = 5)
-            }
+@Composable
+private fun SenshinEyeMark(
+    modifier: Modifier = Modifier,
+    accent: Color = Color(0xFFFF4058)
+) {
+    Canvas(modifier) {
+        val center = androidx.compose.ui.geometry.Offset(size.width / 2f, size.height / 2f)
+        val eye = Path().apply {
+            moveTo(size.width * 0.04f, center.y)
+            cubicTo(size.width * 0.26f, size.height * 0.03f, size.width * 0.74f, size.height * 0.03f, size.width * 0.96f, center.y)
+            cubicTo(size.width * 0.74f, size.height * 0.97f, size.width * 0.26f, size.height * 0.97f, size.width * 0.04f, center.y)
+            close()
         }
+        drawPath(
+            eye,
+            brush = Brush.linearGradient(
+                listOf(Color(0xFFFF8793), accent, Color(0xFF8F1F39))
+            )
+        )
+        drawPath(
+            eye,
+            color = Color.White.copy(alpha = 0.82f),
+            style = Stroke(width = 1.7.dp.toPx())
+        )
+        drawCircle(
+            color = Color(0xFF090D15),
+            radius = size.height * 0.35f,
+            center = center
+        )
+        drawCircle(
+            brush = Brush.radialGradient(
+                listOf(Color(0xFFFFB4BC), accent, Color(0xFF8F1F39)),
+                center = center,
+                radius = size.height * 0.34f
+            ),
+            radius = size.height * 0.27f,
+            center = center
+        )
+        drawCircle(
+            color = Color(0xFF080B12),
+            radius = size.height * 0.14f,
+            center = center
+        )
+        drawCircle(
+            color = Color.White.copy(alpha = 0.95f),
+            radius = size.height * 0.045f,
+            center = androidx.compose.ui.geometry.Offset(
+                center.x - size.height * 0.055f,
+                center.y - size.height * 0.06f
+            )
+        )
     }
 }
 
@@ -1645,37 +1691,12 @@ private fun NotesPage(
 private fun ToolsPage(
     modifier: Modifier,
     status: String,
-    contacts: List<WorkContact>,
-    contactName: String,
-    contactPhone: String,
-    personalContacts: List<PersonalContact>,
-    phoneBookContacts: List<PhoneBookContact>,
-    phoneContactsAccessGranted: Boolean,
-    personalContactName: String,
-    personalContactPhone: String,
-    dialNumber: String,
     assistantEnabled: Boolean,
     dialerEnabled: Boolean,
     wakeWordEnabled: Boolean,
     wakeModelReady: Boolean,
     modelDownloading: Boolean,
-    onContactNameChange: (String) -> Unit,
-    onContactPhoneChange: (String) -> Unit,
-    onAddContact: () -> Unit,
-    onCallContact: (WorkContact) -> Unit,
-    onDeleteContact: (WorkContact) -> Unit,
-    onPersonalNameChange: (String) -> Unit,
-    onPersonalPhoneChange: (String) -> Unit,
-    onAddPersonalContact: () -> Unit,
-    onCallPersonalContact: (PersonalContact) -> Unit,
-    onDeletePersonalContact: (PersonalContact) -> Unit,
-    onOpenPhoneContacts: () -> Unit,
-    onRequestPhoneContacts: () -> Unit,
-    onCallPhoneBookContact: (PhoneBookContact) -> Unit,
-    onDialNumberChange: (String) -> Unit,
-    onDialDigit: (String) -> Unit,
-    onClearDialNumber: () -> Unit,
-    onCallNumber: () -> Unit,
+    onOpenPhone: () -> Unit,
     onDial: (String) -> Unit,
     onShareLocation: () -> Unit,
     onSetAssistant: () -> Unit,
@@ -1684,184 +1705,103 @@ private fun ToolsPage(
     onToggleWakeWord: (Boolean) -> Unit,
     onDownloadModel: () -> Unit
 ) {
-    var showKeypad by remember { mutableStateOf(false) }
-    var phoneBookSearch by remember { mutableStateOf("") }
-    val filteredPhoneBookContacts = remember(phoneBookContacts, phoneBookSearch) {
-        val query = phoneBookSearch.trim()
-        if (query.isBlank()) phoneBookContacts else phoneBookContacts.filter {
-            it.name.contains(query, ignoreCase = true) || it.phone.contains(query)
-        }
-    }
-
     Column(
-        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text("Paramètres", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        Card(Modifier.fillMaxWidth()) {
-            Text(status, Modifier.padding(14.dp), style = MaterialTheme.typography.bodyMedium)
-        }
-
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Contacts professionnels", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text("PC, chef de poste et collègues. Appel vocal après confirmation.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                OutlinedTextField(value = contactName, onValueChange = onContactNameChange, label = { Text("Nom du contact") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                OutlinedTextField(value = contactPhone, onValueChange = onContactPhoneChange, label = { Text("Numéro professionnel") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                Button(onClick = onAddContact, enabled = contactName.isNotBlank() && contactPhone.filter(Char::isDigit).length >= 3, modifier = Modifier.fillMaxWidth()) {
-                    Text("Ajouter un contact professionnel")
-                }
-                if (contacts.isEmpty()) Text("Aucun contact professionnel.", style = MaterialTheme.typography.bodySmall)
-                contacts.forEach { contact ->
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(contact.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                            Text(contact.phone, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        TextButton(onClick = { onCallContact(contact) }) { Text("Appeler") }
-                        TextButton(onClick = { onDeleteContact(contact) }) { Text("Retirer") }
-                    }
-                    HorizontalDivider()
-                }
-            }
-        }
-
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Contacts personnels", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                    Spacer(Modifier.weight(1f))
-                    Text("${personalContacts.size}/10", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                }
-                Text("Tes dix favoris personnels maximum sont séparés du répertoire professionnel.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                if (personalContacts.size < 10) {
-                    OutlinedTextField(value = personalContactName, onValueChange = onPersonalNameChange, label = { Text("Nom (ex. famille)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    OutlinedTextField(value = personalContactPhone, onValueChange = onPersonalPhoneChange, label = { Text("Numéro personnel") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    Button(onClick = onAddPersonalContact, enabled = personalContactName.isNotBlank() && personalContactPhone.filter(Char::isDigit).length >= 3, modifier = Modifier.fillMaxWidth()) {
-                        Text("Ajouter parmi mes 10 favoris")
-                    }
-                } else {
-                    Text("Les dix emplacements sont occupés. Retire un favori pour le remplacer.", style = MaterialTheme.typography.bodySmall)
-                }
-                if (personalContacts.isEmpty()) Text("Aucun favori personnel enregistré.", style = MaterialTheme.typography.bodySmall)
-                personalContacts.forEach { contact ->
-                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                            Text(contact.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                            Text(contact.phone, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                        }
-                        TextButton(onClick = { onCallPersonalContact(contact) }) { Text("Appeler") }
-                        TextButton(onClick = { onDeletePersonalContact(contact) }) { Text("Retirer") }
-                    }
-                    HorizontalDivider()
-                }
-            }
-        }
-
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Répertoire complet du téléphone", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text(
-                    if (phoneContactsAccessGranted) {
-                        "${phoneBookContacts.size} contacts avec numéro sont accessibles à Senshin pour les appels vocaux."
-                    } else {
-                        "Autorise l'accès à tes contacts pour que Senshin retrouve aussi ta famille et les numéros enregistrés dans le téléphone."
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                OutlinedButton(onClick = onRequestPhoneContacts, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (phoneContactsAccessGranted) "Actualiser le répertoire" else "Autoriser l'accès à tous mes contacts")
-                }
-                if (phoneContactsAccessGranted) {
-                    OutlinedTextField(
-                        value = phoneBookSearch,
-                        onValueChange = { phoneBookSearch = it },
-                        label = { Text("Rechercher un nom ou un numéro") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Text(
-                        "${filteredPhoneBookContacts.size} contact(s) affiché(s) sur ${phoneBookContacts.size}.",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    if (filteredPhoneBookContacts.isEmpty()) {
-                        Text(
-                            if (phoneBookSearch.isBlank()) "Aucun contact avec numéro n'a été trouvé dans le répertoire."
-                            else "Aucun contact ne correspond à cette recherche.",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    } else {
-                        filteredPhoneBookContacts.forEach { contact ->
-                            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
-                                Column(Modifier.weight(1f)) {
-                                    Text(contact.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
-                                    Text(contact.phone, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                                }
-                                TextButton(onClick = { onCallPhoneBookContact(contact) }) { Text("Appeler") }
-                            }
-                            HorizontalDivider()
-                        }
-                    }
-                }
-            }
-        }
-
-        OutlinedButton(onClick = onOpenPhoneContacts, modifier = Modifier.fillMaxWidth()) {
-            Text("Ouvrir l'application Contacts habituelle")
-        }
         Text(
-            "Senshin retrouve tes contacts, puis ouvre ton application Téléphone habituelle. Senshinia ne remplace pas ton application d'appel.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+            "PARAMÈTRES",
+            color = Color.White,
+            fontSize = 23.sp,
+            fontWeight = FontWeight.Bold,
+            letterSpacing = 2.sp
         )
+        Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
 
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Téléphone", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text("Composer un numéro ou appeler un contact du répertoire système.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                OutlinedButton(onClick = { showKeypad = !showKeypad }, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (showKeypad) "Masquer le pavé numérique" else "Ouvrir le pavé numérique")
-                }
-                if (showKeypad) {
-                    OutlinedTextField(value = dialNumber, onValueChange = onDialNumberChange, label = { Text("Numéro à appeler") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-                    listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("+", "0", "⌫")).forEach { row ->
-                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                            row.forEach { key ->
-                                OutlinedButton(
-                                    onClick = { if (key == "⌫") onClearDialNumber() else onDialDigit(key) },
-                                    modifier = Modifier.weight(1f)
-                                ) { Text(key, style = MaterialTheme.typography.titleLarge) }
-                            }
-                        }
-                    }
-                    Button(onClick = onCallNumber, enabled = dialNumber.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Appeler") }
-                }
-            }
-        }
-
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Téléphone Senshinia", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Card(
+            Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF141D2A)),
+            shape = RoundedCornerShape(20.dp)
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("MODE MAINS LIBRES", color = Color.White, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                 Text(
-                    if (dialerEnabled) "Senshinia est l'application Téléphone par défaut. Les appels peuvent s'ouvrir dans l'interface Senshin."
-                    else "Pour recevoir et gérer les appels dans Senshin, définis Senshinia comme application Téléphone par défaut.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    when {
+                        wakeWordEnabled -> "Senshin écoute le mot de réveil localement."
+                        !wakeModelReady -> "Le modèle vocal français doit être installé une seule fois."
+                        !assistantEnabled -> "Sélectionne Senshinia comme assistant Android pour l'écoute en arrière-plan."
+                        else -> "Le modèle est prêt. Active l'écoute pour réveiller Senshin sans toucher le téléphone."
+                    },
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 13.sp
                 )
-                Button(onClick = onSetDefaultDialer, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (dialerEnabled) "Gérer l'application Téléphone par défaut" else "Définir Senshinia comme application Téléphone")
+                if (!wakeModelReady) {
+                    Button(
+                        onClick = onDownloadModel,
+                        enabled = !modelDownloading,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (modelDownloading) "Installation en cours…" else "Installer le modèle vocal")
+                    }
                 }
-                Text("L'accès aux appels nécessite aussi l'autorisation Téléphone. Android te la demandera au premier appel.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(
+                    Modifier.fillMaxWidth(),
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Écoute du mot « Senshin »", color = Color.White, fontWeight = FontWeight.Medium)
+                        Text("Écoute locale, désactivable à tout moment", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                    }
+                    Switch(
+                        checked = wakeWordEnabled,
+                        onCheckedChange = onToggleWakeWord,
+                        enabled = wakeModelReady && assistantEnabled
+                    )
+                }
+                OutlinedButton(onClick = onSetAssistant, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (assistantEnabled) "Assistant Android configuré" else "Définir Senshinia comme assistant")
+                }
+                Text(
+                    "Sur POCO, le raccourci système habituel est l'appui maintenu sur Marche/Arrêt. Le double appui des écouteurs est géré séparément.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 11.sp
+                )
             }
         }
 
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Numéros d'urgence", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text("Senshinia demande une confirmation vocale avant de lancer un appel.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Card(
+            Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF141D2A)),
+            shape = RoundedCornerShape(20.dp)
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("TÉLÉPHONE", color = Color.White, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text(
+                    if (dialerEnabled) "Senshinia gère le téléphone par défaut."
+                    else "Ouvre le composeur Senshin et ses contacts. Pour recevoir les appels dans Senshin, définis-la comme application Téléphone.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 12.sp
+                )
+                Button(onClick = onOpenPhone, modifier = Modifier.fillMaxWidth()) {
+                    Text("Ouvrir le téléphone Senshin")
+                }
+                if (!dialerEnabled) {
+                    OutlinedButton(onClick = onSetDefaultDialer, modifier = Modifier.fillMaxWidth()) {
+                        Text("Définir Senshinia comme téléphone par défaut")
+                    }
+                }
+            }
+        }
+
+        Card(
+            Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF141D2A)),
+            shape = RoundedCornerShape(20.dp)
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("URGENCES", color = Color.White, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text("Senshin demande une confirmation avant de lancer un appel.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     OutlinedButton(onClick = { onDial("17") }, modifier = Modifier.weight(1f)) { Text("Police · 17") }
                     OutlinedButton(onClick = { onDial("112") }, modifier = Modifier.weight(1f)) { Text("Secours · 112") }
@@ -1873,68 +1813,16 @@ private fun ToolsPage(
             }
         }
 
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("Mode réveil « Senshinia »", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text(
-                    when {
-                        wakeWordEnabled -> "Le détecteur vocal local est activé. Une notification reste visible pendant l'écoute."
-                        !wakeModelReady -> "Télécharge d'abord le modèle français (environ 41 Mo, une seule fois)."
-                        !assistantEnabled -> "Le rôle Assistant Android est nécessaire pour maintenir l'écoute en arrière-plan."
-                        else -> "Le modèle est prêt. Active le mode réveil pour dire « Senshinia » écran verrouillé."
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-                if (!wakeModelReady) {
-                    Button(onClick = onDownloadModel, enabled = !modelDownloading, modifier = Modifier.fillMaxWidth()) {
-                        Text(if (modelDownloading) "Téléchargement en cours…" else "Télécharger le modèle français")
-                    }
-                }
-                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Écoute locale", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
-                        Text("Désactivable à tout moment", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-                    }
-                    Switch(checked = wakeWordEnabled, onCheckedChange = onToggleWakeWord, enabled = wakeModelReady && assistantEnabled)
-                }
-                OutlinedButton(onClick = onSetAssistant, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (assistantEnabled) "Assistant Android activé" else "Définir Senshinia comme assistant Android")
-                }
-                Text(
-                    "Sur POCO/HyperOS, le geste documenté est un appui maintenu environ 0,5 seconde : Paramètres > Paramètres supplémentaires > Raccourcis gestuels > Lancer l'assistant numérique > activer « Appuyer et maintenir le bouton Marche/Arrêt ». Le double appui n'est pas le raccourci Assistant standard.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("Application Téléphone", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text(
-                    "Senshin n'a pas besoin d'être ton application Téléphone par défaut. Après ta confirmation vocale, le numéro est envoyé à une application Téléphone externe.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                )
-            }
-        }
-
         OutlinedButton(onClick = onShareLocation, modifier = Modifier.fillMaxWidth()) {
-            Text("Partager volontairement ma position")
+            Text("Partager ma position")
         }
-        OutlinedButton(onClick = onOpenAppInfo, modifier = Modifier.fillMaxWidth()) {
-            Text("Ouvrir les réglages Android de Senshinia")
+        TextButton(onClick = onOpenAppInfo, modifier = Modifier.fillMaxWidth()) {
+            Text("Réglages Android de Senshinia")
         }
-        Text(
-            "Les notes et contacts restent chiffrés sur le téléphone. Les appels et commandes vocales doivent être vérifiés sur l'appareil avant utilisation en service.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
-        )
     }
 }
 
-private fun openChatGpt(context: Context): Boolean {
+private fun openChatGpt(private fun openChatGpt(context: Context): Boolean {
     return try {
         val launchIntent = context.packageManager.getLaunchIntentForPackage("com.openai.chatgpt")
         if (launchIntent != null) {

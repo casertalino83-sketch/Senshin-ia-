@@ -2,7 +2,7 @@
 
 ## Version
 
-- Version de travail : **1.3.1**
+- Version de travail : **1.4.0**
 - Application de test : `fr.senshin.ia.preview`
 - Nom affiché sous l'icône : **Senshinia**
 - Application de diffusion : `fr.senshin.ia`
@@ -182,3 +182,14 @@ Sur POCO/HyperOS, le geste documenté de lancement de l'assistant avec le bouton
 - Variantes de commande ajoutées : « démarre mes rondes », « active mes rondes », « arrête mes rondes », « stoppe mes rondes ».
 - Les formulations « appelle la police ... » ciblent le 17, sauf présence explicite de « municipale », qui continue de pointer vers le contact local enregistré.
 - Version : 1.3.1 (versionCode 23).
+
+
+## Version 1.4.0 — interface épurée et contacts unifiés
+
+- Suppression des contacts professionnels et personnels séparés dans les paramètres. Les anciens doublons de contacts stockés par Senshinia sont effacés lors de l'ouverture de cette version ; les contacts du téléphone ne sont pas modifiés.
+- La reconnaissance vocale des noms et des contacts spéciaux (PC, police municipale) utilise désormais uniquement le répertoire Android, avec demande de permission au moment où cela devient utile.
+- Les contacts manuels restent accessibles dans l'activité Téléphone Senshinia, avec recherche, clavier et composition.
+- Les urgences 17, 112, 18 et 15 restent disponibles.
+- Accueil retravaillé : thème sombre, œil Senshin rouge comme bouton vocal central, état et dernière réponse présentés dans deux panneaux compacts.
+- Paramètres simplifiés autour du mains libres, du téléphone, des urgences et du partage de position.
+- Version : `1.4.0` (`versionCode 24`).

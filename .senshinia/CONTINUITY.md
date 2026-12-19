@@ -52,3 +52,13 @@ Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. I
 - GitHub Actions run `50471817172` : succès.
 - Artefact `senshin-ia-preview-debug-apk`, ID `17303351989`.
 - APK contrôlé : `app-debug.apk`, SHA-256 `b8f2b88e16be59089cf2b42b2b6020c3925b8fb4231c1cf15e3c5e7bc25b4080`.
+
+
+## Version 1.4.0 — simplification UI / contacts unifiés
+- Contacts personnalisés professionnels/personnels retirés de la page Paramètres et anciennes copies chiffrées supprimées lors de l'ouverture de l'application. Le carnet de contacts Android du téléphone n'est pas touché.
+- Recherche vocale des contacts, du PC et de la police municipale effectuée dans le carnet Android uniquement.
+- L'autorisation Contacts est demandée lorsque la première commande d'appel par nom en a besoin.
+- Contacts manuels et pavé numérique conservés dans le Téléphone Senshin.
+- Paramètres essentiels uniquement : mains libres, rôle téléphone, numéros d'urgence, partage de position.
+- Accueil visuel sombre futuriste avec œil Senshin rouge comme bouton vocal.
+- Version cible : 1.4.0 / versionCode 24.

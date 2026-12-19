@@ -10,8 +10,8 @@ Dernière mise à jour : 19 décembre 2026
 - Après chaque changement : lancer le workflow Android, lire les journaux, corriger tout échec, vérifier l'APK et actualiser ce fichier ainsi que le README.
 
 ## Version visée par ce changement
-- Version : **1.3.1**
-- `versionCode` : **23**
+- Version : **1.4.0**
+- `versionCode` : **24**
 - Variante de test : `fr.senshin.ia.preview`
 - CI : workflow `.github/workflows/android.yml`, déclenché sur chaque push à `android-native`.
 
@@ -80,3 +80,14 @@ Dernière mise à jour : 19 décembre 2026
 - Artefact de test : `senshin-ia-preview-debug-apk`, ID `17303351989`.
 - APK contrôlé : archive ZIP valide, fichier `app-debug.apk` présent ; SHA-256 `b8f2b88e16be59089cf2b42b2b6020c3925b8fb4231c1cf15e3c5e7bc25b4080`.
 - La compilation ne remplace pas les essais réels du POCO (réveil, bruit micro, appels et gestes écouteurs).
+
+
+## Version 1.4.0 — simplification des contacts et nouvelle interface
+- Suppression de l'éditeur/listes de contacts professionnels, personnels et répertoire complet depuis Paramètres.
+- Les anciennes copies locales de contacts professionnels/personnels sont effacées à l'ouverture de la version 1.4.0 ; les contacts Android du téléphone ne sont ni modifiés ni supprimés.
+- Les appels à la voix recherchent les noms dans le répertoire Android uniquement. L'autorisation Contacts est demandée à la première commande nécessitant un contact ; le répertoire est rechargé au retour de l'activité Téléphone.
+- Les contacts et le pavé numérique restent dans SenshinDialerActivity, accessible depuis l'onglet Téléphone. Les appels externes peuvent passer par Senshinia si le rôle Téléphone par défaut est accordé.
+- Les raccourcis d'urgences restent dans les paramètres.
+- Accueil futuriste épuré : thème sombre, œil Senshin rouge cliquable, état et dernière réponse ; navigation et fonctions rondes/notes conservées.
+- Paramètres réduits à mains libres, téléphone, urgences, partage de position et réglages Android.
+- Version 1.4.0 / versionCode 24. Tests matériels encore requis sur POCO X7 Pro.
