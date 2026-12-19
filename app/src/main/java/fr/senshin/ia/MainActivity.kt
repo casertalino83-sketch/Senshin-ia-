@@ -70,7 +70,6 @@ private const val SECURE_NOTES = "notes_gcm"
 private const val SECURE_CONTACTS = "contacts_gcm"
 private const val SECURE_PERSONAL_CONTACTS = "personal_contacts_gcm"
 private const val KEY_WAKE_ENABLED = "wake_word_enabled"
-private const val KEY_CONTACTS_PROMPTED = "phone_contacts_permission_prompted"
 private const val NOTES_KEY_ALIAS = "senshin_local_vault_v1"
 private var ttsLanguageReady = false
 
@@ -81,8 +80,6 @@ data class QuickNote(
     val eventAt: Long = createdAt,
     val eventTimeExplicit: Boolean = false
 )
-data class WorkContact(val id: Long, val name: String, val phone: String)
-data class PersonalContact(val id: Long, val name: String, val phone: String)
 private data class PhoneBookContact(val id: Long, val name: String, val phone: String)
 private data class PendingCall(val number: String, val label: String, val emergency: Boolean)
 private data class ChatMessage(val fromUser: Boolean, val text: String)
@@ -222,6 +219,7 @@ private fun SenshinScreen(context: Context) {
     var phoneContactsAccessGranted by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED)
     }
+    var pendingContactCommand by remember { mutableStateOf("") }
     val notes = remember { mutableStateListOf<QuickNote>().apply { addAll(loadNotes(context)) } }
     val chat = remember {
         mutableStateListOf(ChatMessage(false, "Bonjour. Je suis Senshin. Je peux gérer tes rondes, tes notes et quelques commandes vocales."))
@@ -379,13 +377,22 @@ private fun SenshinScreen(context: Context) {
         phoneContactsAccessGranted = granted
         if (granted) {
             phoneBookContacts = loadPhoneBookContacts(context)
-            status = "Accès au répertoire autorisé : ${phoneBookContacts.size} contacts avec numéro sont disponibles dans Senshin."
+            status = if (pendingContactCommand.isNotBlank()) {
+                "Répertoire prêt. Je recherche le contact demandé."
+            } else {
+                "Répertoire du téléphone connecté : ${phoneBookContacts.size} contacts avec numéro."
+            }
+            if (pendingContactCommand.isBlank()) {
+                chat.add(ChatMessage(false, status))
+                speak(status)
+            }
         } else {
             phoneBookContacts = emptyList()
-            status = "Accès au répertoire refusé. Les appels par nom ne sont pas disponibles tant que l'autorisation n'est pas accordée."
+            pendingContactCommand = ""
+            status = "Accès au répertoire refusé. Aucun appel n'a été lancé."
+            chat.add(ChatMessage(false, status))
+            speak(status)
         }
-        chat.add(ChatMessage(false, status))
-        speak(status)
     }
     fun confirmPendingCall() {
         val target = pendingCall ?: return
@@ -411,7 +418,7 @@ private fun SenshinScreen(context: Context) {
         chat.add(ChatMessage(false, status))
         speak(status)
     }
-    fun startRounds() {    fun startRounds() {
+    fun startRounds() {
         prefs.edit().putInt(KEY_INTERVAL, interval).putInt(KEY_ADVANCE, advance)
             .putBoolean(KEY_ACTIVE, true).apply()
         scheduleFirstRound(context, interval, advance)
@@ -468,9 +475,9 @@ private fun SenshinScreen(context: Context) {
         )
         if (asksMunicipalPolice) {
             if (!phoneContactsAccessGranted) {
-                status = "Autorise l'accès à tes contacts pour que je retrouve la police municipale enregistrée sur ce téléphone."
+                pendingContactCommand = message
+                status = "Autorise l'accès à tes contacts pour retrouver la police municipale enregistrée."
                 chat.add(ChatMessage(false, status))
-                speak(status)
                 contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
                 return
             }
@@ -518,9 +525,9 @@ private fun SenshinScreen(context: Context) {
         }
 
         if (command.startsWith("appelle ") && !phoneContactsAccessGranted) {
-            status = "Autorise l'accès à tes contacts pour que je puisse appeler le nom demandé."
+            pendingContactCommand = message
+            status = "Autorise l'accès à tes contacts pour trouver le nom demandé."
             chat.add(ChatMessage(false, status))
-            speak(status)
             contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
             return
         }
@@ -870,6 +877,14 @@ private fun SenshinScreen(context: Context) {
 
     val latestProcessMessage by rememberUpdatedState<(String, Boolean, List<String>, Float?) -> Unit> { raw, fromVoice, alternatives, confidence ->
         processMessage(raw, fromVoice, alternatives, confidence)
+    }
+    LaunchedEffect(pendingContactCommand, phoneContactsAccessGranted) {
+        if (phoneContactsAccessGranted && pendingContactCommand.isNotBlank()) {
+            val request = pendingContactCommand
+            pendingContactCommand = ""
+            kotlinx.coroutines.delay(150)
+            latestProcessMessage(request, true, emptyList(), null)
+        }
     }
     var isListening by remember { mutableStateOf(false) }
     val speechRecognizer = remember {
@@ -1778,8 +1793,8 @@ private fun ToolsPage(
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("TÉLÉPHONE", color = Color.White, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                 Text(
-                    if (dialerEnabled) "Senshinia gère le téléphone par défaut."
-                    else "Ouvre le composeur Senshin et ses contacts. Pour recevoir les appels dans Senshin, définis-la comme application Téléphone.",
+                    if (dialerEnabled) "Senshinia est ton application Téléphone. Les appels lancés depuis tes contacts utilisent son écran d'appel."
+                    else "Pour que les appels lancés depuis les contacts de ton téléphone utilisent Senshinia, définis-la comme application Téléphone par défaut.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 12.sp
                 )
@@ -2041,66 +2056,6 @@ private fun persistNotes(context: Context, notes: List<QuickNote>): Boolean {
     context.getSharedPreferences(SECURE_PREFS, Context.MODE_PRIVATE)
         .edit().putString(SECURE_NOTES, encrypted).apply()
     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().remove(KEY_NOTES).apply()
-    return true
-}
-
-private fun loadWorkContacts(context: Context): List<WorkContact> {
-    val secure = context.getSharedPreferences(SECURE_PREFS, Context.MODE_PRIVATE)
-    val encrypted = secure.getString(SECURE_CONTACTS, null)
-    if (encrypted != null) {
-        val raw = decryptLocalValue(encrypted) ?: return emptyList()
-        return try {
-            val array = JSONArray(raw)
-            (0 until array.length()).map { i ->
-                val item = array.getJSONObject(i)
-                WorkContact(item.getLong("id"), item.getString("name"), item.getString("phone"))
-            }
-        } catch (_: Exception) { emptyList() }
-    }
-    val legacyPrefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-    val legacyName = legacyPrefs.getString("trust_contact_name", "").orEmpty().trim()
-    val legacyPhone = legacyPrefs.getString("trust_contact_phone", "").orEmpty().trim()
-    if (legacyName.isBlank() || legacyPhone.isBlank()) return emptyList()
-    val migrated = listOf(WorkContact(System.currentTimeMillis(), legacyName, legacyPhone))
-    if (persistWorkContacts(context, migrated)) {
-        legacyPrefs.edit().remove("trust_contact_name").remove("trust_contact_phone").apply()
-    }
-    return migrated
-}
-
-private fun persistWorkContacts(context: Context, contacts: List<WorkContact>): Boolean {
-    val array = JSONArray()
-    contacts.forEach { contact ->
-        array.put(JSONObject().put("id", contact.id).put("name", contact.name).put("phone", contact.phone))
-    }
-    val encrypted = encryptLocalValue(array.toString()) ?: return false
-    context.getSharedPreferences(SECURE_PREFS, Context.MODE_PRIVATE)
-        .edit().putString(SECURE_CONTACTS, encrypted).apply()
-    return true
-}
-
-private fun loadPersonalContacts(context: Context): List<PersonalContact> {
-    val secure = context.getSharedPreferences(SECURE_PREFS, Context.MODE_PRIVATE)
-    val encrypted = secure.getString(SECURE_PERSONAL_CONTACTS, null) ?: return emptyList()
-    val raw = decryptLocalValue(encrypted) ?: return emptyList()
-    return try {
-        val array = JSONArray(raw)
-        (0 until array.length()).map { i ->
-            val item = array.getJSONObject(i)
-            PersonalContact(item.getLong("id"), item.getString("name"), item.getString("phone"))
-        }.take(10)
-    } catch (_: Exception) { emptyList() }
-}
-
-private fun persistPersonalContacts(context: Context, contacts: List<PersonalContact>): Boolean {
-    if (contacts.size > 10) return false
-    val array = JSONArray()
-    contacts.forEach { contact ->
-        array.put(JSONObject().put("id", contact.id).put("name", contact.name).put("phone", contact.phone))
-    }
-    val encrypted = encryptLocalValue(array.toString()) ?: return false
-    context.getSharedPreferences(SECURE_PREFS, Context.MODE_PRIVATE)
-        .edit().putString(SECURE_PERSONAL_CONTACTS, encrypted).apply()
     return true
 }
 

@@ -91,3 +91,12 @@ Dernière mise à jour : 19 décembre 2026
 - Accueil futuriste épuré : thème sombre, œil Senshin rouge cliquable, état et dernière réponse ; navigation et fonctions rondes/notes conservées.
 - Paramètres réduits à mains libres, téléphone, urgences, partage de position et réglages Android.
 - Version 1.4.0 / versionCode 24. Tests matériels encore requis sur POCO X7 Pro.
+
+
+## Correctifs 1.4.0 — compilation et appels mains libres
+- Correction du doublon de déclaration startRounds() repéré dans le premier commit 1.4.0.
+- Retrait des anciens modèles et helpers de stockage des contacts professionnels/personnels ; le répertoire Android est l'unique source de contacts pour les appels vocaux.
+- Quand Android demande READ_CONTACTS au premier appel par nom, la phrase originale est conservée et automatiquement rejouée si l'autorisation est accordée.
+- Si l'autorisation est refusée, Senshin confirme qu'aucun appel n'a été lancé.
+- ROLE_DIALER reste nécessaire pour qu'un appel lancé depuis l'application Contacts du téléphone soit pris en charge par l'écran d'appel Senshinia.
+- Version : 1.4.0 / versionCode 24.

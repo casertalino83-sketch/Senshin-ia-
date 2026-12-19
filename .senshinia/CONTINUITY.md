@@ -62,3 +62,10 @@ Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. I
 - Paramètres essentiels uniquement : mains libres, rôle téléphone, numéros d'urgence, partage de position.
 - Accueil visuel sombre futuriste avec œil Senshin rouge comme bouton vocal.
 - Version cible : 1.4.0 / versionCode 24.
+
+
+## Correctifs de livraison 1.4.0
+- Répare le doublon de déclaration startRounds() avant compilation.
+- Supprime les anciennes fonctions de contacts professionnels/personnels spécifiques à Senshinia.
+- Les commandes d'appel par nom sont sauvegardées pendant la demande READ_CONTACTS et rejouées automatiquement après autorisation.
+- ROLE_DIALER est requis pour que les appels lancés depuis l'application Contacts native utilisent l'interface d'appel Senshinia.

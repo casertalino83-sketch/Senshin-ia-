@@ -193,3 +193,9 @@ Sur POCO/HyperOS, le geste documenté de lancement de l'assistant avec le bouton
 - Accueil retravaillé : thème sombre, œil Senshin rouge comme bouton vocal central, état et dernière réponse présentés dans deux panneaux compacts.
 - Paramètres simplifiés autour du mains libres, du téléphone, des urgences et du partage de position.
 - Version : `1.4.0` (`versionCode 24`).
+
+
+### Fiabilité appels par contact — 1.4.0
+- La demande vocale « appelle [nom] » est conservée pendant le dialogue de permission Android, puis reprise automatiquement si READ_CONTACTS est accordé.
+- Les helpers de contacts spécifiques à Senshinia ont été retirés : les noms et numéros proviennent exclusivement du carnet Android.
+- Senshinia doit être définie comme application Téléphone par défaut pour gérer les appels lancés depuis l'application Contacts native.
