@@ -322,6 +322,38 @@ private fun SenshinScreen(context: Context) {
         chat.add(ChatMessage(false, status))
         speak(status)
     }
+    fun addPersonalContact() {
+        val name = personalContactNameInput.trim()
+        val phone = personalContactPhoneInput.trim()
+        if (personalContacts.size >= 3) {
+            status = "Tu as déjà tes trois contacts personnels. Supprime-en un pour le remplacer."
+            speak(status)
+            return
+        }
+        if (name.isBlank() || phone.filter(Char::isDigit).length < 3) {
+            status = "Renseigne un nom et un numéro valide."
+            speak(status)
+            return
+        }
+        if (personalContacts.any { it.name.equals(name, ignoreCase = true) || it.phone == phone }) {
+            status = "Ce contact personnel est déjà enregistré."
+            speak(status)
+            return
+        }
+        val contact = PersonalContact(System.currentTimeMillis(), name, phone)
+        personalContacts.add(contact)
+        if (!persistPersonalContacts(context, personalContacts)) {
+            personalContacts.remove(contact)
+            status = "Échec du chiffrement local. Le contact personnel n'a pas été enregistré."
+            speak(status)
+            return
+        }
+        personalContactNameInput = ""
+        personalContactPhoneInput = ""
+        status = "Contact personnel $name enregistré sur ce téléphone."
+        chat.add(ChatMessage(false, status))
+        speak(status)
+    }
     fun startRounds() {
         prefs.edit().putInt(KEY_INTERVAL, interval).putInt(KEY_ADVANCE, advance)
             .putBoolean(KEY_ACTIVE, true).apply()
@@ -387,7 +419,10 @@ private fun SenshinScreen(context: Context) {
             val name = it.name.lowercase(Locale.FRANCE)
             name.contains("pc") || name.contains("poste de contrôle") || name.contains("poste de controle")
         }
-        val namedContact = contacts.firstOrNull {
+        val namedWorkContact = contacts.firstOrNull {
+            command.startsWith("appelle ") && command.contains(it.name.lowercase(Locale.FRANCE))
+        }
+        val namedPersonalContact = personalContacts.firstOrNull {
             command.startsWith("appelle ") && command.contains(it.name.lowercase(Locale.FRANCE))
         }
         when {
@@ -414,7 +449,8 @@ private fun SenshinScreen(context: Context) {
                 }
             }
 
-            namedContact != null -> requestCall(namedContact.phone, namedContact.name)
+            namedWorkContact != null -> requestCall(namedWorkContact.phone, namedWorkContact.name)
+            namedPersonalContact != null -> requestCall(namedPersonalContact.phone, namedPersonalContact.name)
 
             command.startsWith("appelle") && (
                 command.contains("police") || command.contains("forces de l'ordre") ||
@@ -512,6 +548,14 @@ private fun SenshinScreen(context: Context) {
             command.contains("ouvre les rondes") || command.contains("ouvre mes rondes") -> {
                 selectedTab = SenshinTab.ROUNDS
                 status = "Page des rondes ouverte."
+                chat.add(ChatMessage(false, status))
+                speak(status)
+            }
+
+            command.contains("ouvre les contacts") || command.contains("ouvre le répertoire") ||
+                command.contains("ouvre mon répertoire") -> {
+                openPhoneContacts(context)
+                status = "J'ouvre les contacts habituels du téléphone. Les appels continueront à passer par Senshinia."
                 chat.add(ChatMessage(false, status))
                 speak(status)
             }
