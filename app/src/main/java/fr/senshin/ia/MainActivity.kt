@@ -11,7 +11,6 @@ import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
 import android.provider.ContactsContract
-import android.telecom.TelecomManager
 import android.util.Base64
 import android.security.keystore.KeyGenParameterSpec
 import android.security.keystore.KeyProperties
@@ -62,6 +61,7 @@ private const val SECURE_NOTES = "notes_gcm"
 private const val SECURE_CONTACTS = "contacts_gcm"
 private const val SECURE_PERSONAL_CONTACTS = "personal_contacts_gcm"
 private const val KEY_WAKE_ENABLED = "wake_word_enabled"
+private const val KEY_CONTACTS_PROMPTED = "phone_contacts_permission_prompted"
 private const val NOTES_KEY_ALIAS = "senshin_local_vault_v1"
 private var ttsLanguageReady = false
 
@@ -74,6 +74,7 @@ data class QuickNote(
 )
 data class WorkContact(val id: Long, val name: String, val phone: String)
 data class PersonalContact(val id: Long, val name: String, val phone: String)
+private data class PhoneBookContact(val id: Long, val name: String, val phone: String)
 private data class PendingCall(val number: String, val label: String, val emergency: Boolean)
 private data class ChatMessage(val fromUser: Boolean, val text: String)
 private enum class SenshinTab(val title: String, val symbol: String) {
@@ -206,6 +207,10 @@ private fun SenshinScreen(context: Context) {
     var pendingCall by remember { mutableStateOf<PendingCall?>(null) }
     val contacts = remember { mutableStateListOf<WorkContact>().apply { addAll(loadWorkContacts(context)) } }
     val personalContacts = remember { mutableStateListOf<PersonalContact>().apply { addAll(loadPersonalContacts(context)) } }
+    var phoneBookContacts by remember { mutableStateOf(loadPhoneBookContacts(context)) }
+    var phoneContactsAccessGranted by remember {
+        mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED)
+    }
     val notes = remember { mutableStateListOf<QuickNote>().apply { addAll(loadNotes(context)) } }
     val chat = remember {
         mutableStateListOf(ChatMessage(false, "Bonjour. Je suis Senshin. Je peux gérer tes rondes, tes notes et quelques commandes vocales."))
@@ -298,36 +303,25 @@ private fun SenshinScreen(context: Context) {
         }
     }
 
-    val callPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        val target = pendingCall
-        if (target == null) {
-            status = "Aucun appel en attente."
-        } else if (granted) {
-            pendingCall = null
-            val started = placePhoneCall(context, target.number)
-            status = if (started) "Appel lancé vers ${target.label}." else "Le composeur Téléphone s'est ouvert pour ${target.label}. Vérifie le numéro puis valide l'appel."
-        } else if (target.emergency) {
-            pendingCall = null
-            status = "Autorisation manquante. J'ouvre le composeur système ; valide l'appel après vérification."
-            openDialer(context, target.number)
+    val contactsPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        phoneContactsAccessGranted = granted
+        if (granted) {
+            phoneBookContacts = loadPhoneBookContacts(context)
+            status = "Accès au répertoire autorisé : ${phoneBookContacts.size} contacts avec numéro sont disponibles dans Senshin."
         } else {
-            pendingCall = null
-            status = "Autorisation d'appel refusée. Aucun appel n'a été lancé."
+            phoneBookContacts = emptyList()
+            status = "Accès aux contacts refusé. Les contacts ajoutés manuellement restent disponibles."
         }
         chat.add(ChatMessage(false, status))
         speak(status)
     }
     fun confirmPendingCall() {
         val target = pendingCall ?: return
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED) {
-            pendingCall = null
-            val started = placePhoneCall(context, target.number)
-            status = if (started) "Appel lancé vers ${target.label}." else "Le composeur Téléphone s'est ouvert pour ${target.label}. Vérifie le numéro puis valide l'appel."
-            chat.add(ChatMessage(false, status))
-            speak(status)
-        } else {
-            callPermissionLauncher.launch(Manifest.permission.CALL_PHONE)
-        }
+        pendingCall = null
+        openDialer(context, target.number)
+        status = "J'ouvre ton application Téléphone habituelle pour ${target.label}. Vérifie le numéro puis appuie sur Appeler."
+        chat.add(ChatMessage(false, status))
+        speak(status)
     }
     fun requestCall(number: String, label: String) {
         val digits = number.filter(Char::isDigit)
@@ -470,6 +464,10 @@ private fun SenshinScreen(context: Context) {
         val namedPersonalContact = personalContacts.firstOrNull {
             command.startsWith("appelle ") && command.contains(it.name.lowercase(Locale.FRANCE))
         }
+        val requestedContactName = command.removePrefix("appelle").trim()
+        val namedPhoneBookContact = if (command.startsWith("appelle ")) {
+            phoneBookContacts.firstOrNull { contactNameMatches(requestedContactName, it.name) }
+        } else null
         when {
             command.startsWith("note ") || command == "note" ||
                 command.startsWith("note que ") || command.startsWith("note moi ") ||
@@ -496,6 +494,19 @@ private fun SenshinScreen(context: Context) {
 
             namedWorkContact != null -> requestCall(namedWorkContact.phone, namedWorkContact.name)
             namedPersonalContact != null -> requestCall(namedPersonalContact.phone, namedPersonalContact.name)
+            namedPhoneBookContact != null -> requestCall(namedPhoneBookContact.phone, namedPhoneBookContact.name)
+
+            command.startsWith("appelle ") && !phoneContactsAccessGranted -> {
+                status = "Je n'ai pas accès à ton répertoire. Autorise Contacts dans les paramètres de Senshin, puis répète le nom."
+                chat.add(ChatMessage(false, status))
+                speak(status)
+            }
+
+            command.startsWith("appelle ") -> {
+                status = "Je ne trouve pas ce nom dans tes contacts. Vérifie le nom enregistré dans ton téléphone."
+                chat.add(ChatMessage(false, status))
+                speak(status)
+            }
 
             command.startsWith("appelle") && (
                 command.contains("police") || command.contains("forces de l'ordre") ||
@@ -600,7 +611,7 @@ private fun SenshinScreen(context: Context) {
             command.contains("ouvre les contacts") || command.contains("ouvre le répertoire") ||
                 command.contains("ouvre mon répertoire") -> {
                 openPhoneContacts(context)
-                status = "J'ouvre les contacts habituels du téléphone. Les appels continueront à passer par Senshinia."
+                status = "J'ouvre l'application Contacts habituelle. Les appels seront ensuite passés par ton application Téléphone."
                 chat.add(ChatMessage(false, status))
                 speak(status)
             }
@@ -713,16 +724,6 @@ private fun SenshinScreen(context: Context) {
             try { speechRecognizer?.cancel(); speechRecognizer?.destroy() } catch (_: Exception) { }
         }
     }
-    val dialerRoleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        val roleManager = if (Build.VERSION.SDK_INT >= 29) context.getSystemService(RoleManager::class.java) else null
-        status = if (roleManager?.isRoleHeld(RoleManager.ROLE_DIALER) == true) {
-            "Senshin est maintenant l'application Téléphone par défaut. Les appels seront gérés par Senshin."
-        } else {
-            "Android ou HyperOS a refusé le rôle Téléphone. Ouvre les réglages de Senshin et vérifie les paramètres restreints, puis réessaie."
-        }
-        chat.add(ChatMessage(false, status))
-        speak(status)
-    }
     val assistantRoleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         val roleManager = if (Build.VERSION.SDK_INT >= 29) context.getSystemService(RoleManager::class.java) else null
         assistantRoleEnabled = roleManager?.isRoleHeld(RoleManager.ROLE_ASSISTANT) == true
@@ -744,40 +745,6 @@ private fun SenshinScreen(context: Context) {
             )
         } catch (_: Exception) {
             status = "Impossible d'ouvrir la fiche de Senshin dans les paramètres."
-            speak(status)
-        }
-    }
-    fun requestDialerRole() {
-        if (Build.VERSION.SDK_INT >= 29) {
-            try {
-                val roleManager = context.getSystemService(RoleManager::class.java)
-                when {
-                    roleManager == null -> {
-                        status = "Le gestionnaire de rôles Android est indisponible sur ce téléphone."
-                        speak(status)
-                        openAppInfo()
-                    }
-                    roleManager.isRoleHeld(RoleManager.ROLE_DIALER) -> {
-                        status = "Senshin est déjà l'application Téléphone par défaut."
-                        speak(status)
-                    }
-                    roleManager.isRoleAvailable(RoleManager.ROLE_DIALER) -> {
-                        dialerRoleLauncher.launch(roleManager.createRequestRoleIntent(RoleManager.ROLE_DIALER))
-                    }
-                    else -> {
-                        status = "Le rôle Téléphone n'est pas proposé par HyperOS. Ouvre les paramètres des applications par défaut."
-                        speak(status)
-                        try { context.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS)) }
-                        catch (_: Exception) { openAppInfo() }
-                    }
-                }
-            } catch (_: Exception) {
-                status = "Android n'a pas ouvert la demande du rôle Téléphone. Ouvre les réglages de Senshin puis réessaie."
-                speak(status)
-                openAppInfo()
-            }
-        } else {
-            status = "Le choix de l'application Téléphone par défaut nécessite Android 10 ou plus."
             speak(status)
         }
     }
@@ -894,6 +861,15 @@ private fun SenshinScreen(context: Context) {
         }
     }
 
+    LaunchedEffect(Unit) {
+        if (!phoneContactsAccessGranted && !prefs.getBoolean(KEY_CONTACTS_PROMPTED, false)) {
+            prefs.edit().putBoolean(KEY_CONTACTS_PROMPTED, true).apply()
+            contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+        }
+    }
+    LaunchedEffect(resumeCounter, phoneContactsAccessGranted) {
+        if (phoneContactsAccessGranted) phoneBookContacts = loadPhoneBookContacts(context)
+    }
     LaunchedEffect(voiceRequestToken) {
         if (voiceRequestToken > 0) {
             // Every headset/assistant launch returns to the actual Senshin home screen,
@@ -1021,6 +997,8 @@ private fun SenshinScreen(context: Context) {
                     contactName = contactNameInput,
                     contactPhone = contactPhoneInput,
                     personalContacts = personalContacts,
+                    phoneBookContacts = phoneBookContacts,
+                    phoneContactsAccessGranted = phoneContactsAccessGranted,
                     personalContactName = personalContactNameInput,
                     personalContactPhone = personalContactPhoneInput,
                     dialNumber = dialNumber,
@@ -1057,10 +1035,23 @@ private fun SenshinScreen(context: Context) {
                         }
                     },
                     onOpenPhoneContacts = {
-                        if (openPhoneContacts(context)) {
-                            status = "Répertoire habituel du téléphone ouvert. Les appels seront toujours gérés par Senshinia."
-                        } else status = "Impossible d'ouvrir l'application Contacts du téléphone."
+                        if (phoneContactsAccessGranted) {
+                            phoneBookContacts = loadPhoneBookContacts(context)
+                            status = "Répertoire actualisé : ${phoneBookContacts.size} contacts avec numéro sont disponibles."
+                            openPhoneContacts(context)
+                        } else {
+                            contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+                        }
                     },
+                    onRequestPhoneContacts = {
+                        if (phoneContactsAccessGranted) {
+                            phoneBookContacts = loadPhoneBookContacts(context)
+                            status = "Répertoire actualisé : ${phoneBookContacts.size} contacts avec numéro."
+                            chat.add(ChatMessage(false, status))
+                            speak(status)
+                        } else contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+                    },
+                    onCallPhoneBookContact = { requestCall(it.phone, it.name) },
                     onDialNumberChange = { dialNumber = it.filter { ch -> ch.isDigit() || ch == '+' || ch == ' ' }.take(20) },
                     onDialDigit = { digit -> dialNumber = (dialNumber + digit).take(20) },
                     onClearDialNumber = { dialNumber = dialNumber.dropLast(1) },
@@ -1082,7 +1073,6 @@ private fun SenshinScreen(context: Context) {
                             } else openAssistantSettings()
                         } catch (_: Exception) { openAssistantSettings() }
                     },
-                    onSetDialer = { requestDialerRole() },
                     onOpenAppInfo = { openAppInfo() },
                     onToggleWakeWord = { setWakeWordEnabled(it) },
                     onDownloadModel = { startWakeModelDownload() }
@@ -1340,6 +1330,8 @@ private fun ToolsPage(
     contactName: String,
     contactPhone: String,
     personalContacts: List<PersonalContact>,
+    phoneBookContacts: List<PhoneBookContact>,
+    phoneContactsAccessGranted: Boolean,
     personalContactName: String,
     personalContactPhone: String,
     dialNumber: String,
@@ -1358,6 +1350,8 @@ private fun ToolsPage(
     onCallPersonalContact: (PersonalContact) -> Unit,
     onDeletePersonalContact: (PersonalContact) -> Unit,
     onOpenPhoneContacts: () -> Unit,
+    onRequestPhoneContacts: () -> Unit,
+    onCallPhoneBookContact: (PhoneBookContact) -> Unit,
     onDialNumberChange: (String) -> Unit,
     onDialDigit: (String) -> Unit,
     onClearDialNumber: () -> Unit,
@@ -1365,7 +1359,6 @@ private fun ToolsPage(
     onDial: (String) -> Unit,
     onShareLocation: () -> Unit,
     onSetAssistant: () -> Unit,
-    onSetDialer: () -> Unit,
     onOpenAppInfo: () -> Unit,
     onToggleWakeWord: (Boolean) -> Unit,
     onDownloadModel: () -> Unit
@@ -1437,11 +1430,43 @@ private fun ToolsPage(
             }
         }
 
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text("Répertoire complet du téléphone", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    if (phoneContactsAccessGranted) {
+                        "${phoneBookContacts.size} contacts avec numéro sont accessibles à Senshin pour les appels vocaux."
+                    } else {
+                        "Autorise l'accès à tes contacts pour que Senshin retrouve aussi ta famille et les numéros enregistrés dans le téléphone."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedButton(onClick = onRequestPhoneContacts, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (phoneContactsAccessGranted) "Actualiser le répertoire" else "Autoriser l'accès à tous mes contacts")
+                }
+                if (phoneContactsAccessGranted) {
+                    phoneBookContacts.take(8).forEach { contact ->
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically) {
+                            Column(Modifier.weight(1f)) {
+                                Text(contact.name, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Medium)
+                                Text(contact.phone, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                            TextButton(onClick = { onCallPhoneBookContact(contact) }) { Text("Appeler") }
+                        }
+                    }
+                    if (phoneBookContacts.size > 8) {
+                        Text("Les ${phoneBookContacts.size - 8} autres contacts restent accessibles par commande vocale.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                }
+            }
+        }
+
         OutlinedButton(onClick = onOpenPhoneContacts, modifier = Modifier.fillMaxWidth()) {
-            Text("Ouvrir les contacts habituels du téléphone")
+            Text("Ouvrir l'application Contacts habituelle")
         }
         Text(
-            "Tu peux continuer à utiliser l'application Contacts du téléphone. Lorsqu'un appel est lancé depuis un contact, Senshinia reste le gestionnaire d'appels par défaut.",
+            "Senshin retrouve tes contacts, puis ouvre ton application Téléphone habituelle. Senshinia ne remplace pas ton application d'appel.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant
         )
@@ -1522,16 +1547,13 @@ private fun ToolsPage(
         }
 
         Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Text("Application Téléphone", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
                 Text(
-                    "Senshinia reste l'application Téléphone par défaut. Ton application Contacts habituelle reste accessible pour composer et choisir un numéro.",
+                    "Senshin n'a pas besoin d'être ton application Téléphone par défaut. Après ta confirmation vocale, le numéro est envoyé à une application Téléphone externe.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-                OutlinedButton(onClick = onSetDialer, modifier = Modifier.fillMaxWidth()) {
-                    Text("Vérifier l'application Téléphone par défaut")
-                }
             }
         }
 
@@ -1600,35 +1622,40 @@ private fun shareNotes(context: Context, notes: List<QuickNote>) {
     catch (_: Exception) { }
 }
 
-private fun placePhoneCall(context: Context, number: String): Boolean {
-    val digits = number.filter(Char::isDigit)
-    val emergencyNumbers = setOf("15", "17", "18", "112", "114", "115", "119", "191", "196")
-    val roleManager = if (Build.VERSION.SDK_INT >= 29) context.getSystemService(RoleManager::class.java) else null
-    val isDefaultDialer = roleManager?.isRoleHeld(RoleManager.ROLE_DIALER) == true
-    if (digits in emergencyNumbers && !isDefaultDialer) {
-        openDialer(context, number)
-        return false
-    }
-    return try {
-        if (isDefaultDialer) {
-            val telecom = context.getSystemService(Context.TELECOM_SERVICE) as TelecomManager
-            telecom.placeCall(Uri.fromParts("tel", number, null), Bundle())
-        } else {
-            context.startActivity(Intent(Intent.ACTION_CALL, Uri.fromParts("tel", number, null)))
-        }
-        true
-    } catch (_: SecurityException) {
-        openDialer(context, number)
-        false
-    } catch (_: Exception) {
-        openDialer(context, number)
-        false
-    }
-}
-
 private fun openDialer(context: Context, number: String) {
     if (number.isBlank()) return
-    try { context.startActivity(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null))) } catch (_: Exception) { }
+    val dialIntent = Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null))
+        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    try {
+        // Never send the call back to Senshinia itself. Prefer the handset's actual
+        // phone app; when Senshinia currently owns ROLE_DIALER, offer external dialers.
+        val externalHandlers = context.packageManager
+            .queryIntentActivities(dialIntent, PackageManager.MATCH_DEFAULT_ONLY)
+            .filter { it.activityInfo.packageName != context.packageName }
+            .distinctBy { it.activityInfo.packageName }
+
+        when {
+            externalHandlers.isEmpty() -> context.startActivity(dialIntent)
+            externalHandlers.size == 1 -> {
+                val handler = externalHandlers.first().activityInfo
+                dialIntent.setClassName(handler.packageName, handler.name)
+                context.startActivity(dialIntent)
+            }
+            else -> {
+                val first = externalHandlers.first().activityInfo
+                val primary = Intent(dialIntent).setClassName(first.packageName, first.name)
+                val alternatives = externalHandlers.drop(1).map { resolve ->
+                    Intent(dialIntent).setClassName(resolve.activityInfo.packageName, resolve.activityInfo.name)
+                }.toTypedArray()
+                val chooser = Intent.createChooser(primary, "Choisir ton application Téléphone")
+                    .putExtra(Intent.EXTRA_INITIAL_INTENTS, alternatives)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                context.startActivity(chooser)
+            }
+        }
+    } catch (error: Exception) {
+        android.util.Log.e("SenshinPhone", "Impossible d'ouvrir une application Téléphone externe.", error)
+    }
 }
 
 private fun sharePosition(context: Context, onStatus: (String) -> Unit) {
@@ -1820,6 +1847,61 @@ private fun persistPersonalContacts(context: Context, contacts: List<PersonalCon
     context.getSharedPreferences(SECURE_PREFS, Context.MODE_PRIVATE)
         .edit().putString(SECURE_PERSONAL_CONTACTS, encrypted).apply()
     return true
+}
+
+private fun loadPhoneBookContacts(context: Context): List<PhoneBookContact> {
+    if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+        return emptyList()
+    }
+    val projection = arrayOf(
+        ContactsContract.CommonDataKinds.Phone.CONTACT_ID,
+        ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME,
+        ContactsContract.CommonDataKinds.Phone.NUMBER
+    )
+    return try {
+        val contacts = mutableListOf<PhoneBookContact>()
+        context.contentResolver.query(
+            ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+            projection,
+            null,
+            null,
+            "${ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME} COLLATE LOCALIZED ASC"
+        )?.use { cursor ->
+            val idColumn = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.CONTACT_ID)
+            val nameColumn = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+            val numberColumn = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.NUMBER)
+            while (cursor.moveToNext()) {
+                val id = cursor.getLong(idColumn)
+                val name = cursor.getString(nameColumn)?.trim().orEmpty()
+                val number = cursor.getString(numberColumn)?.trim().orEmpty()
+                if (name.isNotBlank() && number.filter(Char::isDigit).length >= 3) {
+                    contacts += PhoneBookContact(id, name, number)
+                }
+            }
+        }
+        contacts.distinctBy { "${it.id}:${it.phone.filter(Char::isDigit)}" }
+    } catch (error: Exception) {
+        android.util.Log.e("SenshinPhone", "Lecture du répertoire Android impossible.", error)
+        emptyList()
+    }
+}
+
+private fun normalizeContactName(value: String): String {
+    val decomposed = java.text.Normalizer.normalize(value.lowercase(Locale.FRANCE), java.text.Normalizer.Form.NFD)
+    return decomposed.replace(Regex("\\p{Mn}+"), "")
+        .replace(Regex("[^a-z0-9]+"), " ")
+        .trim()
+        .replace(Regex("\\s+"), " ")
+}
+
+private fun contactNameMatches(requestedName: String, storedName: String): Boolean {
+    val requested = normalizeContactName(requestedName)
+    val stored = normalizeContactName(storedName)
+    if (requested.isBlank() || stored.isBlank()) return false
+    if (requested == stored || requested.contains(stored) || stored.contains(requested)) return true
+    val requestedWords = requested.split(" ").filter { it.length >= 3 }
+    val storedWords = stored.split(" ").filter { it.length >= 3 }
+    return requestedWords.isNotEmpty() && requestedWords.any { it in storedWords }
 }
 
 private fun openPhoneContacts(context: Context): Boolean {
