@@ -155,13 +155,30 @@ private fun SenshinScreen(context: Context) {
     val chat = remember {
         mutableStateListOf(ChatMessage(false, "Bonjour. Je suis Senshin. Je peux gérer tes rondes, tes notes et quelques commandes vocales."))
     }
+    var callPromptFinished by remember { mutableStateOf(false) }
     val tts = remember {
         TextToSpeech(context) { state -> ttsLanguageReady = state == TextToSpeech.SUCCESS }
     }
     DisposableEffect(tts) {
         onDispose { tts.stop(); tts.shutdown(); ttsLanguageReady = false }
     }
-    LaunchedEffect(tts) { tts.language = Locale.FRANCE }
+    LaunchedEffect(tts) {
+        tts.language = Locale.FRANCE
+        tts.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
+            override fun onStart(utteranceId: String?) {}
+            override fun onDone(utteranceId: String?) {
+                if (utteranceId == "senshin-reply") {
+                    context.mainExecutor.execute { if (pendingCall != null) callPromptFinished = true }
+                }
+            }
+            @Deprecated("Deprecated in Java")
+            override fun onError(utteranceId: String?) {
+                if (utteranceId == "senshin-reply") {
+                    context.mainExecutor.execute { if (pendingCall != null) callPromptFinished = true }
+                }
+            }
+        })
+    }
     fun speak(message: String) {
         if (ttsLanguageReady) tts.speak(message, TextToSpeech.QUEUE_FLUSH, null, "senshin-reply")
     }
@@ -252,6 +269,7 @@ private fun SenshinScreen(context: Context) {
             return
         }
         val emergency = digits in setOf("15", "17", "18", "112", "114", "115", "119", "191", "196")
+        callPromptFinished = false
         pendingCall = PendingCall(number, label, emergency)
         status = "Je vais appeler $label. Dis « oui je confirme » pour lancer l'appel, ou « non » pour annuler."
         chat.add(ChatMessage(false, status))
@@ -675,8 +693,12 @@ private fun SenshinScreen(context: Context) {
     LaunchedEffect(pendingCall?.number, pendingCall?.label) {
         val waitingFor = pendingCall
         if (waitingFor != null) {
-            // Let the spoken prompt finish, then listen automatically for the required yes/no.
-            kotlinx.coroutines.delay(2_200)
+            // Wait for the spoken prompt to finish so Senshin does not recognize its own voice.
+            var waited = 0
+            while (!callPromptFinished && waited < 8_000) {
+                kotlinx.coroutines.delay(100)
+                waited += 100
+            }
             if (pendingCall?.number == waitingFor.number && pendingCall?.label == waitingFor.label) {
                 if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
                     startListening("command")
@@ -686,7 +708,7 @@ private fun SenshinScreen(context: Context) {
                     speak(status)
                 }
             }
-            kotlinx.coroutines.delay(17_800)
+            kotlinx.coroutines.delay((20_000 - waited).coerceAtLeast(1_000))
             if (pendingCall?.number == waitingFor.number && pendingCall?.label == waitingFor.label) {
                 pendingCall = null
                 status = "Confirmation expirée. Aucun appel n'a été lancé."
