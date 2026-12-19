@@ -48,10 +48,10 @@ class SenshinVoiceInteractionService : VoiceInteractionService() {
     }
 
     override fun onLaunchVoiceAssistFromKeyguard() {
-        super.onLaunchVoiceAssistFromKeyguard()
-        // Android expects a fresh lock-screen activity from this keyguard callback.
+        // Do not call ACTION_ASSIST or reopen the Android assistant picker/session.
+        // The user has already selected Senshinia; open its normal activity directly.
         val launch = android.content.Intent(this, MainActivity::class.java).apply {
-            action = android.content.Intent.ACTION_ASSIST
+            action = MainActivity.ACTION_HEADSET_VOICE
             addFlags(
                 android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
                     android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or
@@ -62,14 +62,26 @@ class SenshinVoiceInteractionService : VoiceInteractionService() {
         try {
             startActivity(launch)
         } catch (error: Exception) {
-            Log.e("SenshiniaWake", "Impossible d'ouvrir la conversation Senshin depuis l'écran verrouillé.", error)
+            Log.e("SenshiniaWake", "Impossible d'ouvrir directement Senshin depuis les écouteurs.", error)
         }
     }
 
     override fun onShowSessionFailed(args: Bundle) {
         super.onShowSessionFailed(args)
-        Log.e("SenshiniaWake", "Android n'a pas réussi à afficher la session Assistant.")
-        WakeWordService.resume(this)
+        Log.e("SenshiniaWake", "Android n'a pas affiché la session Assistant ; ouverture directe de Senshin.")
+        try {
+            startActivity(android.content.Intent(this, MainActivity::class.java).apply {
+                action = MainActivity.ACTION_HEADSET_VOICE
+                addFlags(
+                    android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
+                        android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                        android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP
+                )
+                putExtra(MainActivity.EXTRA_START_VOICE, true)
+            })
+        } catch (error: Exception) {
+            Log.e("SenshiniaWake", "L'ouverture directe de Senshin a échoué.", error)
+        }
     }
 
     override fun onShutdown() {
