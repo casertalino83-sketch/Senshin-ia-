@@ -49,10 +49,20 @@ class SenshinVoiceInteractionService : VoiceInteractionService() {
 
     override fun onLaunchVoiceAssistFromKeyguard() {
         super.onLaunchVoiceAssistFromKeyguard()
+        // Android expects a fresh lock-screen activity from this keyguard callback.
+        val launch = android.content.Intent(this, MainActivity::class.java).apply {
+            action = android.content.Intent.ACTION_ASSIST
+            addFlags(
+                android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
+                    android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP
+            )
+            putExtra(MainActivity.EXTRA_START_VOICE, true)
+        }
         try {
-            showSession(Bundle().apply { putBoolean("senshin_keyguard_launch", true) }, 0)
+            startActivity(launch)
         } catch (error: Exception) {
-            Log.e("SenshiniaWake", "Impossible d'ouvrir la session Assistant depuis l'écran verrouillé.", error)
+            Log.e("SenshiniaWake", "Impossible d'ouvrir la conversation Senshin depuis l'écran verrouillé.", error)
         }
     }
 
