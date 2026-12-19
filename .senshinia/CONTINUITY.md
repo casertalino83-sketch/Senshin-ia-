@@ -69,3 +69,13 @@ Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. I
 - Supprime les anciennes fonctions de contacts professionnels/personnels spécifiques à Senshinia.
 - Les commandes d'appel par nom sont sauvegardées pendant la demande READ_CONTACTS et rejouées automatiquement après autorisation.
 - ROLE_DIALER est requis pour que les appels lancés depuis l'application Contacts native utilisent l'interface d'appel Senshinia.
+
+
+## Validation de livraison — 1.4.0
+- Commit source Android compilé : `735c185b6b4a67342a0d3ca1f354d7a6f708623b`.
+- GitHub Actions run : `50474403123`, terminé avec succès le 19 décembre 2026.
+- Étapes Build preview APK et Upload artifact : succès.
+- Artefact : `senshin-ia-preview-debug-apk`, ID `17304262270`.
+- APK contrôlé : archive ZIP valide, APK Android présente, SHA-256 `1d2adac8e3915e433ebf74b3871dcf455fcfb016cb7f48a532c23d895f543a51`.
+- Variante test : `fr.senshin.ia.preview`. La release signée a été ignorée par le workflow car aucune clé privée de production n'est configurée.
+- À tester sur POCO X7 Pro : écran d'accueil, contacts, appel vocal vers un contact, demande READ_CONTACTS, appel depuis l'application Contacts avec ROLE_DIALER, urgences, écoute mains libres et gestes écouteurs.

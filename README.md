@@ -199,3 +199,9 @@ Sur POCO/HyperOS, le geste documenté de lancement de l'assistant avec le bouton
 - La demande vocale « appelle [nom] » est conservée pendant le dialogue de permission Android, puis reprise automatiquement si READ_CONTACTS est accordé.
 - Les helpers de contacts spécifiques à Senshinia ont été retirés : les noms et numéros proviennent exclusivement du carnet Android.
 - Senshinia doit être définie comme application Téléphone par défaut pour gérer les appels lancés depuis l'application Contacts native.
+
+
+## Livraison 1.4.0 — compilation validée
+- CI : run 50474403123, succès.
+- Artefact preview APK : ID 17304262270, SHA-256 `1d2adac8e3915e433ebf74b3871dcf455fcfb016cb7f48a532c23d895f543a51`.
+- La version est un APK de test ; aucun APK release signé n'a été généré sans clé privée de production.

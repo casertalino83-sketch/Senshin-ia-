@@ -100,3 +100,13 @@ Dernière mise à jour : 19 décembre 2026
 - Si l'autorisation est refusée, Senshin confirme qu'aucun appel n'a été lancé.
 - ROLE_DIALER reste nécessaire pour qu'un appel lancé depuis l'application Contacts du téléphone soit pris en charge par l'écran d'appel Senshinia.
 - Version : 1.4.0 / versionCode 24.
+
+
+## Validation de livraison — 1.4.0
+- Commit source Android compilé : `735c185b6b4a67342a0d3ca1f354d7a6f708623b`.
+- GitHub Actions run : `50474403123`, terminé avec succès le 19 décembre 2026.
+- Étapes Build preview APK et Upload artifact : succès.
+- Artefact : `senshin-ia-preview-debug-apk`, ID `17304262270`.
+- APK contrôlé : archive ZIP valide, APK Android présente, SHA-256 `1d2adac8e3915e433ebf74b3871dcf455fcfb016cb7f48a532c23d895f543a51`.
+- Variante test : `fr.senshin.ia.preview`. La release signée a été ignorée par le workflow car aucune clé privée de production n'est configurée.
+- À tester sur POCO X7 Pro : écran d'accueil, contacts, appel vocal vers un contact, demande READ_CONTACTS, appel depuis l'application Contacts avec ROLE_DIALER, urgences, écoute mains libres et gestes écouteurs.
