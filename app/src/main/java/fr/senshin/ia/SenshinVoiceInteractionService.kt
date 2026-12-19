@@ -49,7 +49,10 @@ class SenshinVoiceInteractionService : VoiceInteractionService() {
     }
 
     override fun onShutdown() {
-        if (activeInstance === this) activeInstance = null
+        if (activeInstance === this) {
+            activeInstance = null
+            try { stopService(android.content.Intent(this, WakeWordService::class.java)) } catch (_: Exception) {}
+        }
         super.onShutdown()
     }
 }
