@@ -12,6 +12,15 @@ import android.content.pm.PackageManager
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
+import android.media.audiofx.AcousticEchoCanceler
+import android.media.audiofx.AutomaticGainControl
+import android.media.audiofx.NoiseSuppressor
+import android.media.session.MediaSession
+import android.media.session.PlaybackState
+import android.view.KeyEvent
+import android.os.PowerManager
+import android.content.BroadcastReceiver
+import android.content.IntentFilter
 import android.os.Build
 import android.os.IBinder
 import android.os.Looper
@@ -39,8 +48,7 @@ class WakeWordService : Service() {
         private const val CHANNEL_ID = "senshinia_wake_word"
         private const val NOTIFICATION_ID = 2708
         private const val SAMPLE_RATE = 16_000
-        private const val WAKE_WORD_GRAMMAR =
-            """["une chine", "sans chien", "saint chien", "ce chien", "[unk]"]"""
+        private const val HEADSET_WAKE_COOLDOWN_MS = 1_200L
 
         fun start(context: Context) {
             val intent = Intent(context, WakeWordService::class.java).setAction(ACTION_START)
@@ -60,8 +68,23 @@ class WakeWordService : Service() {
         }
     }
 
+    private data class SpeechCandidate(val text: String, val confidence: Float?)
+
     private val mainHandler = Handler(Looper.getMainLooper())
     private val running = AtomicBoolean(false)
+    private var headsetMediaSession: MediaSession? = null
+    private var screenReceiverRegistered = false
+    private var lastHeadsetWakeAt = 0L
+    private val audioEffects = mutableListOf<android.media.audiofx.AudioEffect>()
+
+    private val screenStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                Intent.ACTION_SCREEN_OFF -> headsetMediaSession?.isActive = true
+                Intent.ACTION_SCREEN_ON -> headsetMediaSession?.isActive = false
+            }
+        }
+    }
     @Volatile private var paused = false
     @Volatile private var serviceDestroyed = false
     @Volatile private var lastWakeAt = 0L
@@ -110,6 +133,9 @@ class WakeWordService : Service() {
             return START_NOT_STICKY
         }
 
+        ensureHeadsetMediaSession()
+        registerScreenStateReceiver()
+
         when (intent?.action) {
             ACTION_PAUSE -> {
                 paused = true
@@ -145,16 +171,11 @@ class WakeWordService : Service() {
         try {
             LibVosk.setLogLevel(LogLevel.WARNINGS)
             model = Model(WakeWordModel.directory(this).absolutePath)
-            // Bias the small French model toward the closest forms it commonly gives
-            // for the custom name. [unk] preserves a safe fallback for anything else.
-            // If this model build has no look-ahead graph, fall back to its full vocabulary.
-            recognizer = try {
-                Recognizer(model, SAMPLE_RATE.toFloat(), WAKE_WORD_GRAMMAR)
-            } catch (grammarError: Exception) {
-                Log.w("SenshiniaWake", "Grammaire de réveil indisponible ; retour au modèle français complet.", grammarError)
-                Recognizer(model, SAMPLE_RATE.toFloat())
-            }
-            recognizer.setMaxAlternatives(5)
+            // Keep the full French vocabulary: a restrictive grammar was biasing
+            // the decoder toward the wrong phrase ("une chine") instead of hearing the audio.
+            // Use n-best alternatives to recover different plausible spellings of the wake word.
+            recognizer = Recognizer(model, SAMPLE_RATE.toFloat())
+            recognizer.setMaxAlternatives(7)
             val minBuffer = AudioRecord.getMinBufferSize(
                 SAMPLE_RATE,
                 AudioFormat.CHANNEL_IN_MONO,
@@ -193,19 +214,25 @@ class WakeWordService : Service() {
                 if (count == 0) continue
 
                 val isFinal = recognizer.acceptWaveForm(buffer, count)
-                val json = if (isFinal) recognizer.result else recognizer.partialResult
-                val candidates = extractSpeechCandidates(json, isFinal)
-                val spoken = candidates.firstOrNull().orEmpty()
+                if (!isFinal) continue
+
+                // Never activate from a partial hypothesis: wait until the complete short
+                // utterance is closed, then inspect all decoder alternatives and confidences.
+                val candidates = extractSpeechCandidates(recognizer.result)
+                val spoken = candidates.firstOrNull()?.text.orEmpty()
                 if (spoken.isNotBlank()) {
-                    Log.v("SenshiniaWake", "Transcriptions locales : ${candidates.joinToString(" | ")}")
-                    if (isFinal) updateNotification("Entendu : « $spoken ». En attente de « Senshin ».")
+                    Log.v(
+                        "SenshiniaWake",
+                        "Hypothèses locales : ${candidates.joinToString(" | ") { "${it.text} (${it.confidence ?: -1f})" }}"
+                    )
+                    updateNotification("Entendu : « $spoken ». En attente de « Senshin ».")
                 }
-                val wakeMatch = candidates.firstOrNull { isWakePhrase(it) }
+                val wakeMatch = candidates.firstOrNull { isWakePhrase(it.text, it.confidence) }
                 if (wakeMatch != null) {
                     val now = System.currentTimeMillis()
                     if (now - lastWakeAt > 3_000) {
                         lastWakeAt = now
-                        Log.i("SenshiniaWake", "Mot de réveil reconnu : $wakeMatch")
+                        Log.i("SenshiniaWake", "Mot de réveil reconnu : ${wakeMatch.text} (confiance ${wakeMatch.confidence})")
                         paused = true
                         releaseRecorder()
                         updateNotification("« Senshin » reconnu. Ouverture de l'assistant…")
@@ -241,29 +268,75 @@ class WakeWordService : Service() {
     }
 
     private fun createRecorder(bufferSize: Int): AudioRecord {
-        return AudioRecord(
+        val recorder = AudioRecord(
             MediaRecorder.AudioSource.VOICE_RECOGNITION,
             SAMPLE_RATE,
             AudioFormat.CHANNEL_IN_MONO,
             AudioFormat.ENCODING_PCM_16BIT,
             bufferSize
         )
+        attachAudioEffects(recorder)
+        return recorder
     }
 
-    private fun extractSpeechCandidates(json: String, isFinal: Boolean): List<String> {
+    private fun attachAudioEffects(recorder: AudioRecord) {
+        // Enable only effects supported by the handset. Each failure is non-fatal.
+        try {
+            if (NoiseSuppressor.isAvailable()) {
+                NoiseSuppressor.create(recorder.audioSessionId)?.let {
+                    it.enabled = true
+                    audioEffects += it
+                    Log.i("SenshiniaWake", "Réduction du bruit microphone activée.")
+                }
+            }
+        } catch (error: Exception) {
+            Log.w("SenshiniaWake", "Réduction du bruit indisponible.", error)
+        }
+        try {
+            if (AcousticEchoCanceler.isAvailable()) {
+                AcousticEchoCanceler.create(recorder.audioSessionId)?.let {
+                    it.enabled = true
+                    audioEffects += it
+                    Log.i("SenshiniaWake", "Réduction de l'écho activée.")
+                }
+            }
+        } catch (error: Exception) {
+            Log.w("SenshiniaWake", "Réduction de l'écho indisponible.", error)
+        }
+        try {
+            if (AutomaticGainControl.isAvailable()) {
+                AutomaticGainControl.create(recorder.audioSessionId)?.let {
+                    it.enabled = true
+                    audioEffects += it
+                    Log.i("SenshiniaWake", "Gain automatique du microphone activé.")
+                }
+            }
+        } catch (error: Exception) {
+            Log.w("SenshiniaWake", "Gain automatique indisponible.", error)
+        }
+    }
+
+    private fun extractSpeechCandidates(json: String): List<SpeechCandidate> {
         return try {
             val parsed = JSONObject(json)
-            val candidates = mutableListOf(parsed.optString(if (isFinal) "text" else "partial"))
-            if (isFinal) {
-                val alternatives = parsed.optJSONArray("alternatives")
-                if (alternatives != null) {
-                    for (index in 0 until alternatives.length()) {
-                        val alternative = alternatives.optJSONObject(index) ?: continue
-                        candidates += alternative.optString("text")
+            val alternatives = parsed.optJSONArray("alternatives")
+            val candidates = mutableListOf<SpeechCandidate>()
+            if (alternatives != null) {
+                for (index in 0 until alternatives.length()) {
+                    val alternative = alternatives.optJSONObject(index) ?: continue
+                    val text = alternative.optString("text").trim()
+                    if (text.isNotBlank()) {
+                        val confidence = alternative.optDouble("confidence", Double.NaN)
+                            .takeIf { !it.isNaN() }?.toFloat()
+                        candidates += SpeechCandidate(text, confidence)
                     }
                 }
             }
-            candidates.map { it.trim() }.filter { it.isNotBlank() }.distinct()
+            if (candidates.isEmpty()) {
+                val text = parsed.optString("text").trim()
+                if (text.isNotBlank()) candidates += SpeechCandidate(text, null)
+            }
+            candidates.distinctBy { it.text.lowercase(Locale.FRENCH) }
         } catch (_: Exception) {
             emptyList()
         }
@@ -277,69 +350,140 @@ class WakeWordService : Service() {
             .replace(Regex("\\s+"), " ")
             .trim()
 
-    private fun editDistance(a: String, b: String): Int {
-        if (a == b) return 0
-        if (a.isEmpty()) return b.length
-        if (b.isEmpty()) return a.length
-        var previous = IntArray(b.length + 1) { it }
-        for (i in a.indices) {
-            val current = IntArray(b.length + 1)
-            current[0] = i + 1
-            for (j in b.indices) {
-                val substitution = previous[j] + if (a[i] == b[j]) 0 else 1
-                current[j + 1] = minOf(
-                    current[j] + 1,
-                    previous[j + 1] + 1,
-                    substitution
-                )
-            }
-            previous = current
-        }
-        return previous[b.length]
-    }
-
-    private fun isWakePhrase(value: String): Boolean {
+    private fun isWakePhrase(value: String, confidence: Float?): Boolean {
         val normalized = normalizeSpeech(value)
         if (normalized.isBlank()) return false
-        if (normalized.split(" ").any { it == "senshin" }) return true
 
-        // Vosk's general French model often writes the proper name as ordinary words.
-        // Match short acoustic look-alikes, but only on a short utterance/window so
-        // an unrelated sentence that happens to contain "chien" cannot wake the app.
-        val variants = setOf(
-            "senshin", "senshinia", "senshine",
-            // The currently observed French-model error on the user's device:
-            // "Senshin" is decoded as "une chine".
-            "une chine",
-            "sans chien", "saint chien", "sein chien", "ce chien",
-            "c est un chien", "c est chien", "c est en chine", "c est une chine",
-            "c est chine", "sens chine", "sens chin", "saint chin", "saint chine",
-            "sans chin", "cinq chiens", "cinq chine", "cinq chin", "cent chiens",
-            "s en chine", "s enchaîne", "s en chain", "s en chêne", "s en chienne",
-            "c est shine", "ce chin"
+        // These are direct spellings of the intended name. Keep the match strict so
+        // ordinary conversation or a song lyric cannot wake the phone accidentally.
+        val directNames = setOf(
+            "senshin", "senshine", "senshinia",
+            "shenzhen", "shen zhen"
         )
+        if (normalized in directNames) return confidence == null || confidence >= 0.25f
 
-        val words = normalized.split(" ").filter { it.isNotBlank() }
-        val candidates = mutableSetOf(normalized)
-        for (size in 1..minOf(4, words.size)) {
-            for (start in 0..(words.size - size)) {
-                candidates += words.subList(start, start + size).joinToString(" ")
-            }
-        }
-        return candidates.any { candidate ->
-            variants.any { target ->
-                candidate == target ||
-                    (kotlin.math.abs(candidate.length - target.length) <= 1 &&
-                        editDistance(candidate.replace(" ", ""), target.replace(" ", "")) <= 1)
-            }
-        }
+        // Recovery spellings actually observed with the French small model. They need
+        // a stronger decoder score because they are normal French expressions too.
+        val phoneticAliases = setOf(
+            "une chine", "sans chien", "saint chien", "sein chien", "ce chien",
+            "sens chine", "saint chine", "sans chin", "cinq chiens", "cinq chine",
+            "cinq chin", "cent chiens", "s en chine", "s enchaîne", "s en chain",
+            "s en chêne", "s en chienne", "ce chin"
+        )
+        return normalized in phoneticAliases && confidence != null && confidence >= 0.50f
     }
 
     private fun releaseRecorder() {
         val old = audioRecord
         audioRecord = null
         try { old?.stop() } catch (_: Exception) {}
+        audioEffects.forEach { effect ->
+            try { effect.enabled = false } catch (_: Exception) {}
+            try { effect.release() } catch (_: Exception) {}
+        }
+        audioEffects.clear()
         try { old?.release() } catch (_: Exception) {}
+    }
+
+    private fun ensureHeadsetMediaSession() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP || headsetMediaSession != null) return
+        try {
+            val session = MediaSession(this, "SenshiniaBluetoothWake")
+            session.setCallback(object : MediaSession.Callback() {
+                override fun onMediaButtonEvent(mediaButtonIntent: Intent): Boolean {
+                    if (mediaButtonIntent.action == Intent.ACTION_MEDIA_BUTTON) {
+                        val event = if (Build.VERSION.SDK_INT >= 33) {
+                            mediaButtonIntent.getParcelableExtra(Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)
+                        } else {
+                            @Suppress("DEPRECATION")
+                            mediaButtonIntent.getParcelableExtra(Intent.EXTRA_KEY_EVENT) as? KeyEvent
+                        }
+                        if (event != null && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
+                            if (event.keyCode == KeyEvent.KEYCODE_VOICE_ASSIST) {
+                                triggerHeadsetWake("commande vocale Bluetooth")
+                                return true
+                            }
+                            if (event.keyCode == KeyEvent.KEYCODE_MEDIA_NEXT) {
+                                triggerHeadsetWake("double appui Bluetooth")
+                                return true
+                            }
+                        }
+                    }
+                    // Let Android's media framework identify a play/pause double-tap and
+                    // route it to onSkipToNext below. Single taps are not mapped to Senshin.
+                    return super.onMediaButtonEvent(mediaButtonIntent)
+                }
+
+                override fun onSkipToNext() {
+                    // Android maps the common double-tap headset gesture to SKIP_TO_NEXT.
+                    triggerHeadsetWake("double appui Bluetooth")
+                }
+            })
+            // Advertise only the action used by Android's built-in double-tap mapping.
+            // No play/pause action is advertised, so Senshin does not act as a music player.
+            session.setPlaybackState(
+                PlaybackState.Builder()
+                    .setState(PlaybackState.STATE_PAUSED, 0L, 0f)
+                    .setActions(PlaybackState.ACTION_SKIP_TO_NEXT)
+                    .build()
+            )
+            headsetMediaSession = session
+            val power = getSystemService(PowerManager::class.java)
+            session.isActive = power?.isInteractive == false
+            Log.i("SenshiniaWake", "Session Bluetooth prête. Active écran éteint : ${session.isActive}.")
+        } catch (error: Exception) {
+            Log.e("SenshiniaWake", "Impossible d'activer la réception des boutons Bluetooth.", error)
+        }
+    }
+
+    private fun registerScreenStateReceiver() {
+        if (screenReceiverRegistered) return
+        val filter = IntentFilter().apply {
+            addAction(Intent.ACTION_SCREEN_OFF)
+            addAction(Intent.ACTION_SCREEN_ON)
+        }
+        try {
+            if (Build.VERSION.SDK_INT >= 33) {
+                registerReceiver(screenStateReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
+            } else {
+                @Suppress("DEPRECATION")
+                registerReceiver(screenStateReceiver, filter)
+            }
+            screenReceiverRegistered = true
+        } catch (error: Exception) {
+            Log.w("SenshiniaWake", "Impossible de suivre l'état de l'écran pour les boutons Bluetooth.", error)
+        }
+    }
+
+    private fun triggerHeadsetWake(source: String) {
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastHeadsetWakeAt < HEADSET_WAKE_COOLDOWN_MS) return
+        lastHeadsetWakeAt = now
+        paused = true
+        releaseRecorder()
+        Log.i("SenshiniaWake", "Déclenchement Senshin depuis les écouteurs : $source")
+        updateNotification("Écouteurs détectés. Ouverture de Senshin…")
+        mainHandler.post {
+            val shown = SenshinVoiceInteractionService.showWakeSession()
+            if (!shown) {
+                val launch = Intent(this, MainActivity::class.java).apply {
+                    action = Intent.ACTION_ASSIST
+                    addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                            Intent.FLAG_ACTIVITY_SINGLE_TOP
+                    )
+                    putExtra(MainActivity.EXTRA_START_VOICE, true)
+                }
+                try {
+                    startActivity(launch)
+                } catch (error: Exception) {
+                    Log.e("SenshiniaWake", "Android a bloqué l'ouverture depuis les écouteurs.", error)
+                    updateNotification("Appui détecté, mais Android a bloqué l'ouverture de Senshin.")
+                    paused = false
+                }
+            }
+        }
     }
 
     private fun createNotificationChannel() {
@@ -389,6 +533,15 @@ class WakeWordService : Service() {
         running.set(false)
         paused = true
         releaseRecorder()
+        if (screenReceiverRegistered) {
+            try { unregisterReceiver(screenStateReceiver) } catch (_: Exception) {}
+            screenReceiverRegistered = false
+        }
+        headsetMediaSession?.let {
+            try { it.isActive = false } catch (_: Exception) {}
+            try { it.release() } catch (_: Exception) {}
+        }
+        headsetMediaSession = null
         super.onDestroy()
     }
 }
