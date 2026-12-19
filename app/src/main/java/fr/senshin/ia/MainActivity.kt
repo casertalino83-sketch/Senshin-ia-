@@ -156,6 +156,14 @@ private fun SenshinScreen(context: Context) {
     var advance by remember { mutableIntStateOf(prefs.getInt(KEY_ADVANCE, 5)) }
     var active by remember { mutableStateOf(prefs.getBoolean(KEY_ACTIVE, false)) }
     var status by remember { mutableStateOf(if (active) "Rappels de ronde activés" else "Prêt") }
+    var custom by remember(interval) { mutableStateOf(interval.toString()) }
+    var personalContactNameInput by remember { mutableStateOf("") }
+    var personalContactPhoneInput by remember { mutableStateOf("") }
+    var wakeWordEnabled by remember { mutableStateOf(prefs.getBoolean(KEY_WAKE_ENABLED, false)) }
+    var wakeModelReady by remember { mutableStateOf(WakeWordModel.isReady(context)) }
+    var modelDownloading by remember { mutableStateOf(false) }
+    val roleManager = if (Build.VERSION.SDK_INT >= 29) context.getSystemService(RoleManager::class.java) else null
+    var assistantRoleEnabled by remember { mutableStateOf(roleManager?.isRoleHeld(RoleManager.ROLE_ASSISTANT) == true) }
     LaunchedEffect(resumeCounter) {
         val assistantSelected = roleManager?.isRoleHeld(RoleManager.ROLE_ASSISTANT) == true
         assistantRoleEnabled = assistantSelected
@@ -177,14 +185,6 @@ private fun SenshinScreen(context: Context) {
             }
         }
     }
-    var custom by remember(interval) { mutableStateOf(interval.toString()) }
-    var personalContactNameInput by remember { mutableStateOf("") }
-    var personalContactPhoneInput by remember { mutableStateOf("") }
-    var wakeWordEnabled by remember { mutableStateOf(prefs.getBoolean(KEY_WAKE_ENABLED, false)) }
-    var wakeModelReady by remember { mutableStateOf(WakeWordModel.isReady(context)) }
-    var modelDownloading by remember { mutableStateOf(false) }
-    val roleManager = if (Build.VERSION.SDK_INT >= 29) context.getSystemService(RoleManager::class.java) else null
-    var assistantRoleEnabled by remember { mutableStateOf(roleManager?.isRoleHeld(RoleManager.ROLE_ASSISTANT) == true) }
     var notesSearch by remember { mutableStateOf("") }
     var noteText by remember { mutableStateOf("") }
     var pendingMicrophoneMode by remember { mutableStateOf("command") }
