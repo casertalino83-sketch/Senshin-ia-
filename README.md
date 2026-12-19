@@ -2,7 +2,7 @@
 
 ## Version
 
-- Version de travail : **1.0.8**
+- Version de travail : **1.0.9**
 - Application de test : `fr.senshin.ia.preview`
 - Nom affiché sous l'icône : **Senshinia**
 - Application de diffusion : `fr.senshin.ia`
@@ -14,14 +14,14 @@ La variante de test conserve le même identifiant et la même clé de signature 
 ## Fonctions
 
 - Accueil conservé avec bouton vocal central et affichage de la dernière réponse.
-- Icône Android adaptative Senshinia : œil argenté et rouge sur fond noir.
+- Icône Android adaptative Senshinia : œil rouge minimal sur fond gris anthracite, comme l'icône de référence.
 - Onglets Accueil, Rondes, Notes et Paramètres, avec écrans secondaires simplifiés.
 - Rappels de ronde configurables, intervalle personnalisé et restauration après redémarrage.
 - Notes de service locales avec heure réelle de saisie et heure des faits séparée si elle est dictée.
 - Recherche, lecture, suppression et export manuel des notes.
 - Notes et contacts chiffrés en AES-GCM avec clé conservée dans Android Keystore.
 - Contacts professionnels séparés des favoris personnels.
-- Jusqu'à trois favoris personnels, enregistrés localement et appelables par commande vocale.
+- Jusqu'à dix favoris personnels, enregistrés localement et appelables par commande vocale.
 - Ouverture de l'application Contacts Android habituelle ; les appels passent par l'application Téléphone par défaut sélectionnée dans Android.
 - Confirmation vocale obligatoire avant les appels lancés par commande Senshinia.
 - Demande du rôle Téléphone par défaut et du rôle Assistant Android.
@@ -30,7 +30,7 @@ La variante de test conserve le même identifiant et la même clé de signature 
 
 ## Mode réveil vocal local
 
-La version 1.0.8 intègre le moteur Vosk Android et un service microphone de premier plan. Le modèle français `vosk-model-small-fr-0.22` est téléchargé une seule fois depuis le fournisseur Vosk puis extrait dans le stockage privé de l'application. Le modèle reste sur le téléphone après installation.
+La version 1.0.9 intègre le moteur Vosk Android et un service microphone de premier plan. Le modèle français `vosk-model-small-fr-0.22` est téléchargé une seule fois depuis le fournisseur Vosk puis extrait dans le stockage privé de l'application. Le modèle reste sur le téléphone après installation.
 
 Pour activer le mode réveil :
 
@@ -40,7 +40,7 @@ Pour activer le mode réveil :
 4. Autoriser le microphone.
 5. Activer « Écoute locale ».
 
-Pendant l'écoute, Android affiche une notification persistante avec une action pour désactiver le microphone. Le détecteur écoute localement le mot « Senshinia » et ouvre la session vocale. Il suspend son microphone pendant la reconnaissance de la commande et la réponse vocale, puis reprend l'écoute.
+Pendant l'écoute, Android affiche une notification persistante avec une action pour désactiver le microphone. Le détecteur écoute localement le mot « Senshin » et accepte aussi quelques transcriptions phonétiques françaises proches, car un nom propre peut être retranscrit par le modèle comme des mots courants. Il suspend son microphone pendant la reconnaissance de la commande et la réponse vocale, puis reprend l'écoute.
 
 Le mode réveil nécessite le rôle Assistant Android actif pour bénéficier des exceptions Android applicables au service vocal en arrière-plan. Sans ce rôle, l'application reste utilisable au bouton central et conserve le rôle Téléphone par défaut si celui-ci est choisi.
 
