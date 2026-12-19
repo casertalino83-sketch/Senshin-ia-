@@ -12,6 +12,7 @@ import android.os.Looper
 import android.provider.ContactsContract
 import android.telecom.Call
 import android.telecom.InCallService
+import android.telecom.TelecomManager
 import android.telecom.VideoProfile
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.rememberLauncherForActivityResult
@@ -331,7 +332,8 @@ class SenshinDialerActivity : ComponentActivity() {
         val number = rawNumber.trim()
         if (number.isBlank()) return
         try {
-            startActivity(Intent(Intent.ACTION_CALL, Uri.fromParts("tel", number, null)))
+            val telecomManager = getSystemService(TelecomManager::class.java)
+        telecomManager.placeCall(Uri.fromParts("tel", number, null), Bundle())
         } catch (error: SecurityException) {
             android.util.Log.e("SenshinPhone", "Autorisation Téléphone refusée.", error)
         } catch (error: Exception) {
@@ -503,8 +505,8 @@ private fun lookupContactName(context: android.content.Context, number: String):
 
 private fun placePhoneCall(context: android.content.Context, number: String) {
     try {
-        val callIntent = Intent(Intent.ACTION_CALL, Uri.fromParts("tel", number, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-        context.startActivity(callIntent)
+        val telecomManager = context.getSystemService(TelecomManager::class.java)
+        telecomManager.placeCall(Uri.fromParts("tel", number, null), Bundle())
     } catch (error: SecurityException) {
         android.util.Log.e("SenshinPhone", "Android a refusé le lancement de l'appel.", error)
         openDialer(context, number)

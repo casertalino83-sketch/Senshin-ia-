@@ -134,7 +134,8 @@ Sur POCO/HyperOS, le geste documenté de lancement de l'assistant avec le bouton
 ## Correctifs 1.1.8 — confirmation vocale et interface Téléphone
 
 - Une réponse vocale claire « oui » suffit maintenant à confirmer un appel. Le traitement ne rejette plus cette réponse à cause d'un score de confiance faible ou d'une transcription alternative contradictoire. « Non » reste prioritaire et annule l'appel.
-- Après confirmation, Senshin demande l'autorisation Android Téléphone si nécessaire puis tente de lancer l'appel. Si l'autorisation est refusée ou si Android bloque l'action, le composeur système reste le recours manuel.
+- Après confirmation, Senshin demande l'autorisation Android Téléphone si nécessaire puis lance l'appel avec `TelecomManager.placeCall`. Si l'autorisation est refusée ou si Android bloque l'action, le composeur système reste le recours manuel.
+- Les appels d'urgence restent toujours gérés par le composeur téléphonique préinstallé conformément au fonctionnement Android.
 - Une interface de composition Senshinia avec pavé numérique et résolution du nom du contact est ajoutée pour les intents Android ACTION_DIAL.
 - L'écran d'appel a été refait avec nom du correspondant (résolu depuis les contacts lorsque l'autorisation existe), numéro secondaire, état et durée, commandes micro/haut-parleur/mise en attente, pavé DTMF repliable, réponse/refus et raccrochage.
 - Les paramètres permettent de demander le rôle Android « application Téléphone par défaut ». Ce rôle est nécessaire pour que Senshinia reçoive elle-même la gestion complète des appels du système.
