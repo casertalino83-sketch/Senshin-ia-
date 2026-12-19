@@ -152,3 +152,13 @@ Sur POCO/HyperOS, le geste documenté de lancement de l'assistant avec le bouton
 - Le composeur propose l'activation comme application Téléphone par défaut, l'autorisation du répertoire, une recherche par nom ou numéro et une liste de contacts sélectionnables.
 - La version est portée à `1.1.9` (`versionCode 20`).
 - À tester sur POCO/HyperOS : confirmation par « oui » seul, annulation par « non », attribution du rôle Téléphone, accès Contacts, nom du correspondant, appels entrants et sortants, mute, haut-parleur, pause et DTMF.
+
+
+## Correctifs 1.2.0 — compréhension des appels et écoute vocale
+
+- « Appelle les forces de l'ordre », « appelle la police nationale », « appelle la gendarmerie » et « appelle la police » (sans précision municipale) dirigent vers le 17.
+- « Appelle la police municipale » recherche explicitement le contact Police municipale enregistré ; si aucun contact n'est trouvé, Senshin demande de l'ajouter au lieu de choisir le 17 ou un autre contact par approximation.
+- Les appels pompiers, SAMU et urgence européenne sont distingués (18, 15 et 112).
+- La dictée Android ne force plus le mode hors ligne : elle peut utiliser le meilleur moteur français configuré sur le téléphone. Elle demande davantage d'hypothèses et laisse un peu plus de temps pour terminer la phrase.
+- Ces réglages peuvent améliorer la compréhension, mais la qualité réelle dépend du moteur vocal installé, du réseau, du bruit ambiant et du microphone du téléphone. Un test sur le POCO reste obligatoire.
+- Version : `1.2.0` (`versionCode 21`).

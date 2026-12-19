@@ -42,3 +42,12 @@ Dernière mise à jour : 19 décembre 2026
 - Ne jamais annoncer une compilation réussie sans vérifier le dernier workflow.
 - Ne pas annoncer Senshinia comme téléphone par défaut avant validation du rôle Android et du test matériel.
 - À chaque commit, actualiser la version, le commit et les résultats CI dans ce fichier.
+
+
+## Demandes et correctifs 1.2.0 — travail vocal en cours
+- Dernier point de départ : branche `android-native`, commit parent `cffe1a8a76a888f3529353cd7072880e87ac54cb` (version 1.1.9, build CI réussi).
+- Routage explicite : forces de l'ordre / police nationale / gendarmerie / « appelle la police » vers le 17 ; police municipale vers le contact municipal enregistré ; pompiers 18, SAMU 15, urgences européennes 112.
+- La recherche municipale ne doit jamais retomber silencieusement sur le contact national ou sur un autre contact ressemblant.
+- Écoute Android : ne plus imposer la reconnaissance hors ligne ; demander des hypothèses supplémentaires et un délai de fin de phrase plus tolérant.
+- À tester impérativement sur POCO : mot de réveil « Senshin », dictée dans une pièce calme puis bruyante, appels vers 17 et vers le contact municipal. Le code ne peut pas mesurer la sensibilité réelle du micro sans essai physique.
+- La réponse « oui » seule doit confirmer un appel ; « non » annule.

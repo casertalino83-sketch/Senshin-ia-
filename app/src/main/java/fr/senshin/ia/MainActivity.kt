@@ -449,6 +449,57 @@ private fun SenshinScreen(context: Context) {
             }
             return
         }
+        val asksMunicipalPolice = command.startsWith("appelle ") && (
+            command.contains("police municipale") || command.contains("police municipal")
+        )
+        if (asksMunicipalPolice) {
+            val municipalContact = phoneBookContacts.firstOrNull {
+                contactNameMatches("police municipale", it.name)
+            } ?: contacts.firstOrNull {
+                normalizeContactName(it.name).contains("police municipale")
+            } ?: personalContacts.firstOrNull {
+                normalizeContactName(it.name).contains("police municipale")
+            }
+            if (municipalContact != null) {
+                requestCall(municipalContact.phone, municipalContact.name)
+            } else {
+                status = "Je ne trouve pas de contact Police municipale enregistré. Ajoute le numéro de la commune où tu travailles."
+                chat.add(ChatMessage(false, status))
+                speak(status)
+            }
+            return
+        }
+
+        val asksEmergencyServices = command.startsWith("appelle ") && (
+            command.contains("forces de l'ordre") || command.contains("force de l'ordre") ||
+            command.contains("police nationale") || command.contains("gendarmerie") ||
+            command.contains("gendarmes") || command == "appelle la police" ||
+            command == "appelle police" || command.contains("le 17") ||
+            command.contains("numéro 17") || command.contains("numero 17")
+        )
+        val asksFirefighters = command.startsWith("appelle ") &&
+            (command.contains("pompiers") || command.contains("sapeurs pompiers") || command.contains("le 18"))
+        val asksSamu = command.startsWith("appelle ") &&
+            (command.contains("samu") || command.contains("le 15"))
+        val asksEuropeanEmergency = command.startsWith("appelle ") &&
+            (command.contains("112") || command.contains("urgence européenne") || command.contains("urgence europeenne"))
+        if (asksEmergencyServices || asksFirefighters || asksSamu || asksEuropeanEmergency) {
+            val number = when {
+                asksFirefighters -> "18"
+                asksSamu -> "15"
+                asksEuropeanEmergency -> "112"
+                else -> "17"
+            }
+            val label = when (number) {
+                "17" -> "la police nationale / gendarmerie, 17"
+                "18" -> "les pompiers, 18"
+                "15" -> "le SAMU, 15"
+                else -> "les urgences, 112"
+            }
+            requestCall(number, label)
+            return
+        }
+
         val pcContact = contacts.firstOrNull {
             val name = it.name.lowercase(Locale.FRANCE)
             name.contains("pc") || name.contains("poste de contrôle") || name.contains("poste de controle")
@@ -1825,9 +1876,13 @@ private fun speechIntent() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).ap
     putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
     putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fr-FR")
     putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "fr-FR")
-    putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, true)
-    putExtra(RecognizerIntent.EXTRA_PROMPT, "Parle à Senshin")
-    putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+    // Do not force the smaller offline model: allow the handset's best available French engine.
+    putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
+    putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
+    putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 7)
+    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 1800L)
+    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1200L)
+    putExtra(RecognizerIntent.EXTRA_PROMPT, "Parle clairement à Senshin")
 }
 
 private fun getLocalVaultKey(): SecretKey {
