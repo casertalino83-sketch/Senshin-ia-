@@ -45,3 +45,10 @@ Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. I
 - Tout « appelle la police » non qualifié de municipale cible le 17, même avec des mots de politesse supplémentaires.
 - Build 1.3.0 CI réussi : run 50471472766.
 - Version cible : 1.3.1 / versionCode 23.
+
+
+## Dernière validation connue
+- Version 1.3.1, commit testé `a841ff55e1172056084f462cae3ca25214ac0493`.
+- GitHub Actions run `50471817172` : succès.
+- Artefact `senshin-ia-preview-debug-apk`, ID `17303351989`.
+- APK contrôlé : `app-debug.apk`, SHA-256 `b8f2b88e16be59089cf2b42b2b6020c3925b8fb4231c1cf15e3c5e7bc25b4080`.

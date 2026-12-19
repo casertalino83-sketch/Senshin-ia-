@@ -71,3 +71,12 @@ Dernière mise à jour : 19 décembre 2026
 - Toute phrase d'appel contenant « police » est routée vers le 17, sauf si « police municipale » a été prononcé : dans ce cas, le contact municipal local reste prioritaire.
 - CI 1.3.0 : compilation preview et upload APK réussis (run 50471472766).
 - Version de travail : 1.3.1 (versionCode 23). Tester le double appui des écouteurs et la qualité réelle de la voix sur le POCO ; un raccourci de bouton physique réservé à HyperOS ne peut pas être détourné par Senshinia.
+
+
+## Validation CI — 1.3.1
+- Commit Android testé : `a841ff55e1172056084f462cae3ca25214ac0493`.
+- GitHub Actions : run `50471817172` terminé avec succès le 19 décembre 2026.
+- Étapes Build preview APK et Upload artifact : succès.
+- Artefact de test : `senshin-ia-preview-debug-apk`, ID `17303351989`.
+- APK contrôlé : archive ZIP valide, fichier `app-debug.apk` présent ; SHA-256 `b8f2b88e16be59089cf2b42b2b6020c3925b8fb4231c1cf15e3c5e7bc25b4080`.
+- La compilation ne remplace pas les essais réels du POCO (réveil, bruit micro, appels et gestes écouteurs).
