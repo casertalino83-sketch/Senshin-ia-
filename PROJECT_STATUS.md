@@ -10,8 +10,8 @@ Dernière mise à jour : 19 décembre 2026
 - Après chaque changement : lancer le workflow Android, lire les journaux, corriger tout échec, vérifier l'APK et actualiser ce fichier ainsi que le README.
 
 ## Version visée par ce changement
-- Version : **1.1.9**
-- `versionCode` : **20**
+- Version : **1.3.1**
+- `versionCode` : **23**
 - Variante de test : `fr.senshin.ia.preview`
 - CI : workflow `.github/workflows/android.yml`, déclenché sur chaque push à `android-native`.
 
@@ -63,3 +63,11 @@ Dernière mise à jour : 19 décembre 2026
 - Limite : compatibilité documentée POCO X7 Pro, mais AICore/HyperOS et démarrage mains libres restent à tester sur l'appareil réel.
 - Le modèle IA répond aux questions ; il ne déclenche jamais directement un appel ou une action de service.
 - Continuité : voir `.senshinia/CONTINUITY.md`. Ce fichier est hors de l'application, non embarqué dans l'APK ; le dépôt public n'est pas un espace privé.
+
+
+## Version 1.3.1 — derniers ajustements mains libres
+- Démarrage du service de commandes des écouteurs chaque fois qu'Android active le service Assistant Senshinia, afin de le rétablir après une relance système.
+- « Démarre mes rondes », « active mes rondes », « arrête mes rondes » et « stoppe mes rondes » sont désormais des alias explicites.
+- Toute phrase d'appel contenant « police » est routée vers le 17, sauf si « police municipale » a été prononcé : dans ce cas, le contact municipal local reste prioritaire.
+- CI 1.3.0 : compilation preview et upload APK réussis (run 50471472766).
+- Version de travail : 1.3.1 (versionCode 23). Tester le double appui des écouteurs et la qualité réelle de la voix sur le POCO ; un raccourci de bouton physique réservé à HyperOS ne peut pas être détourné par Senshinia.

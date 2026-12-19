@@ -27,6 +27,11 @@ class SenshinVoiceInteractionService : VoiceInteractionService() {
     override fun onReady() {
         super.onReady()
         activeInstance = this
+        try {
+            HeadsetButtonService.start(this)
+        } catch (error: Exception) {
+            Log.e("SenshiniaHeadset", "Impossible de réactiver les commandes des écouteurs.", error)
+        }
         val prefs = getSharedPreferences("senshin_local_data", MODE_PRIVATE)
         val enabled = prefs.getBoolean("wake_word_enabled", false)
         val hasMic = androidx.core.content.ContextCompat.checkSelfPermission(

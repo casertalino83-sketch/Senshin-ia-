@@ -536,9 +536,9 @@ private fun SenshinScreen(context: Context) {
 
         val asksEmergencyServices = command.startsWith("appelle ") && (
             command.contains("forces de l'ordre") || command.contains("force de l'ordre") ||
-            command.contains("police nationale") || command.contains("gendarmerie") ||
-            command.contains("gendarmes") || command == "appelle la police" ||
-            command == "appelle police" || command.contains("le 17") ||
+            command.contains("police nationale") || command.contains("police") ||
+            command.contains("flics") || command.contains("gendarmerie") ||
+            command.contains("gendarmes") || command.contains("le 17") ||
             command.contains("numéro 17") || command.contains("numero 17")
         )
         val asksFirefighters = command.startsWith("appelle ") &&
@@ -665,7 +665,8 @@ private fun SenshinScreen(context: Context) {
                 if (advance >= interval) advance = (interval - 1).coerceAtLeast(0)
                 prefs.edit().putInt(KEY_INTERVAL, interval).putInt(KEY_ADVANCE, advance).apply()
                 val shouldStart = command.contains("lance") || command.contains("démarre") ||
-                    command.contains("demarre") || command.contains("active") || command.contains("commence")
+                    command.contains("demarre") || command.contains("active") || command.contains("commence") ||
+                    command.contains("mets les rondes") || command.contains("mets en place les rondes")
                 if (active || shouldStart) {
                     prefs.edit().putBoolean(KEY_ACTIVE, true).apply()
                     scheduleFirstRound(context, interval, advance)
@@ -836,11 +837,15 @@ private fun SenshinScreen(context: Context) {
             command.contains("démarre les rondes") || command.contains("demarre les rondes") ||
                 command.contains("active les rondes") || command.contains("démarre les rappels") ||
                 command.contains("active les rappels") || command == "lance mes rondes" ||
+                command == "lance les rondes" || command == "démarre mes rondes" ||
+                command == "demarre mes rondes" || command == "active mes rondes" ||
                 command == "commence mes rondes" -> startRounds()
 
             command.contains("arrête les rondes") || command.contains("arrete les rondes") ||
+                command.contains("arrête mes rondes") || command.contains("arrete mes rondes") ||
                 command.contains("arrête les rappels") || command.contains("arrete les rappels") ||
-                command.contains("stoppe les rondes") || command.contains("stoppe les rappels") -> stopRounds()
+                command.contains("stoppe les rondes") || command.contains("stoppe mes rondes") ||
+                command.contains("stoppe les rappels") -> stopRounds()
 
             command.contains("ouvre les rondes") || command.contains("ouvre mes rondes") -> {
                 selectedTab = SenshinTab.ROUNDS

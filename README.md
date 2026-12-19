@@ -2,7 +2,7 @@
 
 ## Version
 
-- Version de travail : **1.1.9**
+- Version de travail : **1.3.1**
 - Application de test : `fr.senshin.ia.preview`
 - Nom affiché sous l'icône : **Senshinia**
 - Application de diffusion : `fr.senshin.ia`
@@ -175,3 +175,10 @@ Sur POCO/HyperOS, le geste documenté de lancement de l'assistant avec le bouton
 - Le POCO X7 Pro est répertorié comme compatible Gemini Nano 2 par Google. L'accès effectif dépend de la version HyperOS, d'AICore, de la configuration matérielle et de l'état du bootloader.
 - Les appels, rondes, rappels et notes restent exécutés par des règles explicites de Senshinia, jamais par décision libre du modèle IA.
 - Version : `1.3.0` (`versionCode 22`).
+
+
+## Correctif 1.3.1 — écouteurs et commandes naturelles
+- Le service des commandes d'écouteurs est réactivé lorsque le service Assistant Android est prêt.
+- Variantes de commande ajoutées : « démarre mes rondes », « active mes rondes », « arrête mes rondes », « stoppe mes rondes ».
+- Les formulations « appelle la police ... » ciblent le 17, sauf présence explicite de « municipale », qui continue de pointer vers le contact local enregistré.
+- Version : 1.3.1 (versionCode 23).

@@ -37,3 +37,11 @@ Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. I
 - Mettre à jour README et PROJECT_STATUS.md.
 - Lancer la CI, lire les logs, corriger les échecs et vérifier l'APK avant de le partager.
 - Ne pas prétendre avoir testé le micro ou un geste physique sans accès au téléphone.
+
+
+## Version 1.3.1 — suivi
+- Réactive le service Bluetooth/commandes des écouteurs quand Android appelle SenshinVoiceInteractionService.onReady().
+- Ajoute les formulations naturelles « démarre/active mes rondes » et « arrête/stoppe mes rondes ».
+- Tout « appelle la police » non qualifié de municipale cible le 17, même avec des mots de politesse supplémentaires.
+- Build 1.3.0 CI réussi : run 50471472766.
+- Version cible : 1.3.1 / versionCode 23.
