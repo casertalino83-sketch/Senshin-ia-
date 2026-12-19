@@ -156,6 +156,8 @@ private fun SenshinScreen(context: Context) {
         mutableStateListOf(ChatMessage(false, "Bonjour. Je suis Senshin. Je peux gérer tes rondes, tes notes et quelques commandes vocales."))
     }
     var callPromptFinished by remember { mutableStateOf(false) }
+    var callPromptVersion by remember { mutableIntStateOf(0) }
+    var confirmationAttempts by remember { mutableIntStateOf(0) }
     val tts = remember {
         TextToSpeech(context) { state -> ttsLanguageReady = state == TextToSpeech.SUCCESS }
     }
@@ -180,6 +182,10 @@ private fun SenshinScreen(context: Context) {
         })
     }
     fun speak(message: String) {
+        if (pendingCall != null) {
+            callPromptFinished = false
+            callPromptVersion++
+        }
         if (ttsLanguageReady) tts.speak(message, TextToSpeech.QUEUE_FLUSH, null, "senshin-reply")
     }
     fun saveNote(raw: String) {
@@ -270,6 +276,7 @@ private fun SenshinScreen(context: Context) {
         }
         val emergency = digits in setOf("15", "17", "18", "112", "114", "115", "119", "191", "196")
         callPromptFinished = false
+        confirmationAttempts = 0
         pendingCall = PendingCall(number, label, emergency)
         status = "Je vais appeler $label. Dis « oui je confirme » pour lancer l'appel, ou « non » pour annuler."
         chat.add(ChatMessage(false, status))
@@ -691,29 +698,43 @@ private fun SenshinScreen(context: Context) {
         }
     }
     LaunchedEffect(pendingCall?.number, pendingCall?.label) {
-        val waitingFor = pendingCall
-        if (waitingFor != null) {
-            // Wait for the spoken prompt to finish so Senshin does not recognize its own voice.
-            var waited = 0
-            while (!callPromptFinished && waited < 8_000) {
-                kotlinx.coroutines.delay(100)
-                waited += 100
-            }
-            if (pendingCall?.number == waitingFor.number && pendingCall?.label == waitingFor.label) {
-                if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-                    startListening("command")
-                } else {
+        val waitingFor = pendingCall ?: return@LaunchedEffect
+        kotlinx.coroutines.delay(20_000)
+        if (pendingCall?.number == waitingFor.number && pendingCall?.label == waitingFor.label) {
+            pendingCall = null
+            status = "Confirmation expirée. Aucun appel n'a été lancé."
+            chat.add(ChatMessage(false, status))
+            speak(status)
+        }
+    }
+    LaunchedEffect(callPromptVersion, pendingCall?.number, pendingCall?.label) {
+        val waitingFor = pendingCall ?: return@LaunchedEffect
+        if (callPromptVersion == 0) return@LaunchedEffect
+        // Wait for Senshin to finish speaking before opening the microphone.
+        var waited = 0
+        while (!callPromptFinished && waited < 8_000) {
+            kotlinx.coroutines.delay(100)
+            waited += 100
+        }
+        if (pendingCall?.number == waitingFor.number && pendingCall?.label == waitingFor.label) {
+            val micGranted = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+            when {
+                !micGranted -> {
                     status = "Autorise le microphone une première fois pour confirmer les appels à la voix."
                     chat.add(ChatMessage(false, status))
-                    speak(status)
                 }
-            }
-            kotlinx.coroutines.delay((20_000 - waited).coerceAtLeast(1_000))
-            if (pendingCall?.number == waitingFor.number && pendingCall?.label == waitingFor.label) {
-                pendingCall = null
-                status = "Confirmation expirée. Aucun appel n'a été lancé."
-                chat.add(ChatMessage(false, status))
-                speak(status)
+                speechRecognizer == null -> {
+                    status = "La reconnaissance française hors ligne n'est pas disponible. Aucun appel n'est lancé."
+                    chat.add(ChatMessage(false, status))
+                }
+                confirmationAttempts < 3 -> {
+                    confirmationAttempts++
+                    startListening("command")
+                }
+                else -> {
+                    status = "Je n'ai pas pu comprendre la confirmation après trois essais. Aucun appel n'est lancé."
+                    chat.add(ChatMessage(false, status))
+                }
             }
         }
     }
