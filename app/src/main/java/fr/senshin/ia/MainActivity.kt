@@ -1287,12 +1287,25 @@ private fun ToolsPage(
     contacts: List<WorkContact>,
     contactName: String,
     contactPhone: String,
+    personalContacts: List<PersonalContact>,
+    personalContactName: String,
+    personalContactPhone: String,
     dialNumber: String,
+    assistantEnabled: Boolean,
+    wakeWordEnabled: Boolean,
+    wakeModelReady: Boolean,
+    modelDownloading: Boolean,
     onContactNameChange: (String) -> Unit,
     onContactPhoneChange: (String) -> Unit,
     onAddContact: () -> Unit,
     onCallContact: (WorkContact) -> Unit,
     onDeleteContact: (WorkContact) -> Unit,
+    onPersonalNameChange: (String) -> Unit,
+    onPersonalPhoneChange: (String) -> Unit,
+    onAddPersonalContact: () -> Unit,
+    onCallPersonalContact: (PersonalContact) -> Unit,
+    onDeletePersonalContact: (PersonalContact) -> Unit,
+    onOpenPhoneContacts: () -> Unit,
     onDialNumberChange: (String) -> Unit,
     onDialDigit: (String) -> Unit,
     onClearDialNumber: () -> Unit,
@@ -1301,65 +1314,186 @@ private fun ToolsPage(
     onShareLocation: () -> Unit,
     onSetAssistant: () -> Unit,
     onSetDialer: () -> Unit,
-    onOpenAppInfo: () -> Unit
+    onOpenAppInfo: () -> Unit,
+    onToggleWakeWord: (Boolean) -> Unit,
+    onDownloadModel: () -> Unit
 ) {
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    var showKeypad by remember { mutableStateOf(false) }
+
+    Column(
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
         Text("Paramètres", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        Card(Modifier.fillMaxWidth()) { Text(status, Modifier.padding(14.dp), style = MaterialTheme.typography.bodyMedium) }
-        Text("Contacts professionnels", style = MaterialTheme.typography.titleLarge)
-        Text("Enregistre le PC, le chef de poste et les numéros utiles. Senshin peut ensuite les appeler par leur nom, après confirmation vocale.")
-        OutlinedTextField(value = contactName, onValueChange = onContactNameChange, label = { Text("Nom (ex. PC, chef de poste)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = contactPhone, onValueChange = onContactPhoneChange, label = { Text("Numéro professionnel") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        Button(onClick = onAddContact, enabled = contactName.isNotBlank() && contactPhone.filter(Char::isDigit).length >= 3, modifier = Modifier.fillMaxWidth()) { Text("Ajouter le contact") }
-        if (contacts.isEmpty()) Text("Aucun contact enregistré.")
-        contacts.forEach { contact ->
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text(contact.name, style = MaterialTheme.typography.titleMedium)
-                    Text(contact.phone, style = MaterialTheme.typography.bodyMedium)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Button(onClick = { onCallContact(contact) }, modifier = Modifier.weight(1f)) { Text("Appeler") }
-                        OutlinedButton(onClick = { onDeleteContact(contact) }) { Text("Supprimer") }
+        Card(Modifier.fillMaxWidth()) {
+            Text(status, Modifier.padding(14.dp), style = MaterialTheme.typography.bodyMedium)
+        }
+
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Contacts professionnels", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("PC, chef de poste et collègues. Appel vocal après confirmation.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedTextField(value = contactName, onValueChange = onContactNameChange, label = { Text("Nom du contact") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                OutlinedTextField(value = contactPhone, onValueChange = onContactPhoneChange, label = { Text("Numéro professionnel") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                Button(onClick = onAddContact, enabled = contactName.isNotBlank() && contactPhone.filter(Char::isDigit).length >= 3, modifier = Modifier.fillMaxWidth()) {
+                    Text("Ajouter un contact professionnel")
+                }
+                if (contacts.isEmpty()) Text("Aucun contact professionnel.", style = MaterialTheme.typography.bodySmall)
+                contacts.forEach { contact ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(contact.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                            Text(contact.phone, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        TextButton(onClick = { onCallContact(contact) }) { Text("Appeler") }
+                        TextButton(onClick = { onDeleteContact(contact) }) { Text("Retirer") }
+                    }
+                    HorizontalDivider()
+                }
+            }
+        }
+
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("3 contacts personnels", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                    Spacer(Modifier.weight(1f))
+                    Text("${personalContacts.size}/3", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
+                Text("Tes trois favoris personnels sont séparés du répertoire professionnel.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                if (personalContacts.size < 3) {
+                    OutlinedTextField(value = personalContactName, onValueChange = onPersonalNameChange, label = { Text("Nom (ex. famille)") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    OutlinedTextField(value = personalContactPhone, onValueChange = onPersonalPhoneChange, label = { Text("Numéro personnel") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    Button(onClick = onAddPersonalContact, enabled = personalContactName.isNotBlank() && personalContactPhone.filter(Char::isDigit).length >= 3, modifier = Modifier.fillMaxWidth()) {
+                        Text("Ajouter parmi mes 3 favoris")
+                    }
+                } else {
+                    Text("Les trois emplacements sont occupés. Retire un favori pour le remplacer.", style = MaterialTheme.typography.bodySmall)
+                }
+                if (personalContacts.isEmpty()) Text("Aucun favori personnel enregistré.", style = MaterialTheme.typography.bodySmall)
+                personalContacts.forEach { contact ->
+                    Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                            Text(contact.name, style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                            Text(contact.phone, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                        }
+                        TextButton(onClick = { onCallPersonalContact(contact) }) { Text("Appeler") }
+                        TextButton(onClick = { onDeletePersonalContact(contact) }) { Text("Retirer") }
+                    }
+                    HorizontalDivider()
+                }
+            }
+        }
+
+        OutlinedButton(onClick = onOpenPhoneContacts, modifier = Modifier.fillMaxWidth()) {
+            Text("Ouvrir les contacts habituels du téléphone")
+        }
+        Text(
+            "Tu peux continuer à utiliser l'application Contacts du téléphone. Lorsqu'un appel est lancé depuis un contact, Senshinia reste le gestionnaire d'appels par défaut.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Téléphone", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("Composer un numéro ou appeler un contact du répertoire système.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                OutlinedButton(onClick = { showKeypad = !showKeypad }, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (showKeypad) "Masquer le pavé numérique" else "Ouvrir le pavé numérique")
+                }
+                if (showKeypad) {
+                    OutlinedTextField(value = dialNumber, onValueChange = onDialNumberChange, label = { Text("Numéro à appeler") }, singleLine = true, modifier = Modifier.fillMaxWidth())
+                    listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("+", "0", "⌫")).forEach { row ->
+                        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            row.forEach { key ->
+                                OutlinedButton(
+                                    onClick = { if (key == "⌫") onClearDialNumber() else onDialDigit(key) },
+                                    modifier = Modifier.weight(1f)
+                                ) { Text(key, style = MaterialTheme.typography.titleLarge) }
+                            }
+                        }
+                    }
+                    Button(onClick = onCallNumber, enabled = dialNumber.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Appeler") }
+                }
+            }
+        }
+
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Numéros d'urgence", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text("Senshinia demande une confirmation vocale avant de lancer un appel.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { onDial("17") }, modifier = Modifier.weight(1f)) { Text("Police · 17") }
+                    OutlinedButton(onClick = { onDial("112") }, modifier = Modifier.weight(1f)) { Text("Secours · 112") }
+                }
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    OutlinedButton(onClick = { onDial("18") }, modifier = Modifier.weight(1f)) { Text("Pompiers · 18") }
+                    OutlinedButton(onClick = { onDial("15") }, modifier = Modifier.weight(1f)) { Text("SAMU · 15") }
+                }
+            }
+        }
+
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Mode réveil « Senshinia »", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    when {
+                        wakeWordEnabled -> "Le détecteur vocal local est activé. Une notification reste visible pendant l'écoute."
+                        !wakeModelReady -> "Télécharge d'abord le modèle français (environ 41 Mo, une seule fois)."
+                        !assistantEnabled -> "Le rôle Assistant Android est nécessaire pour maintenir l'écoute en arrière-plan."
+                        else -> "Le modèle est prêt. Active le mode réveil pour dire « Senshinia » écran verrouillé."
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                if (!wakeModelReady) {
+                    Button(onClick = onDownloadModel, enabled = !modelDownloading, modifier = Modifier.fillMaxWidth()) {
+                        Text(if (modelDownloading) "Téléchargement en cours…" else "Télécharger le modèle français")
                     }
                 }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Écoute locale", style = MaterialTheme.typography.bodyLarge, fontWeight = FontWeight.Medium)
+                        Text("Désactivable à tout moment", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
+                    Switch(checked = wakeWordEnabled, onCheckedChange = onToggleWakeWord, enabled = wakeModelReady && assistantEnabled)
+                }
+                OutlinedButton(onClick = onSetAssistant, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (assistantEnabled) "Assistant Android activé" else "Définir Senshinia comme assistant Android")
+                }
+                Text(
+                    "Le geste du bouton d'alimentation dépend du réglage HyperOS. Android utilise généralement le geste Assistant configuré par le système ; Senshinia ne peut pas détourner un double appui déjà réservé à une autre fonction.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
             }
         }
-        HorizontalDivider()
-        Text("Composer un numéro", style = MaterialTheme.typography.titleLarge)
-        OutlinedTextField(value = dialNumber, onValueChange = onDialNumberChange, label = { Text("Numéro") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        listOf(listOf("1", "2", "3"), listOf("4", "5", "6"), listOf("7", "8", "9"), listOf("+", "0", "⌫")).forEach { row ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                row.forEach { key ->
-                    OutlinedButton(
-                        onClick = { if (key == "⌫") onClearDialNumber() else onDialDigit(key) },
-                        modifier = Modifier.weight(1f)
-                    ) { Text(key, style = MaterialTheme.typography.titleLarge) }
+
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Application Téléphone", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    "Senshinia reste l'application Téléphone par défaut. Ton application Contacts habituelle reste accessible pour composer et choisir un numéro.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                OutlinedButton(onClick = onSetDialer, modifier = Modifier.fillMaxWidth()) {
+                    Text("Vérifier l'application Téléphone par défaut")
                 }
             }
         }
-        Button(onClick = onCallNumber, enabled = dialNumber.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Appeler ce numéro") }
-        HorizontalDivider()
-        Text("Numéros d'urgence", style = MaterialTheme.typography.titleLarge)
-        Text("Senshin demande toujours une confirmation avant de lancer un appel. Le rôle Téléphone par défaut est nécessaire pour utiliser le parcours d'appel direct d'Android pour les urgences.")
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { onDial("112") }, modifier = Modifier.weight(1f)) { Text("112") }
-            OutlinedButton(onClick = { onDial("17") }, modifier = Modifier.weight(1f)) { Text("Police 17") }
+
+        OutlinedButton(onClick = onShareLocation, modifier = Modifier.fillMaxWidth()) {
+            Text("Partager volontairement ma position")
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { onDial("18") }, modifier = Modifier.weight(1f)) { Text("Pompiers 18") }
-            OutlinedButton(onClick = { onDial("15") }, modifier = Modifier.weight(1f)) { Text("SAMU 15") }
+        OutlinedButton(onClick = onOpenAppInfo, modifier = Modifier.fillMaxWidth()) {
+            Text("Ouvrir les réglages Android de Senshinia")
         }
-        HorizontalDivider()
-        OutlinedButton(onClick = onShareLocation, modifier = Modifier.fillMaxWidth()) { Text("Partager volontairement ma position") }
-        HorizontalDivider()
-        Text("Téléphone et assistant Android", style = MaterialTheme.typography.titleLarge)
-        Text("Senshin doit devenir l'application Téléphone par défaut pour gérer les appels, et l'assistant Android pour être lancé par le geste Assistant sans devoir prononcer son nom. Ton répertoire personnel reste dans l'application Contacts du téléphone.")
-        OutlinedButton(onClick = onSetDialer, modifier = Modifier.fillMaxWidth()) { Text("Définir Senshin comme application Téléphone") }
-        OutlinedButton(onClick = onSetAssistant, modifier = Modifier.fillMaxWidth()) { Text("Définir Senshin comme assistant Android") }
-        HorizontalDivider()
-        Text("Si Android bloque l'autorisation", style = MaterialTheme.typography.titleMedium)
-        Text("Ouvre la fiche de Senshin dans les paramètres Android. Sur Android 13 ou plus, le menu ⋮ peut proposer « Autoriser les paramètres restreints ». Cette option n'apparaît pas sur tous les téléphones.")
-        OutlinedButton(onClick = onOpenAppInfo, modifier = Modifier.fillMaxWidth()) { Text("Ouvrir les réglages de Senshin") }
+        Text(
+            "Les notes et contacts restent chiffrés sur le téléphone. Les appels et commandes vocales doivent être vérifiés sur l'appareil avant utilisation en service.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 
