@@ -196,7 +196,10 @@ private fun SenshinScreen(context: Context) {
             @Deprecated("Deprecated in Java")
             override fun onError(utteranceId: String?) {
                 if (utteranceId == "senshin-reply") {
-                    context.mainExecutor.execute { if (pendingCall != null) callPromptFinished = true }
+                    context.mainExecutor.execute {
+                        if (pendingCall != null) callPromptFinished = true
+                        else if (wakeWordEnabled) WakeWordService.resume(context)
+                    }
                 }
             }
         })
