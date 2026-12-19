@@ -26,6 +26,7 @@ class SenshinVoiceInteractionSession(context: android.content.Context) : VoiceIn
         try {
             // Android 8+ routes this through the system's assistant activity layer.
             startAssistantActivity(launch)
+            hide()
         } catch (error: Exception) {
             Log.e("SenshiniaWake", "Échec de startAssistantActivity pour Senshin.", error)
             try {
