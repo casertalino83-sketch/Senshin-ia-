@@ -496,9 +496,13 @@ private fun SenshinScreen(context: Context) {
     }
 
     var isListening by remember { mutableStateOf(false) }
+    val onDeviceRecognitionAvailable = remember {
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            SpeechRecognizer.isOnDeviceRecognitionAvailable(context)
+    }
     val speechRecognizer = remember {
         try {
-            if (SpeechRecognizer.isRecognitionAvailable(context)) SpeechRecognizer.createSpeechRecognizer(context) else null
+            if (onDeviceRecognitionAvailable) SpeechRecognizer.createOnDeviceSpeechRecognizer(context) else null
         } catch (_: Exception) { null }
     }
     DisposableEffect(speechRecognizer) {
@@ -525,9 +529,13 @@ private fun SenshinScreen(context: Context) {
             }
             override fun onResults(results: Bundle?) {
                 isListening = false
-                val spoken = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.firstOrNull().orEmpty().trim()
+                val candidates = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.toList().orEmpty()
+                val spoken = candidates.firstOrNull().orEmpty().trim()
+                val confidence = results?.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES)?.firstOrNull()
                 if (spoken.isNotBlank()) {
-                    if (pendingMicrophoneMode == "note") saveNote(spoken) else processMessage(spoken)
+                    if (pendingCall != null) processMessage(spoken, fromVoice = true, alternatives = candidates, confidence = confidence)
+                    else if (pendingMicrophoneMode == "note") saveNote(spoken)
+                    else processMessage(spoken, fromVoice = true, alternatives = candidates, confidence = confidence)
                 } else {
                     status = "Je n'ai pas compris. Réessaie en parlant distinctement."
                     chat.add(ChatMessage(false, status))
@@ -595,7 +603,11 @@ private fun SenshinScreen(context: Context) {
     fun listenNow() {
         val recognizer = speechRecognizer
         if (recognizer == null) {
-            status = "Aucun service de reconnaissance vocale n'est disponible sur ce téléphone."
+            status = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
+                "La reconnaissance vocale entièrement hors ligne nécessite Android 12 ou plus."
+            } else {
+                "Le service vocal hors ligne n'est pas disponible. Installe le modèle français hors connexion dans les réglages vocaux Android. Senshin ne transmet pas tes notes à un service distant."
+            }
             chat.add(ChatMessage(false, status))
             speak(status)
             return
@@ -632,6 +644,18 @@ private fun SenshinScreen(context: Context) {
         if (voiceRequestToken > 0) {
             kotlinx.coroutines.delay(250)
             startListening("command")
+        }
+    }
+    LaunchedEffect(pendingCall?.number, pendingCall?.label) {
+        val waitingFor = pendingCall
+        if (waitingFor != null) {
+            kotlinx.coroutines.delay(20_000)
+            if (pendingCall?.number == waitingFor.number && pendingCall?.label == waitingFor.label) {
+                pendingCall = null
+                status = "Confirmation expirée. Aucun appel n'a été lancé."
+                chat.add(ChatMessage(false, status))
+                speak(status)
+            }
         }
     }
 
