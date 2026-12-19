@@ -175,9 +175,11 @@ private fun SenshinScreen(context: Context) {
     var modelDownloading by remember { mutableStateOf(false) }
     val roleManager = if (Build.VERSION.SDK_INT >= 29) context.getSystemService(RoleManager::class.java) else null
     var assistantRoleEnabled by remember { mutableStateOf(roleManager?.isRoleHeld(RoleManager.ROLE_ASSISTANT) == true) }
+    var dialerRoleEnabled by remember { mutableStateOf(Build.VERSION.SDK_INT >= 29 && roleManager?.isRoleHeld(RoleManager.ROLE_DIALER) == true) }
     LaunchedEffect(resumeCounter) {
         val assistantSelected = roleManager?.isRoleHeld(RoleManager.ROLE_ASSISTANT) == true
         assistantRoleEnabled = assistantSelected
+        dialerRoleEnabled = Build.VERSION.SDK_INT >= 29 && roleManager?.isRoleHeld(RoleManager.ROLE_DIALER) == true
         val savedWakeEnabled = prefs.getBoolean(KEY_WAKE_ENABLED, false)
         wakeWordEnabled = savedWakeEnabled
         wakeModelReady = WakeWordModel.isReady(context)
@@ -205,6 +207,7 @@ private fun SenshinScreen(context: Context) {
         mutableStateOf((context as? MainActivity)?.incomingDialNumber ?: "")
     }
     var pendingCall by remember { mutableStateOf<PendingCall?>(null) }
+    var confirmedCall by remember { mutableStateOf<PendingCall?>(null) }
     val contacts = remember { mutableStateListOf<WorkContact>().apply { addAll(loadWorkContacts(context)) } }
     val personalContacts = remember { mutableStateListOf<PersonalContact>().apply { addAll(loadPersonalContacts(context)) } }
     var phoneBookContacts by remember { mutableStateOf(loadPhoneBookContacts(context)) }
@@ -318,8 +321,8 @@ private fun SenshinScreen(context: Context) {
     fun confirmPendingCall() {
         val target = pendingCall ?: return
         pendingCall = null
-        openDialer(context, target.number)
-        status = "J'ouvre ton application Téléphone habituelle pour ${target.label}. Vérifie le numéro puis appuie sur Appeler."
+        confirmedCall = target
+        status = "J'appelle ${target.label}."
         chat.add(ChatMessage(false, status))
         speak(status)
     }
@@ -425,29 +428,20 @@ private fun SenshinScreen(context: Context) {
             .replace(Regex("^(?:hey|hé)?\\s*senshin(?:\\s*ia)?[, :]*"), "").trim()
             .trimEnd('.', '!', '?', ',')
         if (pendingCall != null) {
-            val affirmative = setOf("oui", "oui je confirme", "je confirme", "confirme", "vas-y confirme", "vas y confirme")
+            val affirmative = setOf("oui", "ouais", "oui je confirme", "je confirme", "confirme", "vas-y confirme", "vas y confirme")
             val negative = setOf("non", "non annule", "annule", "annuler", "stop", "ne lance pas", "laisse tomber")
-            val conflictingAlternative = alternatives.drop(1).any {
-                it.lowercase(Locale.FRANCE).replace(Regex("[’]"), "'").trim().trimEnd('.', '!', '?', ',') in
-                    (affirmative + negative)
-            }
             when {
-                command in negative -> {
+                command in negative || command.startsWith("non ") -> {
                     pendingCall = null
                     status = "Appel annulé. Aucun numéro n'a été composé."
                     chat.add(ChatMessage(false, status))
                     speak(status)
                 }
-                command in affirmative && (!fromVoice ||
-                    ((confidence != null && confidence >= 0.62f && !conflictingAlternative) ||
-                        (confidence == null && command != "oui" && !conflictingAlternative))) -> confirmPendingCall()
-                command in affirmative -> {
-                    status = "Je n'ai pas assez de certitude sur ta réponse. Dis clairement « oui je confirme » ou « non »."
-                    chat.add(ChatMessage(false, status))
-                    speak(status)
-                }
+                // A clear affirmative is the confirmation. Do not reject "oui"
+                // because Android's confidence score is low or alternatives disagree.
+                command in affirmative -> confirmPendingCall()
                 else -> {
-                    status = "Je n'ai pas compris la confirmation. Aucun appel n'est lancé. Dis « oui je confirme » ou « non »."
+                    status = "Réponds simplement « oui » pour appeler, ou « non » pour annuler."
                     chat.add(ChatMessage(false, status))
                     speak(status)
                 }
@@ -744,6 +738,39 @@ private fun SenshinScreen(context: Context) {
         chat.add(ChatMessage(false, status))
         speak(status)
     }
+    val dialerRoleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        dialerRoleEnabled = Build.VERSION.SDK_INT >= 29 &&
+            (context.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_DIALER) == true)
+        status = if (dialerRoleEnabled) {
+            "Senshinia est maintenant ton application Téléphone. Les appels entrants et sortants peuvent utiliser son interface."
+        } else {
+            "Le rôle Téléphone n'a pas été activé. Tu peux toujours utiliser ton application habituelle."
+        }
+        chat.add(ChatMessage(false, status))
+        speak(status)
+    }
+    val callPhonePermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val target = confirmedCall
+        confirmedCall = null
+        if (target != null) {
+            if (granted) placePhoneCall(context, target.number)
+            else {
+                status = "Autorisation d'appel refusée. J'ouvre le composeur Téléphone pour terminer manuellement."
+                chat.add(ChatMessage(false, status))
+                speak(status)
+                openDialer(context, target.number)
+            }
+        }
+    }
+    LaunchedEffect(confirmedCall) {
+        val target = confirmedCall ?: return@LaunchedEffect
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED) {
+            confirmedCall = null
+            placePhoneCall(context, target.number)
+        } else {
+            callPhonePermissionLauncher.launch(Manifest.permission.CALL_PHONE)
+        }
+    }
     fun openAppInfo() {
         try {
             context.startActivity(
@@ -1003,6 +1030,7 @@ private fun SenshinScreen(context: Context) {
                     personalContactPhone = personalContactPhoneInput,
                     dialNumber = dialNumber,
                     assistantEnabled = assistantRoleEnabled,
+                    dialerEnabled = dialerRoleEnabled,
                     wakeWordEnabled = wakeWordEnabled,
                     wakeModelReady = wakeModelReady,
                     modelDownloading = modelDownloading,
@@ -1072,6 +1100,17 @@ private fun SenshinScreen(context: Context) {
                                 assistantRoleLauncher.launch(roleManager.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT))
                             } else openAssistantSettings()
                         } catch (_: Exception) { openAssistantSettings() }
+                    },
+                    onSetDefaultDialer = {
+                        try {
+                            if (Build.VERSION.SDK_INT >= 29 && roleManager?.isRoleAvailable(RoleManager.ROLE_DIALER) == true) {
+                                dialerRoleLauncher.launch(roleManager.createRequestRoleIntent(RoleManager.ROLE_DIALER))
+                            } else {
+                                context.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+                            }
+                        } catch (_: Exception) {
+                            context.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+                        }
                     },
                     onOpenAppInfo = { openAppInfo() },
                     onToggleWakeWord = { setWakeWordEnabled(it) },
@@ -1336,6 +1375,7 @@ private fun ToolsPage(
     personalContactPhone: String,
     dialNumber: String,
     assistantEnabled: Boolean,
+    dialerEnabled: Boolean,
     wakeWordEnabled: Boolean,
     wakeModelReady: Boolean,
     modelDownloading: Boolean,
@@ -1359,6 +1399,7 @@ private fun ToolsPage(
     onDial: (String) -> Unit,
     onShareLocation: () -> Unit,
     onSetAssistant: () -> Unit,
+    onSetDefaultDialer: () -> Unit,
     onOpenAppInfo: () -> Unit,
     onToggleWakeWord: (Boolean) -> Unit,
     onDownloadModel: () -> Unit
@@ -1518,6 +1559,22 @@ private fun ToolsPage(
                     }
                     Button(onClick = onCallNumber, enabled = dialNumber.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Appeler") }
                 }
+            }
+        }
+
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Téléphone Senshinia", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                Text(
+                    if (dialerEnabled) "Senshinia est l'application Téléphone par défaut. Les appels peuvent s'ouvrir dans l'interface Senshin."
+                    else "Pour recevoir et gérer les appels dans Senshin, définis Senshinia comme application Téléphone par défaut.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                Button(onClick = onSetDefaultDialer, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (dialerEnabled) "Gérer l'application Téléphone par défaut" else "Définir Senshinia comme application Téléphone")
+                }
+                Text("L'accès aux appels nécessite aussi l'autorisation Téléphone. Android te la demandera au premier appel.", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
 
