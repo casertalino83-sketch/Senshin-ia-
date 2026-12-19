@@ -73,7 +73,7 @@ data class WorkContact(val id: Long, val name: String, val phone: String)
 private data class PendingCall(val number: String, val label: String, val emergency: Boolean)
 private data class ChatMessage(val fromUser: Boolean, val text: String)
 private enum class SenshinTab(val title: String, val symbol: String) {
-    HOME("Accueil", "⌂"), ROUNDS("Rondes", "◷"), NOTES("Service", "▤"), TOOLS("Outils", "⚙")
+    HOME("Accueil", "⌂"), ROUNDS("Rondes", "◷"), NOTES("Notes", "▤"), TOOLS("Paramètres", "⚙")
 }
 
 class MainActivity : ComponentActivity() {
@@ -91,7 +91,9 @@ class MainActivity : ComponentActivity() {
             incomingDialNumber = intent.data?.schemeSpecificPart.orEmpty()
             dialerPageRequested = true
         }
-        if (intent?.getBooleanExtra(EXTRA_START_VOICE, false) == true) {
+        if (intent?.action == Intent.ACTION_ASSIST || intent?.action == Intent.ACTION_VOICE_COMMAND ||
+            intent?.getBooleanExtra(EXTRA_START_VOICE, false) == true
+        ) {
             showVoiceOnLockScreen()
             intent.removeExtra(EXTRA_START_VOICE)
             voiceRequestToken++
@@ -110,7 +112,9 @@ class MainActivity : ComponentActivity() {
             incomingDialNumber = intent.data?.schemeSpecificPart.orEmpty()
             dialerPageRequested = true
         }
-        if (intent.getBooleanExtra(EXTRA_START_VOICE, false)) {
+        if (intent.action == Intent.ACTION_ASSIST || intent.action == Intent.ACTION_VOICE_COMMAND ||
+            intent.getBooleanExtra(EXTRA_START_VOICE, false)
+        ) {
             showVoiceOnLockScreen()
             intent.removeExtra(EXTRA_START_VOICE)
             voiceRequestToken++
@@ -142,7 +146,6 @@ private fun SenshinScreen(context: Context) {
     var status by remember { mutableStateOf(if (active) "Rappels de ronde activés" else "Prêt") }
     var custom by remember(interval) { mutableStateOf(interval.toString()) }
     var noteText by remember { mutableStateOf("") }
-    var chatInput by remember { mutableStateOf("") }
     var pendingMicrophoneMode by remember { mutableStateOf("command") }
     var contactNameInput by remember { mutableStateOf("") }
     var contactPhoneInput by remember { mutableStateOf("") }
@@ -605,7 +608,7 @@ private fun SenshinScreen(context: Context) {
         status = if (roleManager?.isRoleHeld(RoleManager.ROLE_DIALER) == true) {
             "Senshin est maintenant l'application Téléphone par défaut. Les appels seront gérés par Senshin."
         } else {
-            "Android n'a pas validé Senshin comme application Téléphone par défaut."
+            "Android ou HyperOS a refusé le rôle Téléphone. Ouvre les réglages de Senshin et vérifie les paramètres restreints, puis réessaie."
         }
         chat.add(ChatMessage(false, status))
         speak(status)
@@ -613,10 +616,12 @@ private fun SenshinScreen(context: Context) {
     val assistantRoleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
         val roleManager = if (Build.VERSION.SDK_INT >= 29) context.getSystemService(RoleManager::class.java) else null
         status = if (roleManager?.isRoleHeld(RoleManager.ROLE_ASSISTANT) == true) {
-            "Senshin est maintenant sélectionné comme assistant Android."
+            "Senshin est sélectionné comme assistant Android. Tu peux maintenant l'appeler avec le geste Assistant du téléphone."
         } else {
-            "Android n'a pas confirmé le choix. Vérifie Assistant numérique dans les paramètres."
+            "Android ou HyperOS a refusé le rôle Assistant. Ouvre les réglages de l'application Senshin, puis réessaie."
         }
+        chat.add(ChatMessage(false, status))
+        speak(status)
     }
     fun requestDialerRole() {
         if (Build.VERSION.SDK_INT >= 29) {
@@ -634,6 +639,16 @@ private fun SenshinScreen(context: Context) {
             }
         } else {
             status = "Le choix de l'application Téléphone par défaut nécessite Android 10 ou plus."
+            speak(status)
+        }
+    }
+    fun openAppInfo() {
+        try {
+            context.startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+            )
+        } catch (_: Exception) {
+            status = "Impossible d'ouvrir la fiche de Senshin dans les paramètres."
             speak(status)
         }
     }
@@ -763,13 +778,8 @@ private fun SenshinScreen(context: Context) {
                 SenshinTab.HOME -> HomePage(
                     modifier = Modifier.padding(innerPadding),
                     chat = chat,
-                    chatInput = chatInput,
-                    onChatInputChange = { chatInput = it },
-                    onSend = { val value = chatInput; chatInput = ""; processMessage(value) },
                     onSpeak = { startListening("command") },
-                    status = status,
-                    onRounds = { selectedTab = SenshinTab.ROUNDS },
-                    onNotes = { selectedTab = SenshinTab.NOTES }
+                    status = status
                 )
                 SenshinTab.ROUNDS -> RoundsPage(
                     modifier = Modifier.padding(innerPadding), interval = interval, custom = custom,
@@ -830,7 +840,8 @@ private fun SenshinScreen(context: Context) {
                             } else openAssistantSettings()
                         } catch (_: Exception) { openAssistantSettings() }
                     },
-                    onSetDialer = { requestDialerRole() }
+                    onSetDialer = { requestDialerRole() },
+                    onOpenAppInfo = { openAppInfo() }
                 )
             }
         }
@@ -841,62 +852,59 @@ private fun SenshinScreen(context: Context) {
 private fun HomePage(
     modifier: Modifier,
     chat: List<ChatMessage>,
-    chatInput: String,
-    onChatInputChange: (String) -> Unit,
-    onSend: () -> Unit,
     onSpeak: () -> Unit,
-    status: String,
-    onRounds: () -> Unit,
-    onNotes: () -> Unit
+    status: String
 ) {
+    val latestReply = chat.lastOrNull { !it.fromUser }?.text
+        ?: "Je suis prête. Appuie sur le bouton pour me parler."
+
     Column(
-        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 20.dp, vertical = 18.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+        modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 22.dp),
+        verticalArrangement = Arrangement.SpaceBetween,
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text("SENSHIN IA", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        Text("Ton assistant de service — notes horodatées, rondes et commandes vocales.", style = MaterialTheme.typography.bodyLarge)
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text("Assistant prêt", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                Text(status, style = MaterialTheme.typography.bodyMedium)
-            }
+        Column(
+            Modifier.fillMaxWidth(),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
+            horizontalAlignment = Alignment.CenterHorizontally
+        ) {
+            Text("SENSHIN", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
+            Text("Ton assistant de service", style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
-        Text("Conversation", style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.SemiBold)
-        chat.takeLast(8).forEach { line ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = if (line.fromUser) Arrangement.End else Arrangement.Start) {
-                Surface(
-                    color = if (line.fromUser) MaterialTheme.colorScheme.primaryContainer else MaterialTheme.colorScheme.surfaceVariant,
-                    shape = RoundedCornerShape(18.dp),
-                    modifier = Modifier.widthIn(max = 320.dp)
+
+        Column(
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Button(
+                onClick = onSpeak,
+                modifier = Modifier.size(164.dp),
+                shape = CircleShape,
+                contentPadding = PaddingValues(8.dp)
+            ) {
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
                 ) {
-                    Text(line.text, Modifier.padding(horizontal = 14.dp, vertical = 10.dp), style = MaterialTheme.typography.bodyMedium)
+                    Text("◎", fontSize = 48.sp, lineHeight = 52.sp)
+                    Text("SENSHIN", fontSize = 18.sp, fontWeight = FontWeight.Bold)
                 }
             }
+            Text("Appuie pour parler", style = MaterialTheme.typography.bodyMedium)
         }
-        Button(
-            onClick = onSpeak,
-            modifier = Modifier.fillMaxWidth().height(66.dp),
-            shape = RoundedCornerShape(20.dp)
-        ) {
-            Text("🎙  Parler à Senshin", fontSize = 19.sp, fontWeight = FontWeight.SemiBold)
+
+        Card(Modifier.fillMaxWidth()) {
+            Column(
+                Modifier.padding(16.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text("ÉTAT", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                Text(status, style = MaterialTheme.typography.bodyMedium, maxLines = 2)
+                HorizontalDivider()
+                Text("CE QUE SENSНIN DIT", style = MaterialTheme.typography.labelMedium, fontWeight = FontWeight.Bold)
+                Text(latestReply, style = MaterialTheme.typography.bodyLarge)
+            }
         }
-        Text("Parle directement : Senshin traite les commandes locales sans ouvrir ChatGPT.", style = MaterialTheme.typography.bodySmall)
-        OutlinedTextField(
-            value = chatInput, onValueChange = onChatInputChange,
-            label = { Text("Écrire à Senshin…") },
-            modifier = Modifier.fillMaxWidth(), minLines = 1, maxLines = 4
-        )
-        Button(onClick = onSend, enabled = chatInput.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Envoyer") }
-        HorizontalDivider()
-        Text("Accès rapide", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = onRounds, modifier = Modifier.weight(1f)) { Text("◷  Mes rondes") }
-            OutlinedButton(onClick = onNotes, modifier = Modifier.weight(1f)) { Text("▤  Mes notes") }
-        }
-        Text(
-            "Les notes, l'heure et les commandes de rondes fonctionnent localement, sans abonnement ni envoi automatique de tes notes vers un service externe.",
-            style = MaterialTheme.typography.bodySmall
-        )
     }
 }
 
@@ -987,7 +995,8 @@ private fun ToolsPage(
     onDial: (String) -> Unit,
     onShareLocation: () -> Unit,
     onSetAssistant: () -> Unit,
-    onSetDialer: () -> Unit
+    onSetDialer: () -> Unit,
+    onOpenAppInfo: () -> Unit
 ) {
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
         Text("Outils", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
@@ -1039,9 +1048,13 @@ private fun ToolsPage(
         OutlinedButton(onClick = onShareLocation, modifier = Modifier.fillMaxWidth()) { Text("Partager volontairement ma position") }
         HorizontalDivider()
         Text("Téléphone et assistant Android", style = MaterialTheme.typography.titleLarge)
-        Text("Senshin doit devenir l'application Téléphone par défaut pour gérer aussi les appels entrants et sortants. Il restera possible de conserver ton répertoire habituel : les contacts professionnels enregistrés ici sont simplement des raccourcis locaux.")
+        Text("Senshin doit devenir l'application Téléphone par défaut pour gérer les appels, et l'assistant Android pour être lancé par le geste Assistant sans devoir prononcer son nom. Ton répertoire personnel reste dans l'application Contacts du téléphone.")
         OutlinedButton(onClick = onSetDialer, modifier = Modifier.fillMaxWidth()) { Text("Définir Senshin comme application Téléphone") }
         OutlinedButton(onClick = onSetAssistant, modifier = Modifier.fillMaxWidth()) { Text("Définir Senshin comme assistant Android") }
+        HorizontalDivider()
+        Text("Si Android bloque l'autorisation", style = MaterialTheme.typography.titleMedium)
+        Text("Ouvre la fiche de Senshin dans les paramètres Android. Sur Android 13 ou plus, le menu ⋮ peut proposer « Autoriser les paramètres restreints ». Cette option n'apparaît pas sur tous les téléphones.")
+        OutlinedButton(onClick = onOpenAppInfo, modifier = Modifier.fillMaxWidth()) { Text("Ouvrir les réglages de Senshin") }
     }
 }
 
