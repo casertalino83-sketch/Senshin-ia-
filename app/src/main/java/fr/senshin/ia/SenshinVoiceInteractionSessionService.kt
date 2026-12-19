@@ -20,7 +20,9 @@ class SenshinVoiceInteractionSession(context: android.content.Context) : VoiceIn
     override fun onShow(args: android.os.Bundle?, showFlags: Int) {
         super.onShow(args, showFlags)
         val launch = Intent(context, MainActivity::class.java).apply {
-            action = Intent.ACTION_ASSIST
+            // Use the same private action as the Bluetooth gesture. Never reopen the
+            // Android assistant chooser/settings surface from this callback.
+            action = MainActivity.ACTION_HEADSET_VOICE
             addFlags(
                 Intent.FLAG_ACTIVITY_NEW_TASK or
                     Intent.FLAG_ACTIVITY_CLEAR_TOP or
@@ -29,21 +31,11 @@ class SenshinVoiceInteractionSession(context: android.content.Context) : VoiceIn
             putExtra(MainActivity.EXTRA_START_VOICE, true)
         }
         try {
-            // Open the ordinary Senshin app task, not the separate assistant overlay task.
-            // MainActivity receives ACTION_ASSIST and starts listening as soon as it resumes.
             context.startActivity(launch)
-            hide()
         } catch (error: Exception) {
             Log.e("SenshiniaWake", "Impossible d'ouvrir directement la conversation Senshin.", error)
-            try {
-                // System-managed fallback for Android builds that block direct activity launch.
-                startAssistantActivity(launch)
-                hide()
-            } catch (fallbackError: Exception) {
-                Log.e("SenshiniaWake", "Impossible d'ouvrir la conversation Senshin.", fallbackError)
-                WakeWordService.resume(context)
-                hide()
-            }
+        } finally {
+            hide()
         }
     }
 }
