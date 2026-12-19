@@ -815,7 +815,7 @@ private fun SenshinScreen(context: Context) {
             prefs.edit().putBoolean(KEY_WAKE_ENABLED, true).apply()
             wakeWordEnabled = true
             WakeWordService.start(context)
-            status = "Mode réveil Senshinia activé. Tu peux dire « Senshinia » même écran verrouillé."
+            status = "Mode réveil Senshin activé. Dis « Senshin » pour ouvrir la conversation."
         } else if (!granted) {
             status = "Autorisation microphone refusée. Le mode réveil reste désactivé."
         } else if (!assistantRoleEnabled) {
@@ -852,7 +852,7 @@ private fun SenshinScreen(context: Context) {
                 prefs.edit().putBoolean(KEY_WAKE_ENABLED, true).apply()
                 wakeWordEnabled = true
                 WakeWordService.start(context)
-                status = "Mode réveil Senshinia activé. Dis « Senshinia » pour me réveiller."
+                status = "Mode réveil Senshin activé. Dis « Senshin » pour me réveiller."
                 chat.add(ChatMessage(false, status))
                 speak(status)
             }
@@ -1494,7 +1494,7 @@ private fun ToolsPage(
                     Text(if (assistantEnabled) "Assistant Android activé" else "Définir Senshinia comme assistant Android")
                 }
                 Text(
-                    "Le geste du bouton d'alimentation dépend du réglage HyperOS. Android utilise généralement le geste Assistant configuré par le système ; Senshinia ne peut pas détourner un double appui déjà réservé à une autre fonction.",
+                    "Sur POCO/HyperOS, le geste documenté est un appui maintenu environ 0,5 seconde : Paramètres > Paramètres supplémentaires > Raccourcis gestuels > Lancer l'assistant numérique > activer « Appuyer et maintenir le bouton Marche/Arrêt ». Le double appui n'est pas le raccourci Assistant standard.",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
