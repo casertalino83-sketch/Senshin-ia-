@@ -625,6 +625,16 @@ private fun SenshinScreen(context: Context) {
         chat.add(ChatMessage(false, status))
         speak(status)
     }
+    fun openAppInfo() {
+        try {
+            context.startActivity(
+                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
+            )
+        } catch (_: Exception) {
+            status = "Impossible d'ouvrir la fiche de Senshin dans les paramètres."
+            speak(status)
+        }
+    }
     fun requestDialerRole() {
         if (Build.VERSION.SDK_INT >= 29) {
             try {
@@ -656,16 +666,6 @@ private fun SenshinScreen(context: Context) {
             }
         } else {
             status = "Le choix de l'application Téléphone par défaut nécessite Android 10 ou plus."
-            speak(status)
-        }
-    }
-    fun openAppInfo() {
-        try {
-            context.startActivity(
-                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:${context.packageName}"))
-            )
-        } catch (_: Exception) {
-            status = "Impossible d'ouvrir la fiche de Senshin dans les paramètres."
             speak(status)
         }
     }
