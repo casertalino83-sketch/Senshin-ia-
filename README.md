@@ -83,3 +83,14 @@ Sur POCO/HyperOS, le geste documenté de lancement de l'assistant avec le bouton
 - La transcription observée « une chine » est reconnue comme variante de « Senshin ».
 - Le lancement ouvre désormais en priorité la tâche normale de Senshinia et démarre directement l'écoute de commande, sans passer par la tâche spéciale superposée de l'assistant Android. Un repli système reste prévu si Android refuse ce lancement.
 - La qualité réelle du réveil et l'ouverture écran verrouillé restent à valider sur le POCO : la compilation seule ne peut pas confirmer le comportement matériel.
+
+
+## Correctifs 1.1.3 — écouteurs Bluetooth et réveil vocal
+
+- Une session multimédia Android reçoit désormais les commandes des écouteurs quand l'écran est éteint. La double pression interprétée par Android comme « piste suivante » ouvre Senshin ; la commande de l'assistant Bluetooth est également reconnue.
+- La session n'annonce pas d'action lecture/pause et est désactivée écran allumé afin de limiter les conflits avec les commandes musicales habituelles.
+- Le détecteur vocal revient au vocabulaire français complet : la grammaire très restrictive précédente pouvait favoriser artificiellement « une chine ».
+- Le détecteur attend maintenant une hypothèse finale, examine jusqu'à sept alternatives et utilise leur confiance. Il accepte aussi les sorties « Shenzhen » et « Shen Zhen », ainsi que certaines variantes phonétiques françaises observées.
+- Les variantes ambiguës comme « une chine » demandent un score de confiance plus élevé ; la comparaison n'est plus faite sur n'importe quel morceau de phrase.
+- Les effets de réduction du bruit, d'écho et de gain automatique sont activés lorsqu'ils sont disponibles sur le téléphone. Les effets non pris en charge sont ignorés sans arrêter le service.
+- L'APK compile en CI ; la réception exacte du geste reste à confirmer selon le modèle d'écouteurs et le firmware HyperOS.
