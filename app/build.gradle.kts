@@ -1,3 +1,4 @@
+import java.util.Base64
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -67,7 +68,7 @@ val prepareSenshiniaLauncherIcon = tasks.register("prepareSenshiniaLauncherIcon"
     outputs.file(outputIcon)
     doLast {
         val encoded = encodedIcon.readText().trim()
-        val decoded = java.util.Base64.getDecoder().decode(encoded)
+        val decoded = Base64.getDecoder().decode(encoded)
         outputIcon.asFile.parentFile.mkdirs()
         outputIcon.asFile.writeBytes(decoded)
     }
