@@ -1108,12 +1108,15 @@ private fun encryptLocalValue(raw: String): String? = try {
 
 private fun decryptLocalValue(payload: String): String? = try {
     val bytes = Base64.decode(payload, Base64.NO_WRAP)
-    if (bytes.size <= 12) return null
-    val iv = bytes.copyOfRange(0, 12)
-    val body = bytes.copyOfRange(12, bytes.size)
-    val cipher = Cipher.getInstance("AES/GCM/NoPadding")
-    cipher.init(Cipher.DECRYPT_MODE, getLocalVaultKey(), GCMParameterSpec(128, iv))
-    String(cipher.doFinal(body), Charsets.UTF_8)
+    if (bytes.size <= 12) {
+        null
+    } else {
+        val iv = bytes.copyOfRange(0, 12)
+        val body = bytes.copyOfRange(12, bytes.size)
+        val cipher = Cipher.getInstance("AES/GCM/NoPadding")
+        cipher.init(Cipher.DECRYPT_MODE, getLocalVaultKey(), GCMParameterSpec(128, iv))
+        String(cipher.doFinal(body), Charsets.UTF_8)
+    }
 } catch (_: Exception) { null }
 
 private fun loadNotes(context: Context): List<QuickNote> {
