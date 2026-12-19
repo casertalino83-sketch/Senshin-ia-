@@ -763,7 +763,7 @@ private fun SenshinScreen(context: Context) {
             return
         }
 
-        val requestedDuration = extractDurationMinutes(command)        val requestedDuration = extractDurationMinutes(command)
+        val requestedDuration = extractDurationMinutes(command)
 
         val isOneShotReminder = requestedDuration != null &&
             (command.contains("rappelle moi dans") || command.contains("rappelle-moi dans") ||
@@ -1128,6 +1128,7 @@ private fun SenshinScreen(context: Context) {
         }
     }
     var isListening by remember { mutableStateOf(false) }
+    var retrySpeechCapture by remember { mutableStateOf<(() -> Unit)?>(null) }
     val speechRecognizer = remember {
         try {
             if (SpeechRecognizer.isRecognitionAvailable(context)) {
@@ -1169,7 +1170,7 @@ private fun SenshinScreen(context: Context) {
                         }
                         aiScope.launch {
                             kotlinx.coroutines.delay(450)
-                            if (voiceSessionActive && !isListening) listenNow()
+                            if (voiceSessionActive && !isListening) retrySpeechCapture?.invoke()
                             else if (!voiceSessionActive && wakeWordEnabled) WakeWordService.resume(context)
                         }
                     }
@@ -1178,7 +1179,7 @@ private fun SenshinScreen(context: Context) {
                 if (voiceSessionActive && error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) {
                     aiScope.launch {
                         kotlinx.coroutines.delay(500)
-                        if (voiceSessionActive && !isListening) listenNow()
+                        if (voiceSessionActive && !isListening) retrySpeechCapture?.invoke()
                     }
                     return
                 }
@@ -1231,7 +1232,7 @@ private fun SenshinScreen(context: Context) {
                         } else {
                             aiScope.launch {
                                 kotlinx.coroutines.delay(450)
-                                if (voiceSessionActive && !isListening) listenNow()
+                                if (voiceSessionActive && !isListening) retrySpeechCapture?.invoke()
                             }
                         }
                     } else {
@@ -1362,6 +1363,7 @@ private fun SenshinScreen(context: Context) {
             if (wakeWordEnabled) WakeWordService.resume(context)
         }
     }
+    retrySpeechCapture = { if (voiceSessionActive && !isListening) listenNow() }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) listenNow()
         else {

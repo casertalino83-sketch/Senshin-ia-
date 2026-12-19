@@ -127,3 +127,9 @@ Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. I
 - La session vocale se ferme si le moteur speech manque ou si l'autorisation micro est refusée.
 - La confirmation d'appel a un nombre limité de tentatives et expire sans composer.
 - Expressions régulières Kotlin des dates/horaires corrigées.
+
+
+## Correctifs de compilation 1.5.0
+- Build initial 50511296912 échoué : requestedDuration dupliqué et références anticipées à listenNow depuis RecognitionListener.
+- Correction : callback retrySpeechCapture déclaré avant le listener puis affecté après listenNow.
+- Relancer Gradle et inspecter les éventuelles erreurs restantes avant de livrer l'APK.

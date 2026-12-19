@@ -157,3 +157,9 @@ Dernière mise à jour : 19 décembre 2026
 - Si aucun moteur SpeechRecognizer ou aucune permission micro n'est disponible, la session vocale se ferme pour éviter une boucle TTS.
 - Limite des nouvelles tentatives de confirmation d'appel ; expiration sans appel si aucune réponse affirmative claire.
 - Correction des regex de date/heure Kotlin utilisant des raw strings.
+
+
+## Correctifs de compilation 1.5.0
+- Build 50511296912 : erreurs Kotlin sur déclaration requestedDuration dupliquée et trois appels à listenNow placés avant sa déclaration locale.
+- Correction : déduplication et callback retrySpeechCapture lié après la déclaration de listenNow.
+- Nouveau build requis. Version de travail : 1.5.0 / versionCode 26.
