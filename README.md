@@ -60,3 +60,5 @@ Ne pas changer l'identifiant `fr.senshin.ia` ni remplacer la clé de production 
 <!-- Rebuild after call-flow UI wording update. -->
 
 <!-- Rebuild after MaterialTheme scope correction. -->
+
+<!-- Rebuild after restoring rounds helper functions. -->
