@@ -1076,15 +1076,15 @@ private fun sharePromptToChatGPT(context: Context, prompt: String): Boolean {
 private fun shareNotes(context: Context, notes: List<QuickNote>) {
     if (notes.isEmpty()) return
     val exportText = buildString {
-        append("NOTES DE SERVICE — SENSHIN IA\\n")
-        append("Export du ${formatDate(System.currentTimeMillis())}\\n")
-        append("Relevé de travail local. Ce document ne remplace pas la main courante officielle.\\n\\n")
+        append("NOTES DE SERVICE — SENSHIN IA\n")
+        append("Export du ${formatDate(System.currentTimeMillis())}\n")
+        append("Relevé de travail local. Ce document ne remplace pas la main courante officielle.\n\n")
         notes.sortedByDescending { it.createdAt }.forEach { note ->
             append("Fait observé : ${formatDate(note.eventAt)}")
             if (note.eventTimeExplicit) append(" (heure indiquée oralement)")
-            append("\\nSaisie dans Senshin : ${formatDate(note.createdAt)}\\n")
+            append("\nSaisie dans Senshin : ${formatDate(note.createdAt)}\n")
             append(note.text.trim())
-            append("\\n\\n")
+            append("\n\n")
         }
     }
     val send = Intent(Intent.ACTION_SEND).apply {
