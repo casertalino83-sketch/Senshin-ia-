@@ -467,7 +467,7 @@ private fun SenshinScreen(context: Context) {
         else status = "Autorisation de localisation refusée."
     }
 
-    MaterialTheme {    MaterialTheme {
+    MaterialTheme {
         Scaffold(
             bottomBar = {
                 NavigationBar {
