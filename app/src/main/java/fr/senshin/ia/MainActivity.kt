@@ -938,13 +938,29 @@ private fun SenshinScreen(context: Context) {
                     onStop = { stopRounds() }
                 )
                 SenshinTab.NOTES -> NotesPage(
-                    modifier = Modifier.padding(innerPadding), notes = notes, noteText = noteText,
-                    onTextChange = { noteText = it }, onSave = { saveNote(noteText) },
-                    onDictate = { startListening("note") }, onRead = {
+                    modifier = Modifier.padding(innerPadding),
+                    notes = notes,
+                    noteText = noteText,
+                    search = notesSearch,
+                    onSearchChange = { notesSearch = it },
+                    onTextChange = { noteText = it },
+                    onSave = { saveNote(noteText) },
+                    onDictate = { startListening("note") },
+                    onRead = {
                         if (notes.isEmpty()) status = "Tu n'as pas encore de note."
                         else speak(notes.take(10).joinToString(". ") { "${formatDate(it.eventAt)} : ${it.text}" })
-                    }, onShare = { shareNotes(context, notes) },
-                    onDelete = { note -> notes.remove(note); persistNotes(context, notes); status = "Note supprimée." }
+                    },
+                    onShare = { shareNotes(context, notes) },
+                    onDelete = { note ->
+                        val index = notes.indexOf(note)
+                        if (index >= 0) {
+                            val updated = notes.toMutableList().apply { removeAt(index) }
+                            if (persistNotes(context, updated)) {
+                                notes.removeAt(index)
+                                status = "Note supprimée."
+                            } else status = "Impossible de mettre à jour le stockage chiffré."
+                        }
+                    }
                 )
                 SenshinTab.TOOLS -> ToolsPage(
                     modifier = Modifier.padding(innerPadding),
@@ -952,12 +968,47 @@ private fun SenshinScreen(context: Context) {
                     contacts = contacts,
                     contactName = contactNameInput,
                     contactPhone = contactPhoneInput,
+                    personalContacts = personalContacts,
+                    personalContactName = personalContactNameInput,
+                    personalContactPhone = personalContactPhoneInput,
                     dialNumber = dialNumber,
+                    assistantEnabled = assistantRoleEnabled,
+                    wakeWordEnabled = wakeWordEnabled,
+                    wakeModelReady = wakeModelReady,
+                    modelDownloading = modelDownloading,
                     onContactNameChange = { contactNameInput = it },
                     onContactPhoneChange = { contactPhoneInput = it.filter { ch -> ch.isDigit() || ch == '+' || ch == ' ' }.take(20) },
                     onAddContact = { addWorkContact() },
                     onCallContact = { requestCall(it.phone, it.name) },
-                    onDeleteContact = { contacts.remove(it); persistWorkContacts(context, contacts); status = "Contact supprimé." },
+                    onDeleteContact = {
+                        val index = contacts.indexOf(it)
+                        if (index >= 0) {
+                            val updated = contacts.toMutableList().apply { removeAt(index) }
+                            if (persistWorkContacts(context, updated)) {
+                                contacts.removeAt(index)
+                                status = "Contact professionnel supprimé."
+                            } else status = "Impossible de mettre à jour les contacts chiffrés."
+                        }
+                    },
+                    onPersonalNameChange = { personalContactNameInput = it },
+                    onPersonalPhoneChange = { personalContactPhoneInput = it.filter { ch -> ch.isDigit() || ch == '+' || ch == ' ' }.take(20) },
+                    onAddPersonalContact = { addPersonalContact() },
+                    onCallPersonalContact = { requestCall(it.phone, it.name) },
+                    onDeletePersonalContact = {
+                        val index = personalContacts.indexOf(it)
+                        if (index >= 0) {
+                            val updated = personalContacts.toMutableList().apply { removeAt(index) }
+                            if (persistPersonalContacts(context, updated)) {
+                                personalContacts.removeAt(index)
+                                status = "Contact personnel supprimé."
+                            } else status = "Impossible de mettre à jour les contacts chiffrés."
+                        }
+                    },
+                    onOpenPhoneContacts = {
+                        if (openPhoneContacts(context)) {
+                            status = "Répertoire habituel du téléphone ouvert. Les appels seront toujours gérés par Senshinia."
+                        } else status = "Impossible d'ouvrir l'application Contacts du téléphone."
+                    },
                     onDialNumberChange = { dialNumber = it.filter { ch -> ch.isDigit() || ch == '+' || ch == ' ' }.take(20) },
                     onDialDigit = { digit -> dialNumber = (dialNumber + digit).take(20) },
                     onClearDialNumber = { dialNumber = dialNumber.dropLast(1) },
@@ -974,14 +1025,15 @@ private fun SenshinScreen(context: Context) {
                     },
                     onSetAssistant = {
                         try {
-                            val roleManager = if (Build.VERSION.SDK_INT >= 29) context.getSystemService(RoleManager::class.java) else null
                             if (roleManager != null && roleManager.isRoleAvailable(RoleManager.ROLE_ASSISTANT)) {
                                 assistantRoleLauncher.launch(roleManager.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT))
                             } else openAssistantSettings()
                         } catch (_: Exception) { openAssistantSettings() }
                     },
                     onSetDialer = { requestDialerRole() },
-                    onOpenAppInfo = { openAppInfo() }
+                    onOpenAppInfo = { openAppInfo() },
+                    onToggleWakeWord = { setWakeWordEnabled(it) },
+                    onDownloadModel = { startWakeModelDownload() }
                 )
             }
         }
