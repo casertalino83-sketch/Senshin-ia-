@@ -84,7 +84,7 @@ class SenshinInCallService : InCallService() {
     }
 
     fun rejectCurrentCall() {
-        SenshinCallUi.currentCall?.reject(false, 0)
+        SenshinCallUi.currentCall?.reject(false, null)
     }
 
     fun endCurrentCall() {
