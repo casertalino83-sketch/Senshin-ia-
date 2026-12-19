@@ -45,3 +45,5 @@ Le workflow produit un APK signé de diffusion lorsque les secrets `SENSHIN_KEYS
 Ne pas changer l'identifiant `fr.senshin.ia` ni remplacer la clé de production après la première installation distribuée.
 
 <!-- CI preview package uses a persistent test signing identity. -->
+
+<!-- Rebuild after assistant and lockscreen entry-point changes. -->
