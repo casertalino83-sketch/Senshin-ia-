@@ -48,3 +48,5 @@ Ne pas changer l'identifiant `fr.senshin.ia` ni remplacer la clé de production 
 
 <!-- Rebuild after assistant and lockscreen entry-point changes. -->
 <!-- Lock-screen assistant preview build requested. -->
+
+<!-- Rebuild preview for local service notes, voice commands and lock-screen assistant improvements. -->
