@@ -681,6 +681,7 @@ private fun NotesPage(
     }
 }
 
+@Composable
 private fun ToolsPage(
     modifier: Modifier, status: String, trustName: String, trustPhone: String,
     onNameChange: (String) -> Unit, onPhoneChange: (String) -> Unit,
