@@ -1051,64 +1051,180 @@ private fun RoundsPage(
     onCustomChange: (String) -> Unit, onPreset: (Int) -> Unit, onAdvance: (Int) -> Unit,
     onStart: () -> Unit, onStop: () -> Unit
 ) {
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+    var showAdvanced by remember { mutableStateOf(false) }
+    Column(
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
         Text("Rondes", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        Text("Configure tes rappels de ronde indépendamment de la conversation.")
         Card(Modifier.fillMaxWidth()) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Text(if (active) "Rappels actifs" else "Rappels désactivés", style = MaterialTheme.typography.titleMedium)
-                Text(status)
+                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text(if (active) "●" else "○", color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
+                    Column(Modifier.weight(1f)) {
+                        Text(if (active) "Rappels activés" else "Rappels arrêtés", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                        Text(if (active) "Une alerte revient toutes les $interval minutes." else "Configure ton intervalle puis démarre les rappels.", style = MaterialTheme.typography.bodySmall)
+                    }
+                }
+                if (active) Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
-        Text("Intervalle", style = MaterialTheme.typography.titleLarge)
-        Text("Intervalle sélectionné : $interval minutes")
-        OutlinedTextField(value = custom, onValueChange = onCustomChange, label = { Text("Minutes personnalisées") }, singleLine = true, modifier = Modifier.fillMaxWidth())
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf(45, 60, 90).forEach { value -> FilterChip(selected = interval == value, onClick = { onPreset(value) }, label = { Text("$value min") }) }
-        }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf(120, 180).forEach { value -> FilterChip(selected = interval == value, onClick = { onPreset(value) }, label = { Text("$value min") }) }
-        }
-        HorizontalDivider()
-        Text("Avertissement avant la ronde", style = MaterialTheme.typography.titleLarge)
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            listOf(0, 5, 10, 15).forEach { value ->
-                FilterChip(selected = advance == value, onClick = { onAdvance(value) }, label = { Text(if (value == 0) "À l'heure" else "$value min") })
+
+        Text("Intervalle entre les rondes", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+        Text("Sélection : $interval minutes", style = MaterialTheme.typography.bodyMedium)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(45, 60, 90).forEach { value ->
+                FilterChip(selected = interval == value, onClick = { onPreset(value) }, label = { Text("$value min") })
             }
         }
-        Button(onClick = onStart, modifier = Modifier.fillMaxWidth().height(54.dp)) { Text("Démarrer les rappels") }
-        OutlinedButton(onClick = onStop, modifier = Modifier.fillMaxWidth().height(52.dp)) { Text("Arrêter les rappels") }
-        Text("Les notifications peuvent être retardées par l'économie de batterie. Vérifie toujours les consignes de ton site.", style = MaterialTheme.typography.bodySmall)
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            listOf(120, 180).forEach { value ->
+                FilterChip(selected = interval == value, onClick = { onPreset(value) }, label = { Text("$value min") })
+            }
+        }
+
+        OutlinedButton(onClick = { showAdvanced = !showAdvanced }, modifier = Modifier.fillMaxWidth()) {
+            Text(if (showAdvanced) "Masquer les réglages avancés" else "Intervalle personnalisé et avertissement")
+        }
+
+        if (showAdvanced) {
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                    Text("Intervalle personnalisé", style = MaterialTheme.typography.titleSmall)
+                    OutlinedTextField(
+                        value = custom,
+                        onValueChange = onCustomChange,
+                        label = { Text("Minutes (1 à 1 440)") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text("Avertissement avant la ronde", style = MaterialTheme.typography.titleSmall)
+                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        listOf(0, 5, 10, 15).forEach { value ->
+                            FilterChip(
+                                selected = advance == value,
+                                onClick = { onAdvance(value) },
+                                label = { Text(if (value == 0) "À l'heure" else "$value min") }
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+        Button(onClick = onStart, modifier = Modifier.fillMaxWidth().height(52.dp)) {
+            Text(if (active) "Redémarrer les rappels" else "Démarrer les rappels")
+        }
+        OutlinedButton(onClick = onStop, enabled = active, modifier = Modifier.fillMaxWidth().height(48.dp)) {
+            Text("Arrêter les rappels")
+        }
+        Text(
+            "Les alertes dépendent des autorisations et de la gestion de batterie HyperOS. Respecte toujours les consignes du site.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 
 @Composable
 private fun NotesPage(
-    modifier: Modifier, notes: List<QuickNote>, noteText: String,
-    onTextChange: (String) -> Unit, onSave: () -> Unit, onDictate: () -> Unit,
-    onRead: () -> Unit, onShare: () -> Unit, onDelete: (QuickNote) -> Unit
+    modifier: Modifier,
+    notes: List<QuickNote>,
+    noteText: String,
+    search: String,
+    onSearchChange: (String) -> Unit,
+    onTextChange: (String) -> Unit,
+    onSave: () -> Unit,
+    onDictate: () -> Unit,
+    onRead: () -> Unit,
+    onShare: () -> Unit,
+    onDelete: (QuickNote) -> Unit
 ) {
-    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+    val filtered = if (search.isBlank()) notes else notes.filter {
+        it.text.contains(search, ignoreCase = true) ||
+            formatDate(it.eventAt).contains(search, ignoreCase = true)
+    }
+
+    Column(
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
         Text("Notes de service", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        Text("Chaque note reçoit automatiquement la date et l'heure d'enregistrement. Les données restent sur ce téléphone. Ce bloc-notes ne remplace pas la main courante officielle ni les procédures du site.")
-        OutlinedTextField(value = noteText, onValueChange = onTextChange, label = { Text("Décrire les faits observés") }, placeholder = { Text("Heure, lieu, personnes, tenue, faits constatés…") }, minLines = 3, modifier = Modifier.fillMaxWidth())
-        Button(onClick = onSave, enabled = noteText.isNotBlank(), modifier = Modifier.fillMaxWidth()) { Text("Enregistrer dans les notes de service") }
-        OutlinedButton(onClick = onDictate, modifier = Modifier.fillMaxWidth()) { Text("Dicter une note à Senshin") }
-        OutlinedButton(onClick = onRead, enabled = notes.isNotEmpty(), modifier = Modifier.fillMaxWidth()) { Text("Lire mes notes à voix haute") }
-        OutlinedButton(onClick = onShare, enabled = notes.isNotEmpty(), modifier = Modifier.fillMaxWidth()) { Text("Partager / récupérer mes notes") }
-        HorizontalDivider()
-        Text("Notes enregistrées (${notes.size})", style = MaterialTheme.typography.titleLarge)
-        if (notes.isEmpty()) Text("Aucune note pour le moment.")
-        notes.forEach { note ->
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Text("Fait observé : ${formatDate(note.eventAt)}" + if (note.eventTimeExplicit) " (heure dictée)" else " (heure automatique)", style = MaterialTheme.typography.labelMedium)
-            Text("Enregistré dans Senshin : ${formatDate(note.createdAt)}", style = MaterialTheme.typography.labelSmall)
-                    Text(note.text, style = MaterialTheme.typography.bodyLarge)
-                    TextButton(onClick = { onDelete(note) }) { Text("Supprimer") }
+        Text(
+            "Ton carnet de travail local. Chaque note garde l'heure des faits et l'heure de saisie.",
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
+
+        Card(Modifier.fillMaxWidth()) {
+            Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("Nouvelle observation", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+                OutlinedTextField(
+                    value = noteText,
+                    onValueChange = onTextChange,
+                    label = { Text("Décrire les faits") },
+                    placeholder = { Text("Lieu, heure, tenue, faits observés…") },
+                    minLines = 3,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = onDictate, modifier = Modifier.weight(1f)) { Text("Dicter") }
+                    OutlinedButton(
+                        onClick = onSave,
+                        enabled = noteText.isNotBlank(),
+                        modifier = Modifier.weight(1f)
+                    ) { Text("Enregistrer") }
                 }
             }
         }
+
+        OutlinedTextField(
+            value = search,
+            onValueChange = onSearchChange,
+            label = { Text("Rechercher dans les notes") },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth()
+        )
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onRead, enabled = notes.isNotEmpty(), modifier = Modifier.weight(1f)) {
+                Text("Lire")
+            }
+            OutlinedButton(onClick = onShare, enabled = notes.isNotEmpty(), modifier = Modifier.weight(1f)) {
+                Text("Exporter")
+            }
+        }
+
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text("Enregistrées", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
+            Spacer(Modifier.weight(1f))
+            Text("${filtered.size} / ${notes.size}", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+        if (filtered.isEmpty()) {
+            Text(
+                if (notes.isEmpty()) "Aucune note pour le moment." else "Aucun résultat pour cette recherche.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+        }
+        filtered.forEach { note ->
+            Card(Modifier.fillMaxWidth()) {
+                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Text(
+                        "Faits : ${formatDate(note.eventAt)}" + if (note.eventTimeExplicit) " · heure dictée" else " · heure automatique",
+                        style = MaterialTheme.typography.labelMedium,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                    Text("Saisie : ${formatDate(note.createdAt)}", style = MaterialTheme.typography.labelSmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                    Text(note.text, style = MaterialTheme.typography.bodyLarge)
+                    TextButton(onClick = { onDelete(note) }) { Text("Supprimer cette note") }
+                }
+            }
+        }
+        Text(
+            "Ce carnet ne remplace pas la main courante officielle ni le PDA de ton entreprise.",
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant
+        )
     }
 }
 
