@@ -12,15 +12,9 @@ import android.content.pm.PackageManager
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
-import android.media.AudioManager
 import android.media.audiofx.AcousticEchoCanceler
 import android.media.audiofx.AutomaticGainControl
 import android.media.audiofx.NoiseSuppressor
-import android.media.session.MediaSession
-import android.media.session.PlaybackState
-import android.view.KeyEvent
-import android.content.BroadcastReceiver
-import android.content.IntentFilter
 import android.os.Build
 import android.os.IBinder
 import android.os.Looper
@@ -48,7 +42,6 @@ class WakeWordService : Service() {
         private const val CHANNEL_ID = "senshinia_wake_word"
         private const val NOTIFICATION_ID = 2708
         private const val SAMPLE_RATE = 16_000
-        private const val HEADSET_WAKE_COOLDOWN_MS = 1_200L
 
         fun start(context: Context) {
             val intent = Intent(context, WakeWordService::class.java).setAction(ACTION_START)
@@ -72,19 +65,8 @@ class WakeWordService : Service() {
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val running = AtomicBoolean(false)
-    private var headsetMediaSession: MediaSession? = null
-    private var screenReceiverRegistered = false
-    private var lastHeadsetWakeAt = 0L
     private val audioEffects = mutableListOf<android.media.audiofx.AudioEffect>()
 
-    private val screenStateReceiver = object : BroadcastReceiver() {
-        override fun onReceive(context: Context?, intent: Intent?) {
-            // Keep the Bluetooth command session available after lock/unlock transitions.
-            if (intent?.action == Intent.ACTION_SCREEN_OFF || intent?.action == Intent.ACTION_SCREEN_ON) {
-                headsetMediaSession?.isActive = true
-            }
-        }
-    }
     @Volatile private var paused = false
     @Volatile private var serviceDestroyed = false
     @Volatile private var lastWakeAt = 0L
@@ -132,9 +114,6 @@ class WakeWordService : Service() {
             stopSelf(startId)
             return START_NOT_STICKY
         }
-
-        ensureHeadsetMediaSession()
-        registerScreenStateReceiver()
 
         when (intent?.action) {
             ACTION_PAUSE -> {
@@ -385,173 +364,6 @@ class WakeWordService : Service() {
         try { old?.release() } catch (_: Exception) {}
     }
 
-    private fun ensureHeadsetMediaSession() {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.LOLLIPOP || headsetMediaSession != null) return
-        try {
-            val session = MediaSession(this, "SenshiniaBluetoothWake")
-            session.setCallback(object : MediaSession.Callback() {
-                override fun onMediaButtonEvent(mediaButtonIntent: Intent): Boolean {
-                    if (mediaButtonIntent.action == Intent.ACTION_MEDIA_BUTTON) {
-                        val event = if (Build.VERSION.SDK_INT >= 33) {
-                            mediaButtonIntent.getParcelableExtra(Intent.EXTRA_KEY_EVENT, KeyEvent::class.java)
-                        } else {
-                            @Suppress("DEPRECATION")
-                            mediaButtonIntent.getParcelableExtra(Intent.EXTRA_KEY_EVENT) as? KeyEvent
-                        }
-                        if (event != null && event.action == KeyEvent.ACTION_DOWN && event.repeatCount == 0) {
-                            if (event.keyCode == KeyEvent.KEYCODE_VOICE_ASSIST) {
-                                triggerHeadsetWake("commande vocale Bluetooth")
-                                return true
-                            }
-                            if (event.keyCode == KeyEvent.KEYCODE_MEDIA_NEXT) {
-                                triggerHeadsetWake("double appui Bluetooth")
-                                return true
-                            }
-                        }
-                    }
-                    // Android handles the play/pause double-tap timing and calls onSkipToNext.
-                    return super.onMediaButtonEvent(mediaButtonIntent)
-                }
-
-                override fun onPlay() {
-                    // Preserve a normal single tap by forwarding it to the previous media session.
-                    forwardMediaButtonToMusic(KeyEvent.KEYCODE_MEDIA_PLAY)
-                }
-
-                override fun onPause() {
-                    forwardMediaButtonToMusic(KeyEvent.KEYCODE_MEDIA_PAUSE)
-                }
-
-                override fun onSkipToNext() {
-                    // Android maps the common double-tap headset gesture to SKIP_TO_NEXT.
-                    triggerHeadsetWake("double appui Bluetooth")
-                }
-            })
-            // Android delays a single play/pause tap to see whether a second one follows.
-            // Singles are forwarded to the music app; a double tap opens Senshin.
-            val audioManager = getSystemService(AudioManager::class.java)
-            val musicIsPlaying = audioManager?.isMusicActive == true
-            session.setPlaybackState(
-                PlaybackState.Builder()
-                    .setState(
-                        if (musicIsPlaying) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
-                        0L,
-                        if (musicIsPlaying) 1f else 0f
-                    )
-                    .setActions(
-                        PlaybackState.ACTION_PLAY_PAUSE or
-                            PlaybackState.ACTION_PLAY or
-                            PlaybackState.ACTION_PAUSE or
-                            PlaybackState.ACTION_SKIP_TO_NEXT
-                    )
-                    .build()
-            )
-            headsetMediaSession = session
-            // It remains active while wake mode is enabled. Single play/pause taps are
-            // forwarded to the music app; double taps are routed to Senshin.
-            session.isActive = true
-            Log.i("SenshiniaWake", "Session Bluetooth Senshin active.")
-        } catch (error: Exception) {
-            Log.e("SenshiniaWake", "Impossible d'activer la réception des boutons Bluetooth.", error)
-        }
-    }
-
-    private fun forwardMediaButtonToMusic(keyCode: Int) {
-        val session = headsetMediaSession ?: return
-        // Temporarily yield media-key priority so the music app can process the single tap.
-        try {
-            session.isActive = false
-            val audioManager = getSystemService(AudioManager::class.java)
-            if (audioManager != null) {
-                val downTime = android.os.SystemClock.uptimeMillis()
-                audioManager.dispatchMediaKeyEvent(
-                    KeyEvent(downTime, downTime, KeyEvent.ACTION_DOWN, keyCode, 0)
-                )
-                audioManager.dispatchMediaKeyEvent(
-                    KeyEvent(downTime, downTime + 1L, KeyEvent.ACTION_UP, keyCode, 0)
-                )
-            }
-        } catch (error: Exception) {
-            Log.w("SenshiniaWake", "Impossible de transmettre l'appui simple à la musique.", error)
-        }
-        mainHandler.postDelayed({
-            if (!serviceDestroyed) {
-                try {
-                    session.isActive = true
-                    val audioManager = getSystemService(AudioManager::class.java)
-                    val playing = audioManager?.isMusicActive == true
-                    session.setPlaybackState(
-                        PlaybackState.Builder()
-                            .setState(
-                                if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
-                                0L,
-                                if (playing) 1f else 0f
-                            )
-                            .setActions(
-                                PlaybackState.ACTION_PLAY_PAUSE or
-                                    PlaybackState.ACTION_PLAY or
-                                    PlaybackState.ACTION_PAUSE or
-                                    PlaybackState.ACTION_SKIP_TO_NEXT
-                            )
-                            .build()
-                    )
-                } catch (error: Exception) {
-                    Log.w("SenshiniaWake", "Impossible de réactiver les commandes Bluetooth Senshin.", error)
-                }
-            }
-        }, 250L)
-    }
-
-    private fun registerScreenStateReceiver() {
-        if (screenReceiverRegistered) return
-        val filter = IntentFilter().apply {
-            addAction(Intent.ACTION_SCREEN_OFF)
-            addAction(Intent.ACTION_SCREEN_ON)
-        }
-        try {
-            if (Build.VERSION.SDK_INT >= 33) {
-                registerReceiver(screenStateReceiver, filter, Context.RECEIVER_NOT_EXPORTED)
-            } else {
-                @Suppress("DEPRECATION")
-                registerReceiver(screenStateReceiver, filter)
-            }
-            screenReceiverRegistered = true
-        } catch (error: Exception) {
-            Log.w("SenshiniaWake", "Impossible de suivre l'état de l'écran pour les boutons Bluetooth.", error)
-        }
-    }
-
-    private fun triggerHeadsetWake(source: String) {
-        val now = android.os.SystemClock.elapsedRealtime()
-        if (now - lastHeadsetWakeAt < HEADSET_WAKE_COOLDOWN_MS) return
-        lastHeadsetWakeAt = now
-        paused = true
-        releaseRecorder()
-        Log.i("SenshiniaWake", "Déclenchement Senshin depuis les écouteurs : $source")
-        updateNotification("Écouteurs détectés. Ouverture de Senshin…")
-        mainHandler.post {
-            // Headset gesture must open the ordinary Senshin screen directly.
-            // Do not call showSession()/ACTION_ASSIST here: those enter Android's
-            // assistant surface and may bring back its setup/settings UI.
-            val launch = Intent(this, MainActivity::class.java).apply {
-                action = MainActivity.ACTION_HEADSET_VOICE
-                addFlags(
-                    Intent.FLAG_ACTIVITY_NEW_TASK or
-                        Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                        Intent.FLAG_ACTIVITY_SINGLE_TOP
-                )
-                putExtra(MainActivity.EXTRA_START_VOICE, true)
-            }
-            try {
-                startActivity(launch)
-            } catch (error: Exception) {
-                Log.e("SenshiniaWake", "Android a bloqué l'ouverture directe depuis les écouteurs.", error)
-                updateNotification("Appui détecté, mais Android a bloqué l'ouverture de Senshin.")
-                paused = false
-            }
-        }
-    }
-
     private fun createNotificationChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             val manager = getSystemService(NotificationManager::class.java)
@@ -599,15 +411,6 @@ class WakeWordService : Service() {
         running.set(false)
         paused = true
         releaseRecorder()
-        if (screenReceiverRegistered) {
-            try { unregisterReceiver(screenStateReceiver) } catch (_: Exception) {}
-            screenReceiverRegistered = false
-        }
-        headsetMediaSession?.let {
-            try { it.isActive = false } catch (_: Exception) {}
-            try { it.release() } catch (_: Exception) {}
-        }
-        headsetMediaSession = null
         super.onDestroy()
     }
 }
