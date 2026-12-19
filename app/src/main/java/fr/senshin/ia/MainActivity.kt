@@ -81,7 +81,10 @@ private enum class SenshinTab(val title: String, val symbol: String) {
 }
 
 class MainActivity : ComponentActivity() {
-    companion object { const val EXTRA_START_VOICE = "fr.senshin.ia.START_VOICE" }
+    companion object {
+        const val EXTRA_START_VOICE = "fr.senshin.ia.START_VOICE"
+        const val ACTION_HEADSET_VOICE = "fr.senshin.ia.action.HEADSET_VOICE"
+    }
     var voiceRequestToken by mutableIntStateOf(0)
         private set
     var incomingDialNumber by mutableStateOf("")
@@ -103,6 +106,7 @@ class MainActivity : ComponentActivity() {
             dialerPageRequested = true
         }
         if (intent?.action == Intent.ACTION_ASSIST || intent?.action == Intent.ACTION_VOICE_COMMAND ||
+            intent?.action == ACTION_HEADSET_VOICE ||
             intent?.getBooleanExtra(EXTRA_START_VOICE, false) == true
         ) {
             showVoiceOnLockScreen()
@@ -124,6 +128,7 @@ class MainActivity : ComponentActivity() {
             dialerPageRequested = true
         }
         if (intent.action == Intent.ACTION_ASSIST || intent.action == Intent.ACTION_VOICE_COMMAND ||
+            intent.action == ACTION_HEADSET_VOICE ||
             intent.getBooleanExtra(EXTRA_START_VOICE, false)
         ) {
             showVoiceOnLockScreen()
@@ -880,6 +885,10 @@ private fun SenshinScreen(context: Context) {
 
     LaunchedEffect(voiceRequestToken) {
         if (voiceRequestToken > 0) {
+            // Every headset/assistant launch returns to the actual Senshin home screen,
+            // even when the previous app state was left on Paramètres or another tab.
+            selectedTab = SenshinTab.HOME
+            pendingMicrophoneMode = "command"
             kotlinx.coroutines.delay(250)
             startListening("command")
         }
