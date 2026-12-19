@@ -656,7 +656,7 @@ private fun SenshinScreen(context: Context) {
         }
         val requestedContactName = command.removePrefix("appelle").trim()
             .replace(Regex("""^(?:moi |mon |ma |mes |le |la |les )"""), "")
-            .replace(Regex("""\\s+(?:s'il te plait|s il te plait|stp|svp)$"""), "")
+            .replace(Regex("""\s+(?:s'il te plait|s il te plait|stp|svp)$"""), "")
         val namedPhoneBookContact = if (command.startsWith("appelle ")) {
             phoneBookContacts.firstOrNull { contactNameMatches(requestedContactName, it.name) }
         } else null
@@ -1822,7 +1822,7 @@ private fun ToolsPage(
     }
 }
 
-private fun openChatGpt(private fun openChatGpt(context: Context): Boolean {
+private fun openChatGpt(context: Context): Boolean {
     return try {
         val launchIntent = context.packageManager.getLaunchIntentForPackage("com.openai.chatgpt")
         if (launchIntent != null) {
