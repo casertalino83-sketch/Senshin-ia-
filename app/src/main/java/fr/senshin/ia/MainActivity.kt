@@ -10,6 +10,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.provider.ContactsContract
 import android.telecom.TelecomManager
 import android.util.Base64
 import android.security.keystore.KeyGenParameterSpec
@@ -59,6 +60,8 @@ private const val KEY_NOTES = "quick_notes"
 private const val SECURE_PREFS = "senshin_secure_local"
 private const val SECURE_NOTES = "notes_gcm"
 private const val SECURE_CONTACTS = "contacts_gcm"
+private const val SECURE_PERSONAL_CONTACTS = "personal_contacts_gcm"
+private const val KEY_WAKE_ENABLED = "wake_word_enabled"
 private const val NOTES_KEY_ALIAS = "senshin_local_vault_v1"
 private var ttsLanguageReady = false
 
@@ -70,6 +73,7 @@ data class QuickNote(
     val eventTimeExplicit: Boolean = false
 )
 data class WorkContact(val id: Long, val name: String, val phone: String)
+data class PersonalContact(val id: Long, val name: String, val phone: String)
 private data class PendingCall(val number: String, val label: String, val emergency: Boolean)
 private data class ChatMessage(val fromUser: Boolean, val text: String)
 private enum class SenshinTab(val title: String, val symbol: String) {
@@ -145,6 +149,14 @@ private fun SenshinScreen(context: Context) {
     var active by remember { mutableStateOf(prefs.getBoolean(KEY_ACTIVE, false)) }
     var status by remember { mutableStateOf(if (active) "Rappels de ronde activés" else "Prêt") }
     var custom by remember(interval) { mutableStateOf(interval.toString()) }
+    var personalContactNameInput by remember { mutableStateOf("") }
+    var personalContactPhoneInput by remember { mutableStateOf("") }
+    var wakeWordEnabled by remember { mutableStateOf(prefs.getBoolean(KEY_WAKE_ENABLED, false)) }
+    var wakeModelReady by remember { mutableStateOf(WakeWordModel.isReady(context)) }
+    var modelDownloading by remember { mutableStateOf(false) }
+    val roleManager = if (Build.VERSION.SDK_INT >= 29) context.getSystemService(RoleManager::class.java) else null
+    var assistantRoleEnabled by remember { mutableStateOf(roleManager?.isRoleHeld(RoleManager.ROLE_ASSISTANT) == true) }
+    var notesSearch by remember { mutableStateOf("") }
     var noteText by remember { mutableStateOf("") }
     var pendingMicrophoneMode by remember { mutableStateOf("command") }
     var contactNameInput by remember { mutableStateOf("") }
@@ -154,6 +166,7 @@ private fun SenshinScreen(context: Context) {
     }
     var pendingCall by remember { mutableStateOf<PendingCall?>(null) }
     val contacts = remember { mutableStateListOf<WorkContact>().apply { addAll(loadWorkContacts(context)) } }
+    val personalContacts = remember { mutableStateListOf<PersonalContact>().apply { addAll(loadPersonalContacts(context)) } }
     val notes = remember { mutableStateListOf<QuickNote>().apply { addAll(loadNotes(context)) } }
     val chat = remember {
         mutableStateListOf(ChatMessage(false, "Bonjour. Je suis Senshin. Je peux gérer tes rondes, tes notes et quelques commandes vocales."))
@@ -195,7 +208,7 @@ private fun SenshinScreen(context: Context) {
     }
     fun saveNote(raw: String) {
         val cleanedStart = raw.trim()
-            .replace(Regex("(?i)^senshin[, :]*"), "")
+            .replace(Regex("(?i)^(?:hey|hé)?\\s*senshin(?:\\s*ia)?[, :]*"), "")
             .replace(Regex("(?i)^(?:note(?: dans la main courante| dans le truc main courante| de service)?|ajoute(?:r)? (?:une note|à la main courante)|ajoute dans la main courante|inscris (?:dans la main courante|une note)|enregistre (?:une note|dans la main courante)|dans la main courante|main courante|garde en mémoire|note que|note moi)\\s*[:,]?\\s*"), "")
             .trim().trim(':', '-', ' ')
         val explicitTime = Regex("(?i)(?:\\b(?:il est|à|a|vers|heure)\\s+)?\\b([01]?\\d|2[0-3])\\s*(?:h|heures?)\\s*([0-5]\\d)?\\b").find(cleanedStart)
@@ -338,7 +351,7 @@ private fun SenshinScreen(context: Context) {
         if (message.isBlank()) return
         chat.add(ChatMessage(true, message))
         val command = message.lowercase(Locale.FRANCE).replace(Regex("[’]"), "'")
-            .replace(Regex("^(?:hey|hé)?\\s*senshin[, :]*"), "").trim()
+            .replace(Regex("^(?:hey|hé)?\\s*senshin(?:\\s*ia)?[, :]*"), "").trim()
             .trimEnd('.', '!', '?', ',')
         if (pendingCall != null) {
             val affirmative = setOf("oui", "oui je confirme", "je confirme", "confirme", "vas-y confirme", "vas y confirme")
