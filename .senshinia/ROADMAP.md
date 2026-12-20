@@ -193,3 +193,20 @@ Aucune de ces fonctions nouvelles n'est implémentée par le seul fait que cette
 - Version : 1.5.2 / versionCode 28.
 - Build réussi : CI run 50606752156, artefact 17357873694, SHA-256 APK ba5a6f0ef6aabff399672f1694d5752a5ab5b9efeb85a7a9844c82216334eeca.
 - À tester sur appareil : arrêt total, persistance OFF au redémarrage, activation avec œil/écouteur, routage réel du double appui dans HyperOS.
+
+
+## 7. Directive générale : amélioration continue de toute l'application
+
+Senshinia doit continuer à évoluer dans son ensemble. Cette feuille de route n'est pas une liste fermée et le projet ne doit pas s'arrêter à la version 1.5.2. À chaque reprise, examiner les fonctionnalités déjà présentes, les demandes conservées dans les journaux, les retours d'utilisation et les limites observées, puis maintenir un backlog priorisé.
+
+Axes permanents à réévaluer :
+- **Assistant et IA :** compréhension du langage naturel, dialogue, mémoire de session maîtrisée, réponses utiles, gestion des demandes ambiguës, fonctionnement local et limites clairement annoncées.
+- **Voix et mains libres :** mot de réveil, qualité de transcription, bruit ambiant, TTS, conversations multi-tours, écouteurs, écran verrouillé, coupure réelle du micro, reprise fiable et consommation batterie.
+- **Sécurité et téléphone :** appels et confirmations, contacts, urgences, composeur, états d'appel, robustesse et prévention des déclenchements accidentels.
+- **Métier agent de sécurité :** rondes, minuteries, alertes, main courante structurée, rapports d'incident, modèles réutilisables, relecture/correction vocale et export maîtrisé.
+- **Organisation personnelle :** notes, tâches, rappels, agenda, listes et commandes vocales cohérentes.
+- **Applications et mobilité :** Spotify, GPS, navigation, ouverture d'applications, messages et intégrations utiles.
+- **Interface et ergonomie :** identité visuelle Senshin, lisibilité, simplicité, retours d'état, navigation, réglages, accessibilité et adaptation aux écrans.
+- **Qualité technique :** stabilité, démarrage, stockage et sauvegarde, migrations, permissions au bon moment, compatibilité Android/HyperOS, performances, autonomie, tests automatisés et non-régression.
+
+Méthode : à chaque session, identifier les améliorations à plus forte valeur, les classer par priorité, vérifier leur faisabilité et leurs effets secondaires, puis avancer par changements petits et vérifiables. Les idées de cette liste ne sont pas toutes des fonctions déjà disponibles ni une autorisation d'ajouter des services payants ou des permissions sensibles. Valider avec l'utilisateur les choix structurants, les coûts, les échanges de données et les changements qui modifient fortement l'expérience.
