@@ -164,3 +164,13 @@ Le dépôt GitHub est public. Ce journal n'est pas secret et ne doit contenir au
 - GPS : Google Maps reçoit la destination et réalise le calcul de route.
 - Agenda : les événements sont préremplis dans l'application Agenda, et doivent être sauvegardés par l'utilisateur.
 - Main courante : les notes vocales simples existent, mais le formulaire structuré de compte rendu de service demeure à développer.
+
+
+## Directive permanente — amélioration continue de Senshinia (20 décembre 2026)
+- Le projet doit continuer à évoluer dans son ensemble, au-delà de la seule voix : IA, mains libres/Bluetooth, téléphone et urgences, rondes, main courante et rapports, notes/tâches/rappels/agenda, musique, GPS, contacts, interface, accessibilité, confidentialité, stabilité, performances et maintenance.
+- À chaque reprise, consulter `.senshinia/CONTINUITY.md`, `.senshinia/ROADMAP.md`, ce fichier et `.senshinia/CHANGE_LOG.md`, puis vérifier le dernier état de `android-native` avant d'intervenir.
+- Maintenir un backlog priorisé, repérer les fonctions incomplètes et les tests manquants, proposer les prochaines améliorations utiles et préserver les fonctions déjà fiables.
+- Distinguer strictement code présent, compilation CI, tests automatisés et tests physiques POCO/HyperOS. Ne jamais présenter une fonction proposée comme déjà disponible.
+- Préserver confidentialité, traitement local et absence de coûts récurrents ; demander accord avant API payante/distante, nouvelle permission sensible ou changement majeur.
+- Cette mise à jour est documentaire : aucune modification du code applicatif, aucune nouvelle version APK et aucun test matériel ne sont revendiqués.
+- Documents de continuité et feuille de route mis à jour sur `android-native`.
