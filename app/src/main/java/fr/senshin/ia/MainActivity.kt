@@ -71,6 +71,7 @@ private const val SECURE_CONTACTS = "contacts_gcm"
 private const val SECURE_PERSONAL_CONTACTS = "personal_contacts_gcm"
 private const val SECURE_TASKS = "tasks_gcm"
 private const val KEY_WAKE_ENABLED = "wake_word_enabled"
+private const val KEY_MICROPHONE_MUTED = "microphone_manually_muted"
 private const val NOTES_KEY_ALIAS = "senshin_local_vault_v1"
 private var ttsLanguageReady = false
 
@@ -184,6 +185,7 @@ private fun SenshinScreen(context: Context) {
     var status by remember { mutableStateOf(if (active) "Rappels de ronde activés" else "Prêt") }
     var custom by remember(interval) { mutableStateOf(interval.toString()) }
     var wakeWordEnabled by remember { mutableStateOf(prefs.getBoolean(KEY_WAKE_ENABLED, false)) }
+    var microphoneManuallyDisabled by remember { mutableStateOf(prefs.getBoolean(KEY_MICROPHONE_MUTED, false)) }
     var wakeModelReady by remember { mutableStateOf(WakeWordModel.isReady(context)) }
     var modelDownloading by remember { mutableStateOf(false) }
     val roleManager = if (Build.VERSION.SDK_INT >= 29) context.getSystemService(RoleManager::class.java) else null
@@ -194,10 +196,16 @@ private fun SenshinScreen(context: Context) {
         assistantRoleEnabled = assistantSelected
         dialerRoleEnabled = Build.VERSION.SDK_INT >= 29 && roleManager?.isRoleHeld(RoleManager.ROLE_DIALER) == true
         val savedWakeEnabled = prefs.getBoolean(KEY_WAKE_ENABLED, false)
+        val savedMicrophoneMuted = prefs.getBoolean(KEY_MICROPHONE_MUTED, false)
         wakeWordEnabled = savedWakeEnabled
+        microphoneManuallyDisabled = savedMicrophoneMuted
         wakeModelReady = WakeWordModel.isReady(context)
         val micAllowed = ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
         when {
+            savedMicrophoneMuted -> {
+                context.stopService(Intent(context, WakeWordService::class.java))
+                status = "Micro désactivé. Touche l'œil ou double appuie sur les écouteurs pour réactiver."
+            }
             savedWakeEnabled && assistantSelected && wakeModelReady && micAllowed -> {
                 try {
                     WakeWordService.start(context)
@@ -1163,7 +1171,7 @@ private fun SenshinScreen(context: Context) {
                     } else if (pendingCall == null && voiceRecognitionFailures >= 2) {
                         voiceSessionActive = false
                         status = "Je repasse en veille. Dis « Senshin » pour me reparler."
-                        if (wakeWordEnabled) WakeWordService.resume(context)
+                        if (wakeWordEnabled && !microphoneManuallyDisabled) WakeWordService.resume(context)
                     } else {
                         status = if (pendingCall != null) {
                             "Je n'ai pas entendu ta confirmation. Dis « oui » pour appeler ou « non » pour annuler."
@@ -1173,7 +1181,7 @@ private fun SenshinScreen(context: Context) {
                         aiScope.launch {
                             kotlinx.coroutines.delay(450)
                             if (voiceSessionActive && !isListening) retrySpeechCapture?.invoke()
-                            else if (!voiceSessionActive && wakeWordEnabled) WakeWordService.resume(context)
+                            else if (!voiceSessionActive && wakeWordEnabled && !microphoneManuallyDisabled) WakeWordService.resume(context)
                         }
                     }
                     return
@@ -1232,7 +1240,7 @@ private fun SenshinScreen(context: Context) {
                         } else if (voiceRecognitionFailures >= 2 && pendingCall == null) {
                             voiceSessionActive = false
                             status = "Je repasse en veille."
-                            if (wakeWordEnabled) WakeWordService.resume(context)
+                            if (wakeWordEnabled && !microphoneManuallyDisabled) WakeWordService.resume(context)
                         } else {
                             aiScope.launch {
                                 kotlinx.coroutines.delay(450)
@@ -1365,7 +1373,7 @@ private fun SenshinScreen(context: Context) {
             isListening = false
             status = "Impossible de démarrer l'écoute vocale."
             voiceSessionActive = false
-            if (wakeWordEnabled) WakeWordService.resume(context)
+            if (wakeWordEnabled && !microphoneManuallyDisabled) WakeWordService.resume(context)
         }
     }
     retrySpeechCapture = { if (voiceSessionActive && !isListening) listenNow() }
@@ -1373,6 +1381,9 @@ private fun SenshinScreen(context: Context) {
         if (granted) listenNow()
         else {
             voiceSessionActive = false
+            microphoneManuallyDisabled = true
+            prefs.edit().putBoolean(KEY_MICROPHONE_MUTED, true).apply()
+            context.stopService(Intent(context, WakeWordService::class.java))
             status = "Autorisation du microphone refusée. Active-la dans les réglages de l'application."
             chat.add(ChatMessage(false, status))
             speak(status)
@@ -1380,7 +1391,8 @@ private fun SenshinScreen(context: Context) {
     }
     val wakePermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted && assistantRoleEnabled && WakeWordModel.isReady(context)) {
-            prefs.edit().putBoolean(KEY_WAKE_ENABLED, true).apply()
+            prefs.edit().putBoolean(KEY_WAKE_ENABLED, true).putBoolean(KEY_MICROPHONE_MUTED, false).apply()
+            microphoneManuallyDisabled = false
             wakeWordEnabled = true
             WakeWordService.start(context)
             status = "Mode réveil Senshin activé. Dis « Senshin » pour ouvrir la conversation."
@@ -1417,7 +1429,8 @@ private fun SenshinScreen(context: Context) {
             ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED ->
                 wakePermissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
             else -> {
-                prefs.edit().putBoolean(KEY_WAKE_ENABLED, true).apply()
+                prefs.edit().putBoolean(KEY_WAKE_ENABLED, true).putBoolean(KEY_MICROPHONE_MUTED, false).apply()
+                microphoneManuallyDisabled = false
                 wakeWordEnabled = true
                 WakeWordService.start(context)
                 status = "Mode réveil Senshin activé. Dis « Senshin » pour me réveiller."
@@ -1437,6 +1450,8 @@ private fun SenshinScreen(context: Context) {
         }
     }
     fun startListening(mode: String = "command") {
+        microphoneManuallyDisabled = false
+        prefs.edit().putBoolean(KEY_MICROPHONE_MUTED, false).apply()
         pendingMicrophoneMode = mode
         voiceSessionActive = true
         voiceRecognitionFailures = 0
@@ -1451,6 +1466,8 @@ private fun SenshinScreen(context: Context) {
     fun stopVoiceSession() {
         val cancelledCallConfirmation = pendingCall != null
         pendingCall = null
+        microphoneManuallyDisabled = true
+        prefs.edit().putBoolean(KEY_MICROPHONE_MUTED, true).apply()
         voiceSessionActive = false
         voiceRecognitionFailures = 0
         pendingMicrophoneMode = "command"
@@ -1466,9 +1483,7 @@ private fun SenshinScreen(context: Context) {
             "Micro désactivé. Senshin est en veille."
         }
         chat.add(ChatMessage(false, status))
-        if (wakeWordEnabled && !isPhoneCallActive(context)) {
-            WakeWordService.resume(context)
-        }
+        context.stopService(Intent(context, WakeWordService::class.java))
     }
 
     LaunchedEffect(Unit) {
@@ -1481,7 +1496,7 @@ private fun SenshinScreen(context: Context) {
                     kotlinx.coroutines.delay(450)
                     if (voiceSessionActive && !isListening) listenNow()
                 }
-            } else if (wakeWordEnabled && !isPhoneCallActive(context)) {
+            } else if (wakeWordEnabled && !microphoneManuallyDisabled && !isPhoneCallActive(context)) {
                 WakeWordService.resume(context)
             }
         }
@@ -1569,6 +1584,7 @@ private fun SenshinScreen(context: Context) {
                         else startListening("command")
                     },
                     voiceSessionActive = voiceSessionActive,
+                    microphoneManuallyDisabled = microphoneManuallyDisabled,
                     status = status
                 )
                 SenshinTab.ROUNDS -> RoundsPage(
@@ -1676,6 +1692,7 @@ private fun HomePage(
     assistantSpeech: String,
     onToggleVoice: () -> Unit,
     voiceSessionActive: Boolean,
+    microphoneManuallyDisabled: Boolean,
     status: String
 ) {
     val accent = Color(0xFFFF4058)
@@ -1737,7 +1754,11 @@ private fun HomePage(
                     )
                 }
                 Text(
-                    if (voiceSessionActive) "TOUCHE L’ŒIL POUR ARRÊTER L’ÉCOUTE" else "TOUCHE L’ŒIL POUR PARLER",
+                    when {
+                        voiceSessionActive -> "TOUCHE L’ŒIL POUR DÉSACTIVER LE MICRO"
+                        microphoneManuallyDisabled -> "MICRO DÉSACTIVÉ — TOUCHE POUR ACTIVER"
+                        else -> "TOUCHE L’ŒIL POUR PARLER"
+                    },
                     color = Color.White,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,

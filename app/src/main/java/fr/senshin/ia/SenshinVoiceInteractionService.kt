@@ -34,10 +34,11 @@ class SenshinVoiceInteractionService : VoiceInteractionService() {
         }
         val prefs = getSharedPreferences("senshin_local_data", MODE_PRIVATE)
         val enabled = prefs.getBoolean("wake_word_enabled", false)
+        val manuallyMuted = prefs.getBoolean("microphone_manually_muted", false)
         val hasMic = androidx.core.content.ContextCompat.checkSelfPermission(
             this, android.Manifest.permission.RECORD_AUDIO
         ) == android.content.pm.PackageManager.PERMISSION_GRANTED
-        if (enabled && hasMic && WakeWordModel.isReady(this)) {
+        if (enabled && !manuallyMuted && hasMic && WakeWordModel.isReady(this)) {
             try {
                 Log.i("SenshiniaWake", "Assistant Android actif : démarrage de l'écoute locale Senshin.")
                 ContextCompat.startForegroundService(
@@ -47,6 +48,9 @@ class SenshinVoiceInteractionService : VoiceInteractionService() {
             } catch (error: Exception) {
                 Log.e("SenshiniaWake", "Android a bloqué le démarrage du service de réveil.", error)
             }
+        } else if (manuallyMuted) {
+            try { stopService(android.content.Intent(this, WakeWordService::class.java)) } catch (_: Exception) {}
+            Log.i("SenshiniaWake", "Micro désactivé manuellement : aucun service Vosk ne démarre.")
         } else if (enabled) {
             Log.w("SenshiniaWake", "Mode réveil demandé mais rôle Assistant, modèle ou autorisation microphone manquant.")
         }
