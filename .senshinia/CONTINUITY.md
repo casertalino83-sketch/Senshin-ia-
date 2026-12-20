@@ -151,8 +151,8 @@ Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. I
 - Branche native : `android-native` (ne pas modifier `main`).
 - Dernier commit avant ce chantier : `961b739d260f5e7410cf68d1a115b3baaa9bf6b6`.
 - Dernière version dont l'APK a été compilée et vérifiée : 1.5.0 / versionCode 26 ; source compilée `2edd14578444b22d42d782602408f116046af074`; CI run `50511537851`; artefact `17318548338`; SHA-256 APK `b3f955390476e35776c5adc88951f657b47dd86dc48b7b9a94805133a888be72`.
-- Ce chantier passe à 1.5.1 / versionCode 27. Le commit de code et le résultat CI doivent être ajoutés après validation.
-- Le fichier `.senshinia/CHANGE_LOG.md` est le journal technique versionné à alimenter après chaque intervention : demande, diagnostic, fichiers, détails, choix, permissions, compilation, tests réels et tâches restantes.
+- Correctif 1.5.1 / versionCode 27 : commit de code `fbf38101bd5f157c311545e0a5f04c93b3a9a389`; CI run `50606027168` terminé avec succès; artefact `17357683104`; SHA-256 APK `4e64a1fa0e1c37144c23e161aa2062b0c460b2f7fe5b4cf35e7454468e2f00a6`.
+- Le fichier `.senshinia/CHANGE_LOG.md` est le journal technique versionné à alimenter après chaque intervention : demande, diagnostic, fichiers, détails, choix, permissions, compilation, tests réels et tâches restantes. La validation de 1.5.1 y est inscrite.
 - Le dépôt est public : aucun mot de passe, clé, numéro personnel ni contenu réel de main courante ne doit y être inscrit.
 
 ### Ce qui vient d'être modifié en 1.5.1

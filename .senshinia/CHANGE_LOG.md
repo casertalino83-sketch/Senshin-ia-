@@ -83,8 +83,13 @@ Le dépôt GitHub est public. Ce journal n'est pas secret et ne doit contenir au
 - Une confirmation d'appel en attente est annulée lors de la fermeture manuelle de session.
 
 ### Validation
-- État de compilation au premier commit de code : à compléter après GitHub Actions.
-- APK 1.5.1 : à récupérer et à contrôler (signature test, identifiant application, archive, SHA-256).
+- Commit source : `fbf38101bd5f157c311545e0a5f04c93b3a9a389`.
+- GitHub Actions run `50606027168` : succès ; tâche Build preview APK = `BUILD SUCCESSFUL in 42s`; Upload artifact réussi.
+- Artefact `senshin-ia-preview-debug-apk`, ID `17357683104`, ZIP de 26 440 521 octets.
+- APK `Senshinia-1.5.1-preview.apk`, 53 879 763 octets ; reconnue comme Android package et archive contrôlée par `unzip -t` sans erreur.
+- SHA-256 APK : `4e64a1fa0e1c37144c23e161aa2062b0c460b2f7fe5b4cf35e7454468e2f00a6`.
+- Variante debug preview signée avec la clé de test stable ; release de production ignorée car secrets privés non configurés.
+- Test physique POCO X7 Pro / double appui Bluetooth / arrêt micro : non réalisé ; ne pas présenter cette validation comme un test matériel réussi.
 - Test physique POCO X7 Pro / écouteurs Bluetooth : non réalisé par l'environnement de développement ; résultat à compléter après retour utilisateur.
 
 ### Points à poursuivre / ne pas confondre
@@ -93,3 +98,11 @@ Le dépôt GitHub est public. Ce journal n'est pas secret et ne doit contenir au
 - Agenda : le formulaire Android doit être confirmé/sauvegardé par l'utilisateur ; la lecture agenda est conditionnée à READ_CALENDAR.
 - Main courante : une note vocale est déjà possible, mais un modèle structuré de main courante n'est pas encore développé. Besoin à concevoir : date/heure, lieu, faits, actions, éléments à suivre, relecture et sauvegarde contrôlée.
 - Si le double appui ne fonctionne pas sur le casque, demander le modèle d'écouteur, version Android/HyperOS, si Spotify est ouvert, et distinguer un appui Play/Pause, MEDIA_NEXT ou raccourci assistant. Ne pas affirmer que le code peut capter un geste propriétaire non exposé à Android.
+
+
+## 20 décembre 2026 — validation effective 1.5.1
+- Le code 1.5.1 compile dans GitHub Actions run `50606027168`.
+- Artefact CI `17357683104`; archive ZIP téléchargée, APK extraite et inspectée.
+- Fichier vérifié : `Senshinia-1.5.1-preview.apk` (53 879 763 octets), SHA-256 `4e64a1fa0e1c37144c23e161aa2062b0c460b2f7fe5b4cf35e7454468e2f00a6`.
+- Contrôles effectués : identification du type Android APK et test complet de l'archive sans erreur.
+- Pas de test réel du micro, du casque Bluetooth ou d'HyperOS. La release signée de production n'est pas produite car les secrets de signature privés ne sont pas configurés.

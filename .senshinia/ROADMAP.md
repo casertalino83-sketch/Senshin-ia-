@@ -3,7 +3,7 @@
 Statut : proposition de conception à valider avant implémentation.
 Date : 19 décembre 2026.
 Branche Android native : `android-native`.
-Version de référence précédente : 1.5.0 / versionCode 26. Correctif en cours : 1.5.1 / versionCode 27 (micro marche/arrêt et double appui écouteurs).
+Version de référence précédente : 1.5.0 / versionCode 26. Correctif implémenté et compilé : 1.5.1 / versionCode 27 (micro marche/arrêt et double appui écouteurs). Tests physiques POCO/écouteurs encore à faire.
 
 Cette feuille de route privilégie l'assistant mains libres, une interface minimaliste et des fonctions qui apportent une utilité quotidienne réelle. Elle n'autorise pas à elle seule l'implémentation des nouvelles fonctions : discuter et valider le périmètre avec l'utilisateur d'abord.
 
@@ -178,5 +178,6 @@ Aucune de ces fonctions nouvelles n'est implémentée par le seul fait que cette
 - Double appui écran verrouillé.
 - Double appui pendant une conversation Senshin pour arrêter le micro.
 - Appui sur l'œil pour arrêter/redémarrer la conversation.
+- Build 1.5.1 réussi : CI run `50606027168`; artefact `17357683104`; SHA-256 APK `4e64a1fa0e1c37144c23e161aa2062b0c460b2f7fe5b4cf35e7454468e2f00a6`.
 - Fermeture pendant confirmation d'appel.
 - Reprise Vosk sans double capture.

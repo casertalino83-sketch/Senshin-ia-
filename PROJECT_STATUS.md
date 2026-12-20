@@ -187,6 +187,16 @@ Dernière mise à jour : 20 décembre 2026
 - Limite : Android achemine les touches média vers la session de priorité la plus élevée. Si Spotify ou le firmware du casque consomme l'événement avant la session Senshin, une application tierce ne peut pas garantir la capture du double appui. Les tests doivent relever modèle d'écouteur, Android/HyperOS et comportement Play/Pause/Next.
 - Permissions : aucune permission nouvelle ; le contrôle des écouteurs reste un service de premier plan de type mediaPlayback déjà déclaré dans le manifeste.
 - Sécurité : arrêter l'écoute annule toute confirmation d'appel qui n'a pas encore reçu « oui ». Aucun appel ne doit partir du seul fait de fermer le micro.
-- CI : en attente au moment du commit de code.
+- CI : run `50606027168`, succès ; Build preview APK et Upload artifact réussis.
 - Tests matériels obligatoires : appui simple lecture/pause dans Spotify, double appui casque depuis l'écran verrouillé, double appui lorsque Senshin écoute déjà, appui sur l'œil pour arrêter puis redémarrer, arrêt pendant une demande de confirmation d'appel, réveil Vosk après arrêt manuel.
 - À poursuivre : vérifier le comportement exact sur le POCO X7 Pro et ajouter le résultat observé ici ; ne jamais décrire un test physique comme réussi sans exécution sur le téléphone.
+
+
+## Validation de l'APK 1.5.1
+- Commit source : `fbf38101bd5f157c311545e0a5f04c93b3a9a389`.
+- GitHub Actions : run `50606027168`, conclusion `success`; la tâche `Build preview APK` a terminé avec `BUILD SUCCESSFUL in 42s`, et l'envoi de l'artefact a réussi.
+- Artefact : `senshin-ia-preview-debug-apk`, ID `17357683104`, archive ZIP de 26 440 521 octets.
+- APK extrait : `Senshinia-1.5.1-preview.apk`, 53 879 763 octets. Vérifications : type reconnu comme Android package, `unzip -t` sans erreur.
+- SHA-256 APK : `4e64a1fa0e1c37144c23e161aa2062b0c460b2f7fe5b4cf35e7454468e2f00a6`.
+- Variante : debug preview `fr.senshin.ia.preview`, signée avec la clé de test stable du projet. Les secrets privés de production n'étant pas configurés, les étapes de release signée ont été ignorées.
+- Aucun essai physique POCO X7 Pro / écouteurs Bluetooth n'a été exécuté par la CI. Le test casque réel reste obligatoire avant de considérer le raccourci confirmé.

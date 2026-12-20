@@ -265,3 +265,13 @@ Voir `.senshinia/ROADMAP.md` pour les fonctions proposées (Spotify, GPS, agenda
 - Version : `1.5.1` (`versionCode 27`).
 
 **État de validation au commit de code :** compilation CI à effectuer ; test matériel POCO X7 Pro / écouteurs Bluetooth non réalisé dans cet environnement.
+
+
+## Validation de l'APK 1.5.1
+- Commit source : `fbf38101bd5f157c311545e0a5f04c93b3a9a389`.
+- GitHub Actions : run `50606027168`, conclusion `success`; la tâche `Build preview APK` a terminé avec `BUILD SUCCESSFUL in 42s`, et l'envoi de l'artefact a réussi.
+- Artefact : `senshin-ia-preview-debug-apk`, ID `17357683104`, archive ZIP de 26 440 521 octets.
+- APK extrait : `Senshinia-1.5.1-preview.apk`, 53 879 763 octets. Vérifications : type reconnu comme Android package, `unzip -t` sans erreur.
+- SHA-256 APK : `4e64a1fa0e1c37144c23e161aa2062b0c460b2f7fe5b4cf35e7454468e2f00a6`.
+- Variante : debug preview `fr.senshin.ia.preview`, signée avec la clé de test stable du projet. Les secrets privés de production n'étant pas configurés, les étapes de release signée ont été ignorées.
+- Aucun essai physique POCO X7 Pro / écouteurs Bluetooth n'a été exécuté par la CI. Le test casque réel reste obligatoire avant de considérer le raccourci confirmé.
