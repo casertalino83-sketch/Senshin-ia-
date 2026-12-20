@@ -221,3 +221,22 @@ Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. I
 - GPS : Senshin transfère la destination à Google Maps ; le moteur de navigation reste Maps.
 - Agenda : événement proposé dans le formulaire Android, qui doit être sauvegardé par l'utilisateur.
 - Main courante de sécurité structurée : la dictée de notes existe, mais un véritable modèle métier date/heure, lieu, faits, actions, suites, relecture et sauvegarde reste à développer.
+
+
+## Directive permanente — poursuivre et faire progresser Senshinia
+
+Senshinia est un projet vivant à continuer de développer. La mission ne se limite pas à terminer une liste de commandes vocales ni à appliquer ponctuellement une correction : il faut améliorer progressivement l'ensemble de l'application, dans toutes ses dimensions, en conservant ce qui fonctionne déjà.
+
+À chaque nouvelle session, même si la demande immédiate porte sur un détail :
+1. Reprendre le dernier état réel de `android-native`, lire ce fichier, `PROJECT_STATUS.md`, `.senshinia/ROADMAP.md` et les dernières entrées de `.senshinia/CHANGE_LOG.md`. Examiner le code concerné avant toute conclusion.
+2. Garder une vision globale de Senshinia : assistant vocal et IA, écoute mains libres et Bluetooth, téléphone et appels, sécurité et urgences, rondes, main courante et rapports, notes et tâches, rappels, agenda, musique, GPS, contacts, interface, paramètres, accessibilité, confidentialité, performances, stabilité, installation et mises à jour.
+3. Repérer les fonctions incomplètes, les limites connues, les bugs, les incohérences d'interface, les commandes mal comprises, les permissions trop intrusives, les risques de perte de données et les tests manquants. Distinguer clairement ce qui est codé, compilé, testé sur appareil et réellement validé.
+4. Tenir un backlog évolutif et priorisé : sécurité et fiabilité d'abord, bugs et régressions ensuite, fonctions utiles et demandes de l'utilisateur, puis confort et améliorations secondaires. Proposer spontanément la prochaine amélioration pertinente lorsque cela aide à faire avancer le projet, sans imposer de changement majeur.
+5. Préserver l'identité de Senshinia : un assistant personnel pratique, rapide, fiable, naturel à la voix, utilisable téléphone en poche, avec une interface claire et cohérente. Améliorer l'expérience complète, pas seulement ajouter des fonctionnalités.
+6. Ne pas considérer une fonction comme terminée parce qu'elle figure dans un document ou une feuille de route. Vérifier le code, les permissions, les cas d'erreur, les comportements hors ligne, les interactions entre fonctions et les limites Android/HyperOS.
+7. Ne jamais casser une fonction existante pour en ajouter une autre. Prévoir des tests de non-régression et des solutions de repli explicites.
+8. Continuer à privilégier le traitement local et les solutions sans frais récurrents. Aucun service payant, abonnement, API distante, collecte ou partage de données, ni permission sensible supplémentaire sans en expliquer l'utilité et obtenir l'accord de l'utilisateur.
+9. Avant chaque modification : vérifier le dernier commit et l'état de la branche. Développer exclusivement sur `android-native`, jamais sur `main`. Pour chaque livraison, mettre à jour le statut, la feuille de route et le journal détaillé, incrémenter la version si nécessaire, lancer la CI, inspecter les logs et contrôler l'APK.
+10. Maintenir une liste claire des prochaines étapes et des tests réels à effectuer sur le POCO X7 Pro et les accessoires utilisés. Ne jamais présenter une compilation réussie comme une validation matérielle.
+
+Cette directive vaut pour toutes les futures conversations et sessions de développement. Objectif de fond : faire évoluer Senshinia continuellement vers une application complète, cohérente, fiable et réellement utile au quotidien et dans le travail de sécurité, sans perdre l'historique ni les décisions déjà prises.
