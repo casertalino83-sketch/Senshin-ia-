@@ -3,7 +3,7 @@
 Statut : proposition de conception à valider avant implémentation.
 Date : 19 décembre 2026.
 Branche Android native : `android-native`.
-Version de référence précédente : 1.5.0 / versionCode 26. Correctif implémenté et compilé : 1.5.1 / versionCode 27 (micro marche/arrêt et double appui écouteurs). Tests physiques POCO/écouteurs encore à faire.
+Version de référence précédente : 1.5.0 / versionCode 26. Correctifs compilés : 1.5.1 / versionCode 27 (double appui écouteurs et toggle session), puis 1.5.2 / versionCode 28 (coupure micro persistante y compris Vosk). Tests physiques POCO/écouteurs encore à faire.
 
 Cette feuille de route privilégie l'assistant mains libres, une interface minimaliste et des fonctions qui apportent une utilité quotidienne réelle. Elle n'autorise pas à elle seule l'implémentation des nouvelles fonctions : discuter et valider le périmètre avec l'utilisateur d'abord.
 
@@ -181,3 +181,15 @@ Aucune de ces fonctions nouvelles n'est implémentée par le seul fait que cette
 - Build 1.5.1 réussi : CI run `50606027168`; artefact `17357683104`; SHA-256 APK `4e64a1fa0e1c37144c23e161aa2062b0c460b2f7fe5b4cf35e7454468e2f00a6`.
 - Fermeture pendant confirmation d'appel.
 - Reprise Vosk sans double capture.
+
+
+## Version 1.5.2 — état micro OFF global et persistant
+- Ajoute microphone_manually_muted dans les préférences locales. Cette préférence prime sur l'activation du mot de réveil.
+- Arrêt manuel : annule SpeechRecognizer, coupe le service WakeWordService/Vosk via stopService, bloque les reprises après TTS/timeout et conserve l'état à travers la réouverture de l'application.
+- Relance explicite par bouton œil ou écouteur : efface le verrou, redémarre la capture de commande ; Vosk est suspendu pendant cette session et peut reprendre naturellement à sa fermeture si le mode réveil reste configuré.
+- SenshinVoiceInteractionService.onReady() respecte également l'état OFF ; il n'est plus possible de relancer Vosk à l'initialisation assistant tant que l'utilisateur n'a pas réactivé explicitement le micro.
+- En cas de refus de permission micro, le verrou est rétabli et Vosk ne démarre pas.
+- UI : libellé sous l'œil indique micro désactivé / démarrer / désactiver.
+- Version : 1.5.2 / versionCode 28.
+- Build réussi : CI run 50606752156, artefact 17357873694, SHA-256 APK ba5a6f0ef6aabff399672f1694d5752a5ab5b9efeb85a7a9844c82216334eeca.
+- À tester sur appareil : arrêt total, persistance OFF au redémarrage, activation avec œil/écouteur, routage réel du double appui dans HyperOS.

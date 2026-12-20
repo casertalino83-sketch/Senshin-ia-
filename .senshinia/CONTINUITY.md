@@ -7,7 +7,7 @@ Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. I
 ## Reprise
 - Dépôt : https://github.com/casertalino83-sketch/Senshin-ia-
 - Branche : `android-native`
-- Version du chantier : 1.5.1 / versionCode 27
+- Version du chantier : 1.5.2 / versionCode 28
 - Objectif prioritaire : piloter Senshinia entièrement à la voix, téléphone en poche.
 - Journal de référence détaillé : `.senshinia/CHANGE_LOG.md` ; état courant : `PROJECT_STATUS.md` ; feuille de route : `.senshinia/ROADMAP.md`
 - Android : toujours modifier `android-native`, jamais `main`.
@@ -144,7 +144,7 @@ Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. I
 - Tests matériels obligatoires sur POCO X7 Pro : micro multi-tours, écran éteint / HyperOS, Bluetooth, commande Spotify après autorisation Notifications, navigation Maps, agenda et rappels.
 
 
-## Reprise immédiate — 20 décembre 2026 / version 1.5.1
+## Reprise immédiate — 20 décembre 2026 / version 1.5.2
 
 ### Point de départ vérifié
 - Dépôt : `casertalino83-sketch/Senshin-ia-`.
@@ -174,7 +174,7 @@ Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. I
 4. Redouble appui lorsque la session vocale est déjà active ; vérifier que le micro s'arrête.
 5. Appuyer sur l'œil pendant l'écoute puis de nouveau pour démarrer.
 6. Fermer la session pendant la demande « oui/non » d'appel ; vérifier que l'appel en attente est annulé.
-7. Si « Écoute locale » est active, vérifier que Vosk reprend après arrêt manuel et que les deux moteurs ne capturent jamais en même temps.
+7. Si « Écoute locale » est active, vérifier qu'un arrêt manuel coupe aussi Vosk, que le micro reste coupé après fermeture/réouverture, et qu'un nouveau geste le réactive.
 
 ### Fonctionnalités et limites à ne pas oublier
 - Spotify 1.5.0 : ouvrir, lecture/pause, suivant/précédent, titre en cours. La lecture directe d'un titre demandé par nom n'est pas encore implémentée ; ne pas prétendre que « mets [titre] » fonctionne déjà.
@@ -182,3 +182,42 @@ Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. I
 - Agenda 1.5.0 : création par formulaire prérempli qui doit être sauvegardé par l'utilisateur ; lecture du jour après permission calendrier.
 - Notes et tâches vocales disponibles ; le modèle détaillé de main courante de sécurité (heure/lieu/faits/actions/suites, relecture et sauvegarde) est une fonction à concevoir et tester séparément.
 - Pas de test physique réalisé par l'assistant ; les retours du POCO sont la source de vérité pour le comportement Bluetooth, le micro, les permissions et HyperOS.
+
+
+## Dernier correctif validé — version 1.5.2 / 20 décembre 2026
+
+### Point de reprise le plus récent
+- Version installable de test compilée : 1.5.2 / versionCode 28.
+- Commit source : 8bace9fc14363cf24c843b492abb63fed29c2868.
+- CI GitHub Actions run 50606752156, succès ; Build preview APK BUILD SUCCESSFUL in 55s ; Upload artifact réussi.
+- Artefact 17357873694. APK extraite, ZIP et APK contrôlés sans erreurs ; taille APK 53 879 763 octets ; SHA-256 ba5a6f0ef6aabff399672f1694d5752a5ab5b9efeb85a7a9844c82216334eeca.
+- Fichier local produit : /mnt/data/Senshinia-1.5.2-preview.apk.
+- Le journal .senshinia/CHANGE_LOG.md consigne les exigences, diagnostics, fichiers, détails techniques, validations et tests restants.
+
+### Changement précis depuis 1.5.1
+- Le verrou local microphone_manually_muted sépare l'intention « micro désactivé manuellement » de la préférence « mode réveil local Vosk activé ».
+- Un appui sur l'œil ou un nouveau double appui écouteur appelle startListening(), efface le verrou OFF, puis ouvre la capture.
+- Un appui sur l'œil ou le geste répété lorsque la session est active appelle stopVoiceSession() : la capture SpeechRecognizer est annulée, les callbacks tardifs sont ignorés (protection ajoutée en 1.5.1), les confirmations d'appel sont annulées, la valeur OFF est sauvegardée et le service Vosk est arrêté. Pas de reprise automatique Vosk dans cet état.
+- Le verrou est consulté par LaunchedEffect(resumeCounter) au retour dans l'activité et par SenshinVoiceInteractionService.onReady() pour ne pas redémarrer Vosk lors de la réinitialisation de l'assistant système.
+- Après fermeture naturelle d'une conversation sans arrêt manuel, Vosk continue de reprendre si sa préférence reste activée ; cette reprise est bloquée uniquement par le verrou OFF.
+- Un refus de permission micro conserve l'état OFF et arrête le service de veille.
+- Aucun droit Android supplémentaire ni clé distante/API n'a été ajouté.
+
+### Fichiers modifiés pour 1.5.2
+1. app/src/main/java/fr/senshin/ia/MainActivity.kt : clé SharedPreferences, état Compose, initialisation et garde de démarrage, démarrage/arrêt microphone, arrêt du service Vosk, verrou sur les reprises auto, état visuel, refus de permission.
+2. app/src/main/java/fr/senshin/ia/SenshinVoiceInteractionService.kt : lit microphone_manually_muted avant tout démarrage du service de réveil.
+3. app/build.gradle.kts : version 1.5.2 / versionCode 28.
+
+### Tests matériels requis
+- Mode réveil Vosk activé, lancer une conversation, arrêter par l'œil, vérifier que Vosk se ferme également et qu'aucune capture micro ne continue.
+- Fermer/réouvrir Senshinia et vérifier que le micro reste coupé.
+- Réactiver par l'œil et par le double appui des écouteurs.
+- Refaire le test écran verrouillé et vérifier que le bouton des écouteurs est réellement routé à la MediaSession Senshin.
+- Vérifier l'appui simple pause/lecture Spotify, double appui, double appui en conversation et arrêt pendant une confirmation d'appel.
+- Les tests matériels ne sont pas exécutés par GitHub Actions. Le double appui dépend du routage Android/HyperOS et du casque.
+
+### Sujets différés conservés
+- Spotify : lecture directe d'un titre/artiste/playlist demandé par nom non implémentée.
+- GPS : Senshin transfère la destination à Google Maps ; le moteur de navigation reste Maps.
+- Agenda : événement proposé dans le formulaire Android, qui doit être sauvegardé par l'utilisateur.
+- Main courante de sécurité structurée : la dictée de notes existe, mais un véritable modèle métier date/heure, lieu, faits, actions, suites, relecture et sauvegarde reste à développer.

@@ -10,8 +10,8 @@ Dernière mise à jour : 20 décembre 2026
 - Après chaque changement : lancer le workflow Android, lire les journaux, corriger tout échec, vérifier l'APK et actualiser ce fichier ainsi que le README.
 
 ## Version visée par ce changement
-- Version : **1.5.1**
-- `versionCode` : **27**
+- Version : **1.5.2**
+- `versionCode` : **28**
 - Variante de test : `fr.senshin.ia.preview`
 - CI : workflow `.github/workflows/android.yml`, déclenché sur chaque push à `android-native`.
 
@@ -200,3 +200,24 @@ Dernière mise à jour : 20 décembre 2026
 - SHA-256 APK : `4e64a1fa0e1c37144c23e161aa2062b0c460b2f7fe5b4cf35e7454468e2f00a6`.
 - Variante : debug preview `fr.senshin.ia.preview`, signée avec la clé de test stable du projet. Les secrets privés de production n'étant pas configurés, les étapes de release signée ont été ignorées.
 - Aucun essai physique POCO X7 Pro / écouteurs Bluetooth n'a été exécuté par la CI. Le test casque réel reste obligatoire avant de considérer le raccourci confirmé.
+
+
+## Correctif 1.5.2 — état OFF du microphone persistant
+- Demande : un nouvel appui sur l'œil doit couper le micro réellement, y compris le détecteur Vosk qui tourne en veille ; le statut doit rester coupé après fermeture/réouverture.
+- MainActivity.kt : nouveau KEY_MICROPHONE_MUTED mémorisé dans SharedPreferences ; startListening() efface l'état OFF au démarrage explicite ; stopVoiceSession() le sauvegarde, annule SpeechRecognizer, annule tout appel en attente et appelle stopService(WakeWordService) au lieu de reprendre Vosk.
+- La relance Vosk automatique après TTS, silence ou erreur est conditionnée par l'absence de verrou manuel. Le gestionnaire de démarrage de l'activité respecte le verrou persistant et arrête le service si nécessaire.
+- L'autorisation micro refusée active également le verrou OFF.
+- SenshinVoiceInteractionService.kt : vérifie le verrou avant de lancer Vosk dans onReady() et arrête le service si le micro a été désactivé manuellement.
+- HomePage : texte d'état différencié entre micro actif, désactivé et prêt à être activé.
+- app/build.gradle.kts : version 1.5.2 / versionCode 28.
+- Aucun nouveau permission Android ; aucune modification Spotify/GPS/agenda ; aucun changement de la fonction double appui ajoutée en 1.5.1.
+- Voir le journal détaillé .senshinia/CHANGE_LOG.md pour les transitions d'état, choix techniques et tests requis.
+
+## Validation de l'APK 1.5.2 — arrêt complet du microphone
+- Commit source Android : 8bace9fc14363cf24c843b492abb63fed29c2868.
+- GitHub Actions : run 50606752156, conclusion success ; Build preview APK terminé par BUILD SUCCESSFUL in 55s ; Upload artifact réussi.
+- Artefact : senshin-ia-preview-debug-apk, ID 17357873694, ZIP de 26 440 111 octets.
+- APK extrait : Senshinia-1.5.2-preview.apk, 53 879 763 octets. Vérifications : type reconnu comme Android package, unzip -t de l'APK et du ZIP sans erreur.
+- SHA-256 APK : ba5a6f0ef6aabff399672f1694d5752a5ab5b9efeb85a7a9844c82216334eeca.
+- Package preview : fr.senshin.ia.preview, signé avec la clé de test stable du projet. Release de production signée ignorée, car les secrets privés de signature ne sont pas configurés.
+- La compilation n'est pas un test matériel : microphone physique, double appui casque et HyperOS restent à valider sur le POCO X7 Pro.

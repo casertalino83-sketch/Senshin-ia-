@@ -106,3 +106,61 @@ Le dépôt GitHub est public. Ce journal n'est pas secret et ne doit contenir au
 - Fichier vérifié : `Senshinia-1.5.1-preview.apk` (53 879 763 octets), SHA-256 `4e64a1fa0e1c37144c23e161aa2062b0c460b2f7fe5b4cf35e7454468e2f00a6`.
 - Contrôles effectués : identification du type Android APK et test complet de l'archive sans erreur.
 - Pas de test réel du micro, du casque Bluetooth ou d'HyperOS. La release signée de production n'est pas produite car les secrets de signature privés ne sont pas configurés.
+
+
+## Version 1.5.2 — coupure manuelle complète du microphone (20 décembre 2026)
+
+### Demande / motivation
+- L'utilisateur constatait que le micro semblait rester activé après une session. Un bouton OFF devait arrêter non seulement la conversation SpeechRecognizer, mais aussi le mode réveil local Vosk, et l'état OFF devait rester vrai après réouverture.
+- Conserver la préférence d'activation du réveil (« Écoute locale ») sans laisser cette préférence annuler l'ordre manuel d'arrêt.
+
+### Diagnostic avant correction
+- En 1.5.1, stopVoiceSession() annulait SpeechRecognizer mais relançait Vosk si wakeWordEnabled était vrai. Cela fermait la conversation tout en conservant une écoute micro de veille ; le libellé « Micro désactivé » n'était donc pas exact lorsque Vosk était actif.
+- SenshinVoiceInteractionService.onReady() lançait Vosk en fonction de wake_word_enabled uniquement et aurait pu ignorer un arrêt manuel mémorisé.
+
+### Modifications exactes
+1. app/src/main/java/fr/senshin/ia/MainActivity.kt
+   - Ajout de la constante KEY_MICROPHONE_MUTED = "microphone_manually_muted".
+   - Ajout de l'état Compose microphoneManuallyDisabled initialisé depuis SharedPreferences.
+   - LaunchedEffect(resumeCounter) relit l'état persistant. Si le verrou OFF est vrai, il appelle stopService(WakeWordService) et ne démarre pas Vosk malgré la préférence de réveil.
+   - startListening() efface et sauvegarde le verrou OFF avant la capture ; l'œil et le lancement écouteurs constituent donc un geste de réactivation clair.
+   - stopVoiceSession() passe le verrou à vrai, le sauvegarde, marque la session inactive, annule les callbacks SpeechRecognizer et arrête entièrement WakeWordService. Il ne relance plus Vosk après l'arrêt manuel.
+   - Les reprises Vosk après TTS, silence, erreurs de reconnaissance et échecs de capture sont conditionnées par !microphoneManuallyDisabled.
+   - Le refus de permission RECORD_AUDIO conserve le verrou OFF et arrête le service de veille.
+   - L'activation explicite de la fonction « Écoute locale » efface le verrou OFF, puisque l'utilisateur vient de redemander l'écoute.
+   - Le texte sous l'œil varie selon l'état : conversation active, micro désactivé manuellement, ou prêt à démarrer.
+2. app/src/main/java/fr/senshin/ia/SenshinVoiceInteractionService.kt
+   - onReady() lit aussi microphone_manually_muted. Si l'arrêt manuel est enregistré, aucun service Vosk n'est lancé ; un éventuel service déjà présent est arrêté.
+3. app/build.gradle.kts
+   - versionName = "1.5.2", versionCode = 28.
+4. Fichiers projet à mettre à jour dans ce commit documentaire
+   - README.md, PROJECT_STATUS.md, .senshinia/CONTINUITY.md, .senshinia/ROADMAP.md, ce CHANGE_LOG.md : inscrire l'ensemble des décisions, fichiers, limites, commit et validation CI.
+
+### Choix / comportement attendu
+- Les sessions qui se terminent naturellement peuvent reprendre le mot de réveil Vosk, si l'utilisateur a activé cette préférence et n'a pas demandé un arrêt manuel.
+- L'arrêt manuel global est prioritaire et persiste après fermeture/réouverture, y compris si le rôle Assistant Android réinitialise son service.
+- Un nouveau geste explicite (œil ou écouteur) réactive le microphone de commande et retire le verrou manuel. Il ne faut pas confondre l'arrêt manuel avec la désactivation permanente de la préférence du mot de réveil.
+- Pas de nouvelle permission, API distante ou collecte réseau ajoutée.
+
+### Commit et validation
+- Commit source : 8bace9fc14363cf24c843b492abb63fed29c2868.
+- GitHub Actions run 50606752156 : succès ; tâche Build preview APK = BUILD SUCCESSFUL in 55s ; Upload artifact réussi.
+- Artefact senshin-ia-preview-debug-apk, ID 17357873694, archive ZIP 26 440 111 octets.
+- APK Senshinia-1.5.2-preview.apk, 53 879 763 octets ; paquet Android identifié par file, contrôles unzip -t du ZIP et de l'APK réussis.
+- SHA-256 APK : ba5a6f0ef6aabff399672f1694d5752a5ab5b9efeb85a7a9844c82216334eeca.
+- Build debug preview, package fr.senshin.ia.preview, signé par clé de test stable. Release de production signée ignorée, car les secrets privés ne sont pas configurés.
+- Les avertissements Kotlin sur les propriétés PhoneCallSupport.kt dépréciées existaient dans les fichiers d'appel et n'ont pas bloqué la compilation.
+
+### Tests physiques restant à faire
+- Sur POCO X7 Pro : activer Écoute locale, démarrer puis arrêter depuis l'œil ; vérifier que Vosk se ferme également et qu'aucune notification/service micro ne persiste.
+- Forcer la fermeture/réouverture de l'app et vérifier que l'état OFF est respecté.
+- Réactiver par l'œil et par double appui écouteurs, puis tester le mode écran verrouillé.
+- Refaire test d'appui simple et double appui avec Spotify ouvert ; vérifier qu'un second appui ferme aussi une session active.
+- Tester confirmation d'appel en attente puis fermeture manuelle ; aucun appel ne doit partir.
+- Aucun essai physique n'a été effectué par GitHub Actions ou l'environnement de développement.
+
+### Tâches différées inchangées
+- Spotify : lancer une chanson précise par son titre/artiste/playlist reste à implémenter.
+- GPS : Google Maps reçoit la destination et réalise le calcul de route.
+- Agenda : les événements sont préremplis dans l'application Agenda, et doivent être sauvegardés par l'utilisateur.
+- Main courante : les notes vocales simples existent, mais le formulaire structuré de compte rendu de service demeure à développer.

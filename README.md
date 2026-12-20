@@ -2,7 +2,7 @@
 
 ## Version
 
-- Version de travail : **1.5.1**
+- Version de travail : **1.5.2**
 - Application de test : `fr.senshin.ia.preview`
 - Nom affiché sous l'icône : **Senshinia**
 - Application de diffusion : `fr.senshin.ia`
@@ -275,3 +275,24 @@ Voir `.senshinia/ROADMAP.md` pour les fonctions proposées (Spotify, GPS, agenda
 - SHA-256 APK : `4e64a1fa0e1c37144c23e161aa2062b0c460b2f7fe5b4cf35e7454468e2f00a6`.
 - Variante : debug preview `fr.senshin.ia.preview`, signée avec la clé de test stable du projet. Les secrets privés de production n'étant pas configurés, les étapes de release signée ont été ignorées.
 - Aucun essai physique POCO X7 Pro / écouteurs Bluetooth n'a été exécuté par la CI. Le test casque réel reste obligatoire avant de considérer le raccourci confirmé.
+
+
+## Version 1.5.2 — vraie coupure manuelle du microphone
+
+- L'arrêt par l'œil ne se contente plus de terminer la conversation : il annule SpeechRecognizer et arrête également le service Vosk de veille.
+- L'état « micro désactivé manuellement » est mémorisé localement. Il survit à la fermeture/réouverture de l'application ; au redémarrage, la préférence de réveil ne doit pas outrepasser cette coupure.
+- La relance explicite par l'œil ou les écouteurs efface le verrou manuel et ouvre une nouvelle session. Les sorties naturelles de session continuent, elles, de laisser reprendre Vosk si le mode réveil a été activé.
+- La permission micro refusée place l'application dans l'état micro désactivé et empêche le service de veille de se relancer.
+- SenshinVoiceInteractionService respecte le verrou manuel afin de ne pas réactiver Vosk à son initialisation.
+- L'écran indique clairement « micro désactivé », « toucher pour parler » ou « toucher pour désactiver le micro ».
+- Version : 1.5.2 (versionCode 28).
+
+
+## Validation de l'APK 1.5.2 — arrêt complet du microphone
+- Commit source Android : 8bace9fc14363cf24c843b492abb63fed29c2868.
+- GitHub Actions : run 50606752156, conclusion success ; Build preview APK terminé par BUILD SUCCESSFUL in 55s ; Upload artifact réussi.
+- Artefact : senshin-ia-preview-debug-apk, ID 17357873694, ZIP de 26 440 111 octets.
+- APK extrait : Senshinia-1.5.2-preview.apk, 53 879 763 octets. Vérifications : type reconnu comme Android package, unzip -t de l'APK et du ZIP sans erreur.
+- SHA-256 APK : ba5a6f0ef6aabff399672f1694d5752a5ab5b9efeb85a7a9844c82216334eeca.
+- Package preview : fr.senshin.ia.preview, signé avec la clé de test stable du projet. Release de production signée ignorée, car les secrets privés de signature ne sont pas configurés.
+- La compilation n'est pas un test matériel : microphone physique, double appui casque et HyperOS restent à valider sur le POCO X7 Pro.
