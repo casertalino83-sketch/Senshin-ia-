@@ -1,6 +1,6 @@
 # Senshinia — état du projet
 
-Dernière mise à jour : 19 décembre 2026
+Dernière mise à jour : 20 décembre 2026
 
 ## Source de vérité
 - Dépôt : https://github.com/casertalino83-sketch/Senshin-ia-
@@ -10,8 +10,8 @@ Dernière mise à jour : 19 décembre 2026
 - Après chaque changement : lancer le workflow Android, lire les journaux, corriger tout échec, vérifier l'APK et actualiser ce fichier ainsi que le README.
 
 ## Version visée par ce changement
-- Version : **1.4.1**
-- `versionCode` : **25**
+- Version : **1.5.1**
+- `versionCode` : **27**
 - Variante de test : `fr.senshin.ia.preview`
 - CI : workflow `.github/workflows/android.yml`, déclenché sur chaque push à `android-native`.
 
@@ -172,3 +172,21 @@ Dernière mise à jour : 19 décembre 2026
 - APK contrôlé : `Senshinia-1.5.0-preview.apk`, 53 879 759 octets, SHA-256 `b3f955390476e35776c5adc88951f657b47dd86dc48b7b9a94805133a888be72`.
 - Package de test : `fr.senshin.ia.preview`. Release signée non produite car les secrets de signature de production ne sont pas configurés.
 - Tests matériels obligatoires sur POCO X7 Pro : micro multi-tours, écran éteint / HyperOS, Bluetooth, commande Spotify après autorisation Notifications, navigation Maps, agenda et rappels.
+
+
+## Modifications 1.5.1 — bascule de l'écoute et écouteurs Bluetooth
+- Date : 20 décembre 2026.
+- Base de travail : dernier HEAD vérifié avant changement, `961b739d260f5e7410cf68d1a115b3baaa9bf6b6`, branche `android-native`.
+- Version : 1.5.1 / versionCode 27 ; package test `fr.senshin.ia.preview`.
+- `MainActivity.kt` : ajout de `stopVoiceSession()`. L'œil central lance ou arrête maintenant la session au lieu de ne faire que démarrer l'écoute. L'arrêt annule SpeechRecognizer, remet à zéro l'état, ferme une confirmation d'appel qui serait encore en attente, met à jour le statut et reprend Vosk si le mode réveil est activé et qu'aucun appel n'est en cours.
+- `MainActivity.kt` : le rappel reçu via `voiceRequestToken` est également une bascule. Un nouveau double appui sur les écouteurs pendant une session active ferme la conversation ; sinon il l'ouvre.
+- `MainActivity.kt` : les callbacks tardifs `onError`, `onResults` et `onPartialResults` sont ignorés après fermeture de la session afin qu'une capture annulée ne relance pas le dialogue.
+- `MainActivity.kt` : le libellé sous l'œil change entre « toucher pour parler » et « toucher pour arrêter l'écoute ».
+- `HeadsetButtonService.kt` : les callbacks `MediaSession.Callback.onPlay()` et `onPause()` entrent désormais dans le même détecteur de double appui que `HEADSETHOOK` et `PLAY_PAUSE`. Le premier appui simple est retardé de 500 ms et transmis au lecteur ; un second appui dans la fenêtre ouvre Senshin.
+- Choix technique : conserver l'appui simple comme commande musique et utiliser le double appui comme raccourci Senshin. Les événements `MEDIA_NEXT` et `onSkipToNext()` restent également reconnus comme raccourcis.
+- Limite : Android achemine les touches média vers la session de priorité la plus élevée. Si Spotify ou le firmware du casque consomme l'événement avant la session Senshin, une application tierce ne peut pas garantir la capture du double appui. Les tests doivent relever modèle d'écouteur, Android/HyperOS et comportement Play/Pause/Next.
+- Permissions : aucune permission nouvelle ; le contrôle des écouteurs reste un service de premier plan de type mediaPlayback déjà déclaré dans le manifeste.
+- Sécurité : arrêter l'écoute annule toute confirmation d'appel qui n'a pas encore reçu « oui ». Aucun appel ne doit partir du seul fait de fermer le micro.
+- CI : en attente au moment du commit de code.
+- Tests matériels obligatoires : appui simple lecture/pause dans Spotify, double appui casque depuis l'écran verrouillé, double appui lorsque Senshin écoute déjà, appui sur l'œil pour arrêter puis redémarrer, arrêt pendant une demande de confirmation d'appel, réveil Vosk après arrêt manuel.
+- À poursuivre : vérifier le comportement exact sur le POCO X7 Pro et ajouter le résultat observé ici ; ne jamais décrire un test physique comme réussi sans exécution sur le téléphone.

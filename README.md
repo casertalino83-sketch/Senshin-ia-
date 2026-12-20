@@ -2,7 +2,7 @@
 
 ## Version
 
-- Version de travail : **1.4.1**
+- Version de travail : **1.5.1**
 - Application de test : `fr.senshin.ia.preview`
 - Nom affiché sous l'icône : **Senshinia**
 - Application de diffusion : `fr.senshin.ia`
@@ -250,3 +250,18 @@ Voir `.senshinia/ROADMAP.md` pour les fonctions proposées (Spotify, GPS, agenda
 - APK contrôlé : `Senshinia-1.5.0-preview.apk`, 53 879 759 octets, SHA-256 `b3f955390476e35776c5adc88951f657b47dd86dc48b7b9a94805133a888be72`.
 - Package de test : `fr.senshin.ia.preview`. Release signée non produite car les secrets de signature de production ne sont pas configurés.
 - Tests matériels obligatoires sur POCO X7 Pro : micro multi-tours, écran éteint / HyperOS, Bluetooth, commande Spotify après autorisation Notifications, navigation Maps, agenda et rappels.
+
+
+## Version 1.5.1 — bascule du micro et double appui des écouteurs
+
+- L'œil de l'accueil devient une commande marche/arrêt de la conversation vocale : un appui démarre l'écoute, un nouvel appui ferme la session.
+- À l'arrêt manuel, la capture SpeechRecognizer est annulée, les confirmations d'appel en attente sont supprimées, et aucun callback tardif ne doit être traité comme une nouvelle commande.
+- Si le mode réveil Vosk était activé, il reprend après l'arrêt manuel, sauf lorsqu'un appel téléphonique est actif.
+- Le texte sous l'œil indique si la conversation est active ou si l'utilisateur peut la démarrer.
+- Le double appui de l'écouteur est détecté aussi bien lorsque Android transmet une touche PLAY_PAUSE/HEADSETHOOK que lorsqu'il appelle directement les callbacks lecture/pause de la MediaSession.
+- Un appui simple garde sa fonction musique ; il est transmis après la fenêtre de détection du double appui (500 ms).
+- Limite Android : la MediaSession de Senshin doit recevoir l'événement. Android remet les événements média à la session de plus haute priorité ; un lecteur actif ou une implémentation propriétaire du fabricant peut donc empêcher Senshin de recevoir le geste. Validation réelle indispensable sur le casque Bluetooth utilisé.
+- Le geste d'écouteur ouvre la conversation Senshin. Les actions de musique, GPS et agenda ne changent pas dans cette version.
+- Version : `1.5.1` (`versionCode 27`).
+
+**État de validation au commit de code :** compilation CI à effectuer ; test matériel POCO X7 Pro / écouteurs Bluetooth non réalisé dans cet environnement.

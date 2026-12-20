@@ -3,7 +3,7 @@
 Statut : proposition de conception à valider avant implémentation.
 Date : 19 décembre 2026.
 Branche Android native : `android-native`.
-Version actuellement compilée : 1.4.1 / versionCode 25.
+Version de référence précédente : 1.5.0 / versionCode 26. Correctif en cours : 1.5.1 / versionCode 27 (micro marche/arrêt et double appui écouteurs).
 
 Cette feuille de route privilégie l'assistant mains libres, une interface minimaliste et des fonctions qui apportent une utilité quotidienne réelle. Elle n'autorise pas à elle seule l'implémentation des nouvelles fonctions : discuter et valider le périmètre avec l'utilisateur d'abord.
 
@@ -150,3 +150,33 @@ Aucune de ces fonctions nouvelles n'est implémentée par le seul fait que cette
 - Rappels à date et heure absolues.
 - Liste de tâches locale chiffrée, ajout/lecture/validation/suppression à la voix.
 - Ouverture d'applications courantes.
+
+
+## Version 1.5.1 — correctif demandé le 20 décembre 2026
+
+### Objectif : contrôler l'écoute sans laisser le micro ouvert
+- L'œil central doit démarrer une session vocale si elle est fermée et arrêter la session si elle est déjà ouverte.
+- L'arrêt manuel annule la capture Android en cours, ferme la session, bloque les callbacks de commande tardifs et annule une demande de confirmation d'appel non terminée.
+- Si le mode réveil local Vosk est activé, il reprend en veille à l'arrêt manuel, tant qu'aucun appel téléphonique n'est actif.
+- Un nouveau déclenchement écouteurs/Assistant pendant la session active ferme la session au lieu de relancer inutilement SpeechRecognizer.
+
+### Objectif : double appui écouteurs
+- Regrouper les événements Android `HEADSETHOOK`, `MEDIA_PLAY_PAUSE`, et les callbacks `onPlay` / `onPause` dans le même détecteur de double appui.
+- Un appui isolé garde le contrôle lecture/pause ; un second événement dans la fenêtre de 500 ms ouvre Senshin.
+- Les événements `MEDIA_NEXT` / `onSkipToNext` restent acceptés comme raccourci direct.
+- Limite de plateforme : capture seulement possible si Android remet l'événement à la session MediaSession de Senshin. Le lecteur de musique prioritaire et les fonctions propriétaires du casque peuvent intercepter la touche. Aucun accès universel à tous les gestes Bluetooth n'existe dans le code actuel.
+
+### Main courante de sécurité — demande à conserver
+- Besoin exprimé : pouvoir ouvrir Senshin par double appui sur l'écouteur et dicter mains libres une main courante ou un compte rendu de service.
+- État actuel : Notes vocales et tâches existent, mais le formulaire / modèle métier de main courante n'est pas encore implémenté comme un flux structuré.
+- Conception proposée : date/heure des faits, lieu, personnes ou descriptions uniquement si nécessaires, faits observés, actions effectuées, témoins éventuels, suites à donner ; relecture vocale et confirmation avant sauvegarde.
+- Ne pas enregistrer automatiquement des données sensibles inutiles, ni partager le compte rendu sans validation.
+
+### À vérifier sur le téléphone
+- Appui simple Spotify : garder son effet lecture/pause.
+- Double appui avec Spotify à l'avant-plan.
+- Double appui écran verrouillé.
+- Double appui pendant une conversation Senshin pour arrêter le micro.
+- Appui sur l'œil pour arrêter/redémarrer la conversation.
+- Fermeture pendant confirmation d'appel.
+- Reprise Vosk sans double capture.

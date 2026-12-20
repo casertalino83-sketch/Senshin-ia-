@@ -1,15 +1,15 @@
 # Senshinia — journal de continuité technique
 
-Dernière mise à jour : 2026-12-19
+Dernière mise à jour : 2026-12-20
 
 Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. Il sert de journal de reprise de l'assistant entre les conversations. Attention : le dépôt GitHub est public, donc ce fichier n'est pas secret et toute personne consultant le dépôt peut le lire. Ne jamais y placer de clé API, mot de passe, note de service réelle, numéro privé ou donnée sensible.
 
 ## Reprise
 - Dépôt : https://github.com/casertalino83-sketch/Senshin-ia-
 - Branche : `android-native`
-- Version du chantier : 1.3.0 / versionCode 22
+- Version du chantier : 1.5.1 / versionCode 27
 - Objectif prioritaire : piloter Senshinia entièrement à la voix, téléphone en poche.
-- Journal de référence : `PROJECT_STATUS.md`
+- Journal de référence détaillé : `.senshinia/CHANGE_LOG.md` ; état courant : `PROJECT_STATUS.md` ; feuille de route : `.senshinia/ROADMAP.md`
 - Android : toujours modifier `android-native`, jamais `main`.
 
 ## Fonctionnalités ciblées
@@ -142,3 +142,43 @@ Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. I
 - APK contrôlé : `Senshinia-1.5.0-preview.apk`, 53 879 759 octets, SHA-256 `b3f955390476e35776c5adc88951f657b47dd86dc48b7b9a94805133a888be72`.
 - Package de test : `fr.senshin.ia.preview`. Release signée non produite car les secrets de signature de production ne sont pas configurés.
 - Tests matériels obligatoires sur POCO X7 Pro : micro multi-tours, écran éteint / HyperOS, Bluetooth, commande Spotify après autorisation Notifications, navigation Maps, agenda et rappels.
+
+
+## Reprise immédiate — 20 décembre 2026 / version 1.5.1
+
+### Point de départ vérifié
+- Dépôt : `casertalino83-sketch/Senshin-ia-`.
+- Branche native : `android-native` (ne pas modifier `main`).
+- Dernier commit avant ce chantier : `961b739d260f5e7410cf68d1a115b3baaa9bf6b6`.
+- Dernière version dont l'APK a été compilée et vérifiée : 1.5.0 / versionCode 26 ; source compilée `2edd14578444b22d42d782602408f116046af074`; CI run `50511537851`; artefact `17318548338`; SHA-256 APK `b3f955390476e35776c5adc88951f657b47dd86dc48b7b9a94805133a888be72`.
+- Ce chantier passe à 1.5.1 / versionCode 27. Le commit de code et le résultat CI doivent être ajoutés après validation.
+- Le fichier `.senshinia/CHANGE_LOG.md` est le journal technique versionné à alimenter après chaque intervention : demande, diagnostic, fichiers, détails, choix, permissions, compilation, tests réels et tâches restantes.
+- Le dépôt est public : aucun mot de passe, clé, numéro personnel ni contenu réel de main courante ne doit y être inscrit.
+
+### Ce qui vient d'être modifié en 1.5.1
+- `MainActivity.kt` : l'œil de l'accueil est maintenant un toggle. Premier appui = démarrer la session ; deuxième appui = annuler la capture, arrêter la session, annuler une confirmation d'appel éventuelle et reprendre Vosk si configuré.
+- `MainActivity.kt` : les rappels Assistant/écouteurs reçus via `voiceRequestToken` sont eux aussi des bascules : déclencher une nouvelle fois pendant une session en cours arrête l'écoute.
+- `MainActivity.kt` : ignore les callbacks de reconnaissance qui arrivent après l'arrêt de la session.
+- `HeadsetButtonService.kt` : ajoute la détection différée sur `onPlay()` et `onPause()`, pas uniquement sur les événements bruts `PLAY_PAUSE` / `HEADSETHOOK`. Un seul appui est transmis au lecteur après 500 ms ; un deuxième appui dans la fenêtre lance Senshin.
+- `app/build.gradle.kts` : version 1.5.1, versionCode 27.
+- Aucun changement Spotify/GPS/agenda dans ce correctif.
+
+### Limite importante du raccourci écouteurs
+- La session MediaSession de Senshin ne reçoit les boutons que lorsqu'Android lui achemine l'événement. La documentation Android précise que `onMediaButtonEvent` est appelé lorsque la session a la priorité la plus élevée. Un lecteur actif ou une interception propriétaire HyperOS/casque peut donc garder la touche. Ne pas promettre une compatibilité universelle avant essai physique.
+- Un double appui ouvre la conversation ; il ne crée pas à lui seul un modèle structuré de main courante. L'utilisateur doit ensuite dicter son contenu. La main courante métier structurée reste à construire.
+
+### Tests réels à effectuer sur POCO X7 Pro
+1. Ouvrir Senshinia une fois ; vérifier que la notification du service écouteurs apparaît.
+2. Avec Spotify en lecture, vérifier qu'un appui simple pause/reprend toujours la musique (avec le délai de détection).
+3. Double appui sur le bouton de l'écouteur depuis l'écran éteint ; vérifier que Senshinia s'ouvre et commence l'écoute.
+4. Redouble appui lorsque la session vocale est déjà active ; vérifier que le micro s'arrête.
+5. Appuyer sur l'œil pendant l'écoute puis de nouveau pour démarrer.
+6. Fermer la session pendant la demande « oui/non » d'appel ; vérifier que l'appel en attente est annulé.
+7. Si « Écoute locale » est active, vérifier que Vosk reprend après arrêt manuel et que les deux moteurs ne capturent jamais en même temps.
+
+### Fonctionnalités et limites à ne pas oublier
+- Spotify 1.5.0 : ouvrir, lecture/pause, suivant/précédent, titre en cours. La lecture directe d'un titre demandé par nom n'est pas encore implémentée ; ne pas prétendre que « mets [titre] » fonctionne déjà.
+- GPS 1.5.0 : passe une destination à Google Maps ; le calcul d'itinéraire et la navigation sont réalisés par l'application Maps, pas par le moteur Senshin.
+- Agenda 1.5.0 : création par formulaire prérempli qui doit être sauvegardé par l'utilisateur ; lecture du jour après permission calendrier.
+- Notes et tâches vocales disponibles ; le modèle détaillé de main courante de sécurité (heure/lieu/faits/actions/suites, relecture et sauvegarde) est une fonction à concevoir et tester séparément.
+- Pas de test physique réalisé par l'assistant ; les retours du POCO sont la source de vérité pour le comportement Bluetooth, le micro, les permissions et HyperOS.

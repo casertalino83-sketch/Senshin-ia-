@@ -118,11 +118,13 @@ class HeadsetButtonService : Service() {
             }
 
             override fun onPlay() {
-                forwardSingleTap(KeyEvent.KEYCODE_MEDIA_PLAY)
+                // Some headset/Android combinations deliver play and pause callbacks
+                // instead of a raw PLAY_PAUSE KeyEvent. Keep them in the same double-tap detector.
+                registerPlayPauseTap(KeyEvent.KEYCODE_MEDIA_PLAY)
             }
 
             override fun onPause() {
-                forwardSingleTap(KeyEvent.KEYCODE_MEDIA_PAUSE)
+                registerPlayPauseTap(KeyEvent.KEYCODE_MEDIA_PAUSE)
             }
 
             override fun onSkipToNext() {
@@ -153,7 +155,7 @@ class HeadsetButtonService : Service() {
         Log.i(TAG, "Session écouteurs active, indépendante du mot de réveil.")
     }
 
-    private fun registerPlayPauseTap() {
+    private fun registerPlayPauseTap(singleTapKeyCode: Int = KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
         val existing = pendingSingleTap
         if (existing != null) {
             handler.removeCallbacks(existing)
@@ -163,8 +165,8 @@ class HeadsetButtonService : Service() {
         }
         val singleTap = Runnable {
             pendingSingleTap = null
-            // A single press remains a music control; only two taps launch Senshin.
-            forwardSingleTap(KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE)
+            // Delay the first play/pause callback briefly: a second tap opens Senshin instead.
+            forwardSingleTap(singleTapKeyCode)
         }
         pendingSingleTap = singleTap
         handler.postDelayed(singleTap, DOUBLE_TAP_WINDOW_MS)

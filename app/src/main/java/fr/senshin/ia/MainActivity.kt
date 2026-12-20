@@ -1148,6 +1148,8 @@ private fun SenshinScreen(context: Context) {
             override fun onEndOfSpeech() { status = "Je traite ta demande…" }
             override fun onError(error: Int) {
                 isListening = false
+                // Ignore callbacks arriving after the user has manually closed the voice session.
+                if (!voiceSessionActive) return
                 if (voiceSessionActive &&
                     (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
                 ) {
@@ -1195,6 +1197,8 @@ private fun SenshinScreen(context: Context) {
             }
             override fun onResults(results: Bundle?) {
                 isListening = false
+                // A cancelled capture must never be treated as a fresh user command.
+                if (!voiceSessionActive) return
                 voiceRecognitionFailures = 0
                 val candidates = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.toList().orEmpty()
                 val confirmationWords = setOf(
@@ -1242,6 +1246,7 @@ private fun SenshinScreen(context: Context) {
                 }
             }
             override fun onPartialResults(partialResults: Bundle?) {
+                if (!voiceSessionActive) return
                 val partial = partialResults
                     ?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)
                     ?.firstOrNull()
@@ -1443,6 +1448,29 @@ private fun SenshinScreen(context: Context) {
         }
     }
 
+    fun stopVoiceSession() {
+        val cancelledCallConfirmation = pendingCall != null
+        pendingCall = null
+        voiceSessionActive = false
+        voiceRecognitionFailures = 0
+        pendingMicrophoneMode = "command"
+        isListening = false
+        try {
+            speechRecognizer?.cancel()
+        } catch (_: Exception) {
+            // The session is already marked inactive, so a late recognizer callback is ignored.
+        }
+        status = if (cancelledCallConfirmation) {
+            "Écoute arrêtée. L'appel en attente est annulé."
+        } else {
+            "Micro désactivé. Senshin est en veille."
+        }
+        chat.add(ChatMessage(false, status))
+        if (wakeWordEnabled && !isPhoneCallActive(context)) {
+            WakeWordService.resume(context)
+        }
+    }
+
     LaunchedEffect(Unit) {
         afterTtsCallback = {
             val deferred = deferredActionAfterSpeech
@@ -1466,13 +1494,14 @@ private fun SenshinScreen(context: Context) {
     }
     LaunchedEffect(voiceRequestToken) {
         if (voiceRequestToken > 0) {
-            // Every headset/assistant launch returns to the actual Senshin home screen,
-            // even when the previous app state was left on Paramètres or another tab.
+            // A repeated headset/assistant gesture toggles the conversation off when it is already active.
             selectedTab = SenshinTab.HOME
-            pendingMicrophoneMode = "command"
-            voiceSessionActive = true
-            kotlinx.coroutines.delay(250)
-            startListening("command")
+            if (voiceSessionActive || isListening) {
+                stopVoiceSession()
+            } else {
+                kotlinx.coroutines.delay(250)
+                startListening("command")
+            }
         }
     }
     LaunchedEffect(pendingCall?.number, pendingCall?.label) {
@@ -1535,7 +1564,11 @@ private fun SenshinScreen(context: Context) {
                 SenshinTab.HOME -> HomePage(
                     modifier = Modifier.padding(innerPadding),
                     assistantSpeech = spokenReply,
-                    onSpeak = { startListening("command") },
+                    onToggleVoice = {
+                        if (voiceSessionActive || isListening) stopVoiceSession()
+                        else startListening("command")
+                    },
+                    voiceSessionActive = voiceSessionActive,
                     status = status
                 )
                 SenshinTab.ROUNDS -> RoundsPage(
@@ -1641,7 +1674,8 @@ private fun SenshinScreen(context: Context) {
 private fun HomePage(
     modifier: Modifier,
     assistantSpeech: String,
-    onSpeak: () -> Unit,
+    onToggleVoice: () -> Unit,
+    voiceSessionActive: Boolean,
     status: String
 ) {
     val accent = Color(0xFFFF4058)
@@ -1684,7 +1718,7 @@ private fun HomePage(
                     Modifier
                         .size(218.dp)
                         .border(1.dp, accent.copy(alpha = 0.28f), CircleShape)
-                        .clickable(onClick = onSpeak),
+                        .clickable(onClick = onToggleVoice),
                     contentAlignment = Alignment.Center
                 ) {
                     Box(
@@ -1703,7 +1737,7 @@ private fun HomePage(
                     )
                 }
                 Text(
-                    "TOUCHE L’ŒIL POUR PARLER",
+                    if (voiceSessionActive) "TOUCHE L’ŒIL POUR ARRÊTER L’ÉCOUTE" else "TOUCHE L’ŒIL POUR PARLER",
                     color = Color.White,
                     fontSize = 12.sp,
                     fontWeight = FontWeight.Bold,
