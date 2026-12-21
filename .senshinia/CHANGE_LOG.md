@@ -280,7 +280,7 @@ Le dépôt GitHub est public. Ce journal n'est pas secret et ne doit contenir au
   - SMS aux trois proches avec lien Google Maps, coordonnées, précision GPS et statut honnête de la tentative d'appel.
   - Dans le scénario silencieux, envoi d'un SMS au 114 en plus du 17 et des trois proches.
   - Test SMS et appel test avec message TTS clairement marqué comme test, vers le contact personnel distinct.
-  - Mode test physique à usage unique de 2 minutes ; les maintiens physiques contactent seulement le numéro test. La commande vocale réelle ignore toujours le mode test et appelle le 17. Cela évite de détourner un vrai appel vocal au 17 pendant une fenêtre de test.
+  - **Comportement historique, supprimé par 1.5.8 :** mode test physique temporisé de 2 minutes, basé sur une échéance enregistrée. Ce mécanisme ne doit plus être réutilisé.
   - Le message vocal en attente est horodaté, expire après 90 secondes et est effacé si TelecomManager refuse le lancement de l'appel.
   - Les annonces TTS sont françaises et courtes : elles identifient Senshinia comme assistant automatique, annoncent l'alerte, précisent l'impossibilité de parler dans le scénario silencieux et demandent à l'opérateur de vérifier/poser des questions.
 - `MainActivity.kt` :
@@ -327,7 +327,7 @@ Le dépôt GitHub est public. Ce journal n'est pas secret et ne doit contenir au
 3. Autoriser GPS au premier plan puis « Toujours autoriser » ; vérifier une position récente lorsque l'app est verrouillée.
 4. Activer « Senshinia — bouton d'urgence » dans Accessibilité.
 5. Appeler le contact test via « Tester l'appel et le message vocal » et faire confirmer que tout le script est entendu. Cela ne prouve pas le fonctionnement du flux audio sur un appel d'urgence.
-6. Armer le mode test pendant 2 minutes ; tester séparément pause 5 s et Volume + 5 s. Vérifier que le contact test seul est appelé et qu'aucun 17/114 n'est contacté.
+6. Pour 1.5.8, dire « Senshinia, faisons un mode test d'urgence », choisir un destinataire personnel puis tester pause 5 s. Redemander un mode test pour tester séparément Volume + 5 s. Le test s'utilise une seule fois et ne contacte jamais le 17/114.
 7. Tester appui simple Spotify, double appui Senshin, maintien long, micro OFF, écran verrouillé et restrictions batterie HyperOS.
 8. Tester le mot de réveil seul et dans une phrase, en environnement calme et bruyant ; relever faux réveils et mots manqués.
 9. Ne jamais appeler le 17 ou le 114 pour tester ; aucun test matériel n'est revendiqué tant que l'utilisateur n'a pas effectué ces vérifications.

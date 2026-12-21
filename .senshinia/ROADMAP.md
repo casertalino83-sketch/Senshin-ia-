@@ -244,7 +244,7 @@ Méthode : à chaque session, identifier les améliorations à plus forte valeur
 
 - Commande « active le mode urgence » : appel direct au 17 sans validation vocale supplémentaire, puis SMS de localisation aux trois contacts configurés.
 - Mode silencieux : maintien 5 s du bouton pause des écouteurs ou de Volume + du téléphone ; déclenchement d'une tentative d'appel au 17 et SMS aux trois contacts, avec un SMS initial au 114.
-- Contact de test distinct ; SMS test et appel TTS test ; mode test physique de 2 minutes et une seule utilisation. La commande vocale ignore ce mode test et appelle toujours le 17.
+- **Comportement historique 1.5.7, remplacé en 1.5.8 :** test physique de 2 minutes. Le test courant est demandé à la voix, choisit son destinataire et s'arme en mémoire pour un seul maintien de 5 secondes / 60 secondes maximum. Rien n'est persisté ni réarmé après mise à jour.
 - Contacts saisis dans l'application et chiffrés localement. Aucun numéro de téléphone n'est stocké dans ce dépôt public.
 - Permissions : CALL_PHONE, SEND_SMS, localisation en arrière-plan et service d'accessibilité facultatif. L'utilisateur doit les préparer avant une mission.
 - La permission SEND_SMS est hard-restricted et peut être refusée si l'installateur ne l'a pas allowlistée. L'accès « Toujours autoriser » à la localisation se règle séparément dans Android 11+.

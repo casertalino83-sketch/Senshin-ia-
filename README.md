@@ -30,7 +30,7 @@ La variante de test conserve le même identifiant et la même clé de signature 
 - Mode urgence vocal « active le mode urgence » avec tentative d'appel direct au 17 via TelecomManager, sans confirmation vocale.
 - Déclenchement silencieux par maintien de 5 secondes du bouton pause des écouteurs ou de Volume + du téléphone via un service d'accessibilité facultatif.
 - Trois contacts d'urgence et un contact de test configurables dans les paramètres ; numéros chiffrés localement. Le mode silencieux envoie aussi un SMS au 114.
-- Mode test physique à usage unique de 2 minutes : les maintiens physiques appellent uniquement le contact de test. La commande vocale d'urgence reste toujours le vrai scénario et ne doit jamais servir à tester.
+- Mode test physique 1.5.8 : demande vocale explicite, choix du destinataire, un seul maintien de cinq secondes, armement en mémoire pendant 60 secondes maximum. Le test disparaît après son utilisation, redémarrage, fermeture du processus ou mise à jour ; il ne se réarme jamais seul.
 
 ## Mode réveil vocal local
 
@@ -331,7 +331,7 @@ Voir `.senshinia/ROADMAP.md` pour les fonctions proposées (Spotify, GPS, agenda
 - Déclenchement vocal : « Senshin, active le mode urgence ». La commande lance une tentative d'appel directe au 17 sans demander de confirmation, et envoie un SMS de localisation aux trois contacts configurés.
 - Déclenchement silencieux : maintien du bouton pause des écouteurs pendant 5 secondes ou de Volume + pendant 5 secondes. Le volume continue de fonctionner normalement ; le raccourci Volume + requiert l'activation manuelle du service d'accessibilité Senshinia.
 - Le scénario silencieux tente aussi d'envoyer un SMS au 114. Le 114 est à utiliser seulement lorsqu'il est réellement impossible de communiquer oralement ou que parler expose à un danger. Le SMS automatique est un signalement initial ; les agents peuvent avoir besoin d'informations supplémentaires.
-- Mode test physique de 2 minutes : il redirige uniquement les maintiens physiques vers le contact de test (SMS et appel vocal), jamais vers le 17 ou le 114. La commande vocale « active le mode urgence » contourne toujours le mode test et lance le vrai scénario. Ne pas utiliser cette commande pour tester.
+- **Comportement historique de la 1.5.7, remplacé en 1.5.8 :** test physique armé pendant 2 minutes. Ce mécanisme temporisé a été supprimé ; voir la section 1.5.8 ci-dessous pour la règle actuelle.
 - Boutons distincts pour tester le SMS et l'appel vocal avec le contact de test. Les tests ne déclenchent jamais le 17.
 - Les annonces vocales en attente expirent après 90 secondes ; un échec de lancement d'appel efface le message en attente.
 - Mot de réveil : Vosk examine jusqu'à 10 hypothèses et peut reconnaître « Senshin » comme mot à l'intérieur d'une phrase complète. Le modèle reste le petit modèle français générique ; aucune reconnaissance personnalisée de l'identité vocale n'est implémentée.
