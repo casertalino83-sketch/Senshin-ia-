@@ -477,9 +477,11 @@ private fun SenshinScreen(context: Context) {
             val nextTarget = prefs.getLong(KEY_NEXT_TARGET, 0L)
             if (nextTarget > 0L) {
                 cancelAlarm(context)
+                val startMinute = prefs.getInt(KEY_ROUND_START_MINUTE, 0)
+                val endMinute = prefs.getInt(KEY_ROUND_END_MINUTE, 1439)
                 scheduleAt(
                     context,
-                    (nextTarget - TimeUnit.MINUTES.toMillis(advance.toLong()))
+                    roundReminderTriggerAt(nextTarget, advance, startMinute, endMinute)
                         .coerceAtLeast(System.currentTimeMillis() + 1_000L)
                 )
             }
@@ -2719,7 +2721,7 @@ private fun scheduleFirstWindowedRound(
         .apply()
     scheduleAt(
         context,
-        (target - TimeUnit.MINUTES.toMillis(advance.toLong())).coerceAtLeast(now + 1000L)
+        roundReminderTriggerAt(target, advance, startMinute, endMinute).coerceAtLeast(now + 1000L)
     )
     return target
 }
@@ -2799,6 +2801,17 @@ private fun roundShiftEndForTarget(target: Long, startMinute: Int, endMinute: In
     return shiftEnd.timeInMillis
 }
 
+private fun roundReminderTriggerAt(
+    target: Long,
+    advance: Int,
+    startMinute: Int,
+    endMinute: Int
+): Long {
+    val isFinalRound = target >= roundShiftEndForTarget(target, startMinute, endMinute)
+    val effectiveAdvance = if (isFinalRound) 0 else advance
+    return target - TimeUnit.MINUTES.toMillis(effectiveAdvance.toLong())
+}
+
 private fun nextRoundTargetAfter(
     currentTarget: Long,
     interval: Int,
@@ -2848,7 +2861,7 @@ private fun scheduleNextRound(context: Context) {
     prefs.edit().putLong(KEY_NEXT_TARGET, target).apply()
     scheduleAt(
         context,
-        (target - TimeUnit.MINUTES.toMillis(advance.toLong())).coerceAtLeast(now + 1000L)
+        roundReminderTriggerAt(target, advance, startMinute, endMinute).coerceAtLeast(now + 1000L)
     )
 }
 
@@ -2895,7 +2908,7 @@ private fun restoreRoundAlarm(context: Context) {
     }
     scheduleAt(
         context,
-        (target - TimeUnit.MINUTES.toMillis(advance.toLong())).coerceAtLeast(now + 1000L)
+        roundReminderTriggerAt(target, advance, startMinute, endMinute).coerceAtLeast(now + 1000L)
     )
 }
 
@@ -2931,11 +2944,18 @@ class RoundAlarmReceiver : BroadcastReceiver() {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val advance = prefs.getInt(KEY_ADVANCE, 0)
         val target = prefs.getLong(KEY_NEXT_TARGET, 0L)
+        val isWindowed = prefs.getBoolean(KEY_ROUND_WINDOW_ENABLED, false)
+        val startMinute = prefs.getInt(KEY_ROUND_START_MINUTE, 0)
+        val endMinute = prefs.getInt(KEY_ROUND_END_MINUTE, 1439)
+        val isFinalRound = isWindowed && target > 0L &&
+            target >= roundShiftEndForTarget(target, startMinute, endMinute)
+        val effectiveAdvance = if (isFinalRound) 0 else advance
         val timeText = if (target > 0L) SimpleDateFormat("HH:mm", Locale.FRANCE).format(Date(target)) else ""
         val message = when {
-            advance <= 0 -> "C'est l'heure de ta ronde."
-            timeText.isNotBlank() -> "Ta ronde commence à $timeText. Départ dans $advance minute(s)."
-            else -> "Ta ronde commence dans $advance minute(s)."
+            isFinalRound -> "C'est l'heure de ta dernière ronde. Fin de service."
+            effectiveAdvance <= 0 -> "C'est l'heure de ta ronde."
+            timeText.isNotBlank() -> "Ta ronde commence à $timeText. Départ dans $effectiveAdvance minute(s)."
+            else -> "Ta ronde commence dans $effectiveAdvance minute(s)."
         }
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
