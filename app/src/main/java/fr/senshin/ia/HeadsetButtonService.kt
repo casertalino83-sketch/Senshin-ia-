@@ -78,6 +78,8 @@ class HeadsetButtonService : Service() {
         )
         val session = MediaSession(this, "SenshiniaHeadsetButtons")
         session.setSessionActivity(openApp)
+        @Suppress("DEPRECATION")
+        session.setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS or MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS)
         session.setCallback(object : MediaSession.Callback() {
             override fun onMediaButtonEvent(mediaButtonIntent: Intent): Boolean {
                 if (mediaButtonIntent.action != Intent.ACTION_MEDIA_BUTTON) {
@@ -90,18 +92,18 @@ class HeadsetButtonService : Service() {
                     mediaButtonIntent.getParcelableExtra(Intent.EXTRA_KEY_EVENT) as? KeyEvent
                 } ?: return super.onMediaButtonEvent(mediaButtonIntent)
 
-                if (event.action == KeyEvent.ACTION_UP) {
-                    return event.keyCode == KeyEvent.KEYCODE_HEADSETHOOK ||
-                        event.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
-                }
-                if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount != 0) {
-                    return event.keyCode == KeyEvent.KEYCODE_HEADSETHOOK ||
-                        event.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE
-                }
+                val handledKey = event.keyCode == KeyEvent.KEYCODE_VOICE_ASSIST ||
+                    event.keyCode == KeyEvent.KEYCODE_MEDIA_NEXT ||
+                    event.keyCode == KeyEvent.KEYCODE_HEADSETHOOK ||
+                    event.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ||
+                    event.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY ||
+                    event.keyCode == KeyEvent.KEYCODE_MEDIA_PAUSE
+                if (event.action == KeyEvent.ACTION_UP) return handledKey
+                if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount != 0) return handledKey
 
                 when (event.keyCode) {
                     KeyEvent.KEYCODE_VOICE_ASSIST -> {
-                        openSenshin("commande vocale Bluetooth")
+                        openSenshin("commande Assistant des écouteurs")
                         return true
                     }
                     KeyEvent.KEYCODE_MEDIA_NEXT -> {
@@ -111,6 +113,11 @@ class HeadsetButtonService : Service() {
                     KeyEvent.KEYCODE_HEADSETHOOK,
                     KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
                         registerPlayPauseTap()
+                        return true
+                    }
+                    KeyEvent.KEYCODE_MEDIA_PLAY,
+                    KeyEvent.KEYCODE_MEDIA_PAUSE -> {
+                        registerPlayPauseTap(event.keyCode)
                         return true
                     }
                 }

@@ -58,7 +58,10 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-private const val CHANNEL_ID = "senshin_rounds"
+private const val CHANNEL_ID = "senshin_rounds_v2"
+private const val KEY_ROUND_WINDOW_ENABLED = "round_window_enabled"
+private const val KEY_ROUND_START_MINUTE = "round_start_minute"
+private const val KEY_ROUND_END_MINUTE = "round_end_minute"
 private const val PREFS = "senshin_local_data"
 private const val KEY_INTERVAL = "interval_minutes"
 private const val KEY_ADVANCE = "advance_minutes"
@@ -87,7 +90,7 @@ private data class QuickTask(val id: Long, val label: String, val createdAt: Lon
 private data class PendingCall(val number: String, val label: String, val emergency: Boolean)
 private data class ChatMessage(val fromUser: Boolean, val text: String)
 private enum class SenshinTab(val title: String, val symbol: String) {
-    HOME("Accueil", "⌂"), ROUNDS("Rondes", "◷"), NOTES("Notes", "▤"), TOOLS("Paramètres", "⚙")
+    HOME("Accueil", "⌂"), NOTES("Notes", "▤"), TOOLS("Paramètres", "⚙")
 }
 
 class MainActivity : ComponentActivity() {
@@ -192,6 +195,14 @@ private fun SenshinScreen(context: Context) {
     var assistantRoleEnabled by remember { mutableStateOf(roleManager?.isRoleHeld(RoleManager.ROLE_ASSISTANT) == true) }
     var dialerRoleEnabled by remember { mutableStateOf(Build.VERSION.SDK_INT >= 29 && roleManager?.isRoleHeld(RoleManager.ROLE_DIALER) == true) }
     LaunchedEffect(resumeCounter) {
+        restoreRoundAlarm(context)
+        val exactAlarmManager = context.getSystemService(AlarmManager::class.java)
+        if (prefs.getBoolean(KEY_ACTIVE, false) &&
+            Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            exactAlarmManager?.canScheduleExactAlarms() != true
+        ) {
+            status = "Les rappels sont enregistrés, mais Android peut les retarder. Autorise « Alarmes et rappels » pour Senshinia afin d'obtenir une alerte précise."
+        }
         val assistantSelected = roleManager?.isRoleHeld(RoleManager.ROLE_ASSISTANT) == true
         assistantRoleEnabled = assistantSelected
         dialerRoleEnabled = Build.VERSION.SDK_INT >= 29 && roleManager?.isRoleHeld(RoleManager.ROLE_DIALER) == true
@@ -458,7 +469,11 @@ private fun SenshinScreen(context: Context) {
     }
     fun startRounds() {
         prefs.edit().putInt(KEY_INTERVAL, interval).putInt(KEY_ADVANCE, advance)
-            .putBoolean(KEY_ACTIVE, true).apply()
+            .putBoolean(KEY_ACTIVE, true)
+            .putBoolean(KEY_ROUND_WINDOW_ENABLED, false)
+            .remove(KEY_ROUND_START_MINUTE)
+            .remove(KEY_ROUND_END_MINUTE)
+            .apply()
         scheduleFirstRound(context, interval, advance)
         active = true
         status = "Rappels activés toutes les $interval minutes."
@@ -466,11 +481,55 @@ private fun SenshinScreen(context: Context) {
         speak(status)
     }
 
+    fun startWindowedRounds(roundInterval: Int, startMinute: Int, endMinute: Int) {
+        interval = roundInterval
+        if (advance >= interval) advance = (interval - 1).coerceAtLeast(0)
+        prefs.edit()
+            .putInt(KEY_INTERVAL, interval)
+            .putInt(KEY_ADVANCE, advance)
+            .putInt(KEY_ROUND_START_MINUTE, startMinute)
+            .putInt(KEY_ROUND_END_MINUTE, endMinute)
+            .putBoolean(KEY_ROUND_WINDOW_ENABLED, true)
+            .putBoolean(KEY_ACTIVE, true)
+            .apply()
+        scheduleFirstWindowedRound(context, interval, advance, startMinute, endMinute)
+        active = true
+        val startText = formatDayMinute(startMinute)
+        val endText = formatDayMinute(endMinute)
+        status = "Rappels programmés toutes les $interval minutes, de $startText à $endText, avec une alerte $advance minute(s) avant. Le planning se répète chaque jour jusqu'à ce que tu l'arrêtes."
+        chat.add(ChatMessage(false, status))
+        val alarmManager = context.getSystemService(AlarmManager::class.java)
+        val exactAllowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
+            alarmManager?.canScheduleExactAlarms() == true
+        if (!exactAllowed) {
+            val settingsIntent = Intent(
+                Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                Uri.parse("package:${context.packageName}")
+            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            status += " Autorise aussi « Alarmes et rappels » pour Senshinia afin que les notifications arrivent précisément à l'heure."
+            chat.add(ChatMessage(false, status))
+            speakThen(status) {
+                try { context.startActivity(settingsIntent) }
+                catch (error: Exception) {
+                    android.util.Log.e("SenshinRounds", "Ouverture du réglage Alarmes et rappels impossible.", error)
+                }
+            }
+        } else {
+            chat.add(ChatMessage(false, status))
+            speak(status)
+        }
+    }
+
     fun stopRounds() {
         cancelAlarm(context)
         active = false
-        prefs.edit().putBoolean(KEY_ACTIVE, false).remove(KEY_NEXT_TARGET).apply()
-        status = "Rappels arrêtés."
+        prefs.edit().putBoolean(KEY_ACTIVE, false)
+            .putBoolean(KEY_ROUND_WINDOW_ENABLED, false)
+            .remove(KEY_NEXT_TARGET)
+            .remove(KEY_ROUND_START_MINUTE)
+            .remove(KEY_ROUND_END_MINUTE)
+            .apply()
+        status = "Rappels de ronde arrêtés."
         chat.add(ChatMessage(false, status))
         speak(status)
     }
@@ -582,6 +641,24 @@ private fun SenshinScreen(context: Context) {
             } else status = "Je ne trouve pas cette tâche dans ta liste."
             chat.add(ChatMessage(false, status))
             speak(status)
+            return
+        }
+
+        val roundRange = parseRoundTimeRange(command)
+        val roundIntervalMarker = Regex("""\b(?:toutes les|tous les|chaque)\b""").find(command)
+        val roundInterval = roundIntervalMarker?.let {
+            extractDurationMinutes(command.substring(it.range.last + 1))
+        }
+        val isWindowedRoundRequest = roundInterval != null && roundRange != null &&
+            (command.contains("ronde") || command.contains("rondes") || command.contains("rappel"))
+        if (isWindowedRoundRequest) {
+            if (roundInterval !in 1..1440) {
+                status = "L'intervalle de ronde doit être compris entre 1 minute et 24 heures."
+                chat.add(ChatMessage(false, status))
+                speak(status)
+            } else {
+                startWindowedRounds(roundInterval, roundRange.startMinute, roundRange.endMinute)
+            }
             return
         }
 
@@ -1044,8 +1121,7 @@ private fun SenshinScreen(context: Context) {
                 command.contains("stoppe les rappels") -> stopRounds()
 
             command.contains("ouvre les rondes") || command.contains("ouvre mes rondes") -> {
-                selectedTab = SenshinTab.ROUNDS
-                status = "Page des rondes ouverte."
+                status = "Les rondes se configurent directement à la voix. Par exemple : programme mes rondes toutes les 45 minutes de 20 heures à 8 heures du matin. Tu peux aussi me demander de te prévenir 5 ou 10 minutes avant."
                 chat.add(ChatMessage(false, status))
                 speak(status)
             }
@@ -1079,7 +1155,7 @@ private fun SenshinScreen(context: Context) {
 
             command.contains("bonjour") || command.contains("salut") || command.contains("bonsoir") ||
                 command.contains("ça va") || command.contains("ca va") || command.contains("comment vas-tu") -> {
-                status = "Présent. Je peux noter un fait, retrouver tes notes, donner l'heure, gérer tes rondes ou ouvrir le composeur des secours."
+                status = "Présent. Je peux noter un fait, retrouver tes notes, donner l'heure, programmer tes rappels de ronde ou ouvrir le composeur des secours."
                 chat.add(ChatMessage(false, status))
                 speak("Présent. Qu'est-ce que je peux faire pour toi ?")
             }
@@ -1092,9 +1168,9 @@ private fun SenshinScreen(context: Context) {
 
             command.contains("que peux-tu faire") || command.contains("qu'est-ce que tu sais faire") ||
                 command == "aide" || command.contains("quelles sont tes commandes") -> {
-                status = "Tu peux me parler naturellement : « appelle Anna », « rappelle-moi demain à 8 heures », « ajoute rendez-vous dentiste vendredi à 14 heures », « qu'est-ce que j'ai aujourd'hui ? », « navigue vers La Garde », « ouvre Spotify », « mets la musique en pause », « morceau suivant », « ajoute à ma liste acheter du pain », « qu'est-ce qu'il me reste à faire ? », « démarre les rondes toutes les 45 minutes », « note dans la main courante… », « appelle les forces de l'ordre » ou « appelle la police municipale ». Dis « c'est tout » pour terminer la conversation."
+                status = "Tu peux me parler naturellement : « appelle Anna », « rappelle-moi demain à 8 heures », « ajoute rendez-vous dentiste vendredi à 14 heures », « qu'est-ce que j'ai aujourd'hui ? », « navigue vers La Garde », « ouvre Spotify », « mets la musique en pause », « morceau suivant », « ajoute à ma liste acheter du pain », « programme mes rondes toutes les 45 minutes de 20 heures à 8 heures du matin », « préviens-moi 10 minutes avant chaque ronde », « arrête les rappels de ronde », « note dans la main courante… », « appelle les forces de l'ordre » ou « appelle la police municipale ». Dis « c'est tout » pour terminer la conversation."
                 chat.add(ChatMessage(false, status))
-                speak("Je peux répondre à tes questions, gérer tes appels, tes rondes, ton agenda, tes rappels, ta liste de tâches, Spotify et ta navigation. Tu peux me parler naturellement et je relance l'écoute après mes réponses.")
+                speak("Je peux répondre à tes questions, programmer les rondes et leurs alertes, gérer tes notes, tes appels, ton agenda, ta liste de tâches, Spotify et ta navigation. Tu peux me parler naturellement et je relance l'écoute après mes réponses.")
             }
 
             command == "c'est tout" || command == "c est tout" ||
@@ -1587,22 +1663,6 @@ private fun SenshinScreen(context: Context) {
                     microphoneManuallyDisabled = microphoneManuallyDisabled,
                     status = status
                 )
-                SenshinTab.ROUNDS -> RoundsPage(
-                    modifier = Modifier.padding(innerPadding), interval = interval, custom = custom,
-                    advance = advance, active = active, status = status,
-                    onCustomChange = { custom = it.filter(Char::isDigit).take(4) },
-                    onPreset = { interval = it; custom = it.toString() },
-                    onAdvance = { advance = it },
-                    onStart = {
-                        val parsed = custom.toIntOrNull()
-                        when {
-                            parsed == null || parsed !in 1..1440 -> status = "Entre 1 et 1 440 minutes."
-                            advance >= parsed -> status = "L'avance doit être inférieure à l'intervalle."
-                            else -> { interval = parsed; startRounds() }
-                        }
-                    },
-                    onStop = { stopRounds() }
-                )
                 SenshinTab.NOTES -> NotesPage(
                     modifier = Modifier.padding(innerPadding),
                     notes = notes,
@@ -1872,87 +1932,6 @@ private fun SenshinEyeMark(
                 center.x - size.height * 0.055f,
                 center.y - size.height * 0.06f
             )
-        )
-    }
-}
-
-@Composable
-private fun RoundsPage(
-    modifier: Modifier, interval: Int, custom: String, advance: Int, active: Boolean, status: String,
-    onCustomChange: (String) -> Unit, onPreset: (Int) -> Unit, onAdvance: (Int) -> Unit,
-    onStart: () -> Unit, onStop: () -> Unit
-) {
-    var showAdvanced by remember { mutableStateOf(false) }
-    Column(
-        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp),
-        verticalArrangement = Arrangement.spacedBy(14.dp)
-    ) {
-        Text("Rondes", style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Bold)
-        Card(Modifier.fillMaxWidth()) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text(if (active) "●" else "○", color = if (active) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant)
-                    Column(Modifier.weight(1f)) {
-                        Text(if (active) "Rappels activés" else "Rappels arrêtés", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-                        Text(if (active) "Une alerte revient toutes les $interval minutes." else "Configure ton intervalle puis démarre les rappels.", style = MaterialTheme.typography.bodySmall)
-                    }
-                }
-                if (active) Text(status, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
-            }
-        }
-
-        Text("Intervalle entre les rondes", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.SemiBold)
-        Text("Sélection : $interval minutes", style = MaterialTheme.typography.bodyMedium)
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(45, 60, 90).forEach { value ->
-                FilterChip(selected = interval == value, onClick = { onPreset(value) }, label = { Text("$value min") })
-            }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            listOf(120, 180).forEach { value ->
-                FilterChip(selected = interval == value, onClick = { onPreset(value) }, label = { Text("$value min") })
-            }
-        }
-
-        OutlinedButton(onClick = { showAdvanced = !showAdvanced }, modifier = Modifier.fillMaxWidth()) {
-            Text(if (showAdvanced) "Masquer les réglages avancés" else "Intervalle personnalisé et avertissement")
-        }
-
-        if (showAdvanced) {
-            Card(Modifier.fillMaxWidth()) {
-                Column(Modifier.padding(14.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                    Text("Intervalle personnalisé", style = MaterialTheme.typography.titleSmall)
-                    OutlinedTextField(
-                        value = custom,
-                        onValueChange = onCustomChange,
-                        label = { Text("Minutes (1 à 1 440)") },
-                        singleLine = true,
-                        modifier = Modifier.fillMaxWidth()
-                    )
-                    Text("Avertissement avant la ronde", style = MaterialTheme.typography.titleSmall)
-                    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                        listOf(0, 5, 10, 15).forEach { value ->
-                            FilterChip(
-                                selected = advance == value,
-                                onClick = { onAdvance(value) },
-                                label = { Text(if (value == 0) "À l'heure" else "$value min") }
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        Button(onClick = onStart, modifier = Modifier.fillMaxWidth().height(52.dp)) {
-            Text(if (active) "Redémarrer les rappels" else "Démarrer les rappels")
-        }
-        OutlinedButton(onClick = onStop, enabled = active, modifier = Modifier.fillMaxWidth().height(48.dp)) {
-            Text("Arrêter les rappels")
-        }
-        Text(
-            "Les alertes dépendent des autorisations et de la gestion de batterie HyperOS. Respecte toujours les consignes du site.",
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
         )
     }
 }
@@ -2552,6 +2531,46 @@ private fun extractDurationMinutes(command: String): Int? {
     return (rawNumber * multiplier).takeIf { it in 1..1440 }
 }
 
+
+private data class RoundTimeRange(val startMinute: Int, val endMinute: Int)
+
+private fun parseRoundTimeRange(command: String): RoundTimeRange? {
+    val normalized = normalizeContactName(command)
+    val pattern = Regex("""(?<!\\d)(\\d{1,2})\\s*(?:h\\s*(\\d{2})?|heures?(?:\\s+(\\d{1,2}))?)\\b""")
+    val matches = pattern.findAll(normalized).take(3).toList()
+    if (matches.size < 2) return null
+
+    fun parseTime(match: MatchResult): Int? {
+        var hour = match.groupValues[1].toIntOrNull() ?: return null
+        val minute = match.groupValues[2].takeIf { it.isNotBlank() }?.toIntOrNull()
+            ?: match.groupValues[3].takeIf { it.isNotBlank() }?.toIntOrNull()
+            ?: 0
+        if (hour !in 0..23 || minute !in 0..59) return null
+        val suffix = normalized.substring(
+            (match.range.last + 1).coerceAtMost(normalized.length),
+            (match.range.last + 22).coerceAtMost(normalized.length)
+        )
+        if ((suffix.contains("soir") || suffix.contains("apres midi")) && hour in 1..11) hour += 12
+        if (suffix.contains("matin") && hour == 12) hour = 0
+        if (suffix.contains("minuit")) hour = 0
+        if (suffix.contains("midi") && hour in 1..11) hour = 12
+        return hour * 60 + minute
+    }
+
+    val start = parseTime(matches[0]) ?: return null
+    val end = parseTime(matches[1]) ?: return null
+    if (start == end) return null
+    return RoundTimeRange(start, end)
+}
+
+private fun extractRoundIntervalMinutes(command: String): Int? {
+    val marker = Regex("""\\b(?:toutes les|tous les|chaque)\\b""").find(command) ?: return null
+    return extractDurationMinutes(command.substring(marker.range.last + 1))
+}
+
+private fun formatDayMinute(minutes: Int): String =
+    String.format(Locale.FRANCE, "%02d:%02d", minutes / 60, minutes % 60)
+
 private const val KEY_ONE_SHOT_TEXT = "one_shot_reminder_text"
 private const val KEY_ONE_SHOT_AT = "one_shot_reminder_at"
 private const val ONE_SHOT_REQUEST_CODE = 2
@@ -2676,7 +2695,84 @@ private fun formatDate(timestamp: Long) = SimpleDateFormat("dd/MM/yyyy à HH:mm:
 private fun scheduleFirstRound(context: Context, interval: Int, advance: Int) {
     val target = System.currentTimeMillis() + TimeUnit.MINUTES.toMillis(interval.toLong())
     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_NEXT_TARGET, target).apply()
-    scheduleAt(context, target - TimeUnit.MINUTES.toMillis(advance.toLong()))
+    scheduleAt(context, (target - TimeUnit.MINUTES.toMillis(advance.toLong())).coerceAtLeast(System.currentTimeMillis() + 1000L))
+}
+
+private fun scheduleFirstWindowedRound(
+    context: Context,
+    interval: Int,
+    advance: Int,
+    startMinute: Int,
+    endMinute: Int
+) {
+    val now = System.currentTimeMillis()
+    val target = nextRoundTarget(now - 1000L, interval, startMinute, endMinute) ?: return
+    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        .putLong(KEY_NEXT_TARGET, target)
+        .apply()
+    scheduleAt(
+        context,
+        (target - TimeUnit.MINUTES.toMillis(advance.toLong())).coerceAtLeast(now + 1000L)
+    )
+}
+
+private fun nextRoundTarget(now: Long, interval: Int, startMinute: Int, endMinute: Int): Long? {
+    if (interval !in 1..1440 || startMinute !in 0..1439 || endMinute !in 0..1439 || startMinute == endMinute) return null
+    val base = Calendar.getInstance().apply {
+        timeInMillis = now
+        set(Calendar.HOUR_OF_DAY, 0)
+        set(Calendar.MINUTE, 0)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }
+    val step = TimeUnit.MINUTES.toMillis(interval.toLong())
+    for (dayOffset in -1..2) {
+        val start = (base.clone() as Calendar).apply {
+            add(Calendar.DAY_OF_YEAR, dayOffset)
+            set(Calendar.HOUR_OF_DAY, startMinute / 60)
+            set(Calendar.MINUTE, startMinute % 60)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val end = (start.clone() as Calendar).apply {
+            if (endMinute <= startMinute) add(Calendar.DAY_OF_YEAR, 1)
+            set(Calendar.HOUR_OF_DAY, endMinute / 60)
+            set(Calendar.MINUTE, endMinute % 60)
+            set(Calendar.SECOND, 0)
+            set(Calendar.MILLISECOND, 0)
+        }
+        val startAt = start.timeInMillis
+        val endAt = end.timeInMillis
+        val candidate = if (now < startAt) {
+            startAt
+        } else {
+            startAt + (((now - startAt) / step) + 1L) * step
+        }
+        if (candidate <= endAt) return candidate
+    }
+    return null
+}
+
+private fun roundShiftEndForTarget(target: Long, startMinute: Int, endMinute: Int): Long {
+    val shiftStart = Calendar.getInstance().apply {
+        timeInMillis = target
+        val minuteOfDay = get(Calendar.HOUR_OF_DAY) * 60 + get(Calendar.MINUTE)
+        if (endMinute <= startMinute && minuteOfDay < startMinute) {
+            add(Calendar.DAY_OF_YEAR, -1)
+        }
+        set(Calendar.HOUR_OF_DAY, startMinute / 60)
+        set(Calendar.MINUTE, startMinute % 60)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }
+    val shiftEnd = (shiftStart.clone() as Calendar).apply {
+        if (endMinute <= startMinute) add(Calendar.DAY_OF_YEAR, 1)
+        set(Calendar.HOUR_OF_DAY, endMinute / 60)
+        set(Calendar.MINUTE, endMinute % 60)
+        set(Calendar.SECOND, 0)
+        set(Calendar.MILLISECOND, 0)
+    }
+    return shiftEnd.timeInMillis
 }
 
 private fun scheduleNextRound(context: Context) {
@@ -2684,19 +2780,55 @@ private fun scheduleNextRound(context: Context) {
     if (!prefs.getBoolean(KEY_ACTIVE, false)) return
     val interval = prefs.getInt(KEY_INTERVAL, 90)
     val advance = prefs.getInt(KEY_ADVANCE, 5)
+    val now = System.currentTimeMillis()
+    if (prefs.getBoolean(KEY_ROUND_WINDOW_ENABLED, false)) {
+        val startMinute = prefs.getInt(KEY_ROUND_START_MINUTE, 0)
+        val endMinute = prefs.getInt(KEY_ROUND_END_MINUTE, 1439)
+        val currentTarget = prefs.getLong(KEY_NEXT_TARGET, 0L)
+        val nextCandidate = if (currentTarget > 0L) {
+            currentTarget + TimeUnit.MINUTES.toMillis(interval.toLong())
+        } else 0L
+        val shiftEnd = if (currentTarget > 0L) {
+            roundShiftEndForTarget(currentTarget, startMinute, endMinute)
+        } else now
+        val target = if (nextCandidate > 0L && nextCandidate <= shiftEnd) {
+            nextCandidate
+        } else {
+            nextRoundTarget(maxOf(now, shiftEnd), interval, startMinute, endMinute)
+        }
+        if (target == null) {
+            prefs.edit().remove(KEY_NEXT_TARGET).apply()
+            cancelAlarm(context)
+            return
+        }
+        prefs.edit().putLong(KEY_NEXT_TARGET, target).apply()
+        scheduleAt(
+            context,
+            (target - TimeUnit.MINUTES.toMillis(advance.toLong())).coerceAtLeast(now + 1000L)
+        )
+        return
+    }
+
     val step = TimeUnit.MINUTES.toMillis(interval.toLong())
-    var target = prefs.getLong(KEY_NEXT_TARGET, System.currentTimeMillis()) + step
-    while (target - TimeUnit.MINUTES.toMillis(advance.toLong()) <= System.currentTimeMillis()) target += step
+    var target = prefs.getLong(KEY_NEXT_TARGET, now) + step
+    while (target - TimeUnit.MINUTES.toMillis(advance.toLong()) <= now) target += step
     prefs.edit().putLong(KEY_NEXT_TARGET, target).apply()
     scheduleAt(context, target - TimeUnit.MINUTES.toMillis(advance.toLong()))
 }
 
 private fun scheduleAt(context: Context, triggerAt: Long) {
     val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-    val pending = PendingIntent.getBroadcast(context, 1, Intent(context, RoundAlarmReceiver::class.java), PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+    val pending = PendingIntent.getBroadcast(
+        context,
+        1,
+        Intent(context, RoundAlarmReceiver::class.java),
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+    )
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !manager.canScheduleExactAlarms()) {
         manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
-    } else manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
+    } else {
+        manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
+    }
 }
 
 private fun restoreRoundAlarm(context: Context) {
@@ -2704,15 +2836,30 @@ private fun restoreRoundAlarm(context: Context) {
     if (!prefs.getBoolean(KEY_ACTIVE, false)) return
     val interval = prefs.getInt(KEY_INTERVAL, 90)
     val advance = prefs.getInt(KEY_ADVANCE, 5)
-    val step = TimeUnit.MINUTES.toMillis(interval.toLong())
     val now = System.currentTimeMillis()
+    if (prefs.getBoolean(KEY_ROUND_WINDOW_ENABLED, false)) {
+        val startMinute = prefs.getInt(KEY_ROUND_START_MINUTE, 0)
+        val endMinute = prefs.getInt(KEY_ROUND_END_MINUTE, 1439)
+        var target = prefs.getLong(KEY_NEXT_TARGET, 0L)
+        if (target <= now) {
+            target = nextRoundTarget(now, interval, startMinute, endMinute) ?: return
+            prefs.edit().putLong(KEY_NEXT_TARGET, target).apply()
+        }
+        scheduleAt(
+            context,
+            (target - TimeUnit.MINUTES.toMillis(advance.toLong())).coerceAtLeast(now + 1000L)
+        )
+        return
+    }
+
+    val step = TimeUnit.MINUTES.toMillis(interval.toLong())
     var target = prefs.getLong(KEY_NEXT_TARGET, 0L)
     if (target <= now) {
         target = if (target == 0L) now + step else target + step
         while (target - TimeUnit.MINUTES.toMillis(advance.toLong()) <= now) target += step
         prefs.edit().putLong(KEY_NEXT_TARGET, target).apply()
     }
-    scheduleAt(context, (target - TimeUnit.MINUTES.toMillis(advance.toLong())).coerceAtLeast(now + 1000))
+    scheduleAt(context, (target - TimeUnit.MINUTES.toMillis(advance.toLong())).coerceAtLeast(now + 1000L))
 }
 
 private fun cancelAlarm(context: Context) {
@@ -2722,8 +2869,22 @@ private fun cancelAlarm(context: Context) {
 
 private fun createNotificationChannel(context: Context) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-        context.getSystemService(NotificationManager::class.java)
-            .createNotificationChannel(NotificationChannel(CHANNEL_ID, "Rappels de ronde", NotificationManager.IMPORTANCE_HIGH))
+        val manager = context.getSystemService(NotificationManager::class.java)
+        if (manager.getNotificationChannel(CHANNEL_ID) == null) {
+            val sound = Uri.parse("android.resource://${context.packageName}/${R.raw.round_alert}")
+            val audioAttributes = android.media.AudioAttributes.Builder()
+                .setUsage(android.media.AudioAttributes.USAGE_ALARM)
+                .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                .build()
+            manager.createNotificationChannel(
+                NotificationChannel(CHANNEL_ID, "Alertes de ronde", NotificationManager.IMPORTANCE_HIGH).apply {
+                    setSound(sound, audioAttributes)
+                    enableVibration(true)
+                    vibrationPattern = longArrayOf(0, 170, 120, 170, 120, 170, 120, 170)
+                    lockscreenVisibility = Notification.VISIBILITY_PUBLIC
+                }
+            )
+        }
     }
 }
 
@@ -2732,12 +2893,21 @@ class RoundAlarmReceiver : BroadcastReceiver() {
         createNotificationChannel(context)
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val advance = prefs.getInt(KEY_ADVANCE, 5)
-        val message = if (advance == 0) "C'est l'heure de ta ronde." else "Ta ronde est prévue dans $advance minutes."
+        val target = prefs.getLong(KEY_NEXT_TARGET, 0L)
+        val timeText = if (target > 0L) SimpleDateFormat("HH:mm", Locale.FRANCE).format(Date(target)) else ""
+        val message = when {
+            advance <= 0 -> "C'est l'heure de ta ronde."
+            timeText.isNotBlank() -> "Ta ronde commence à $timeText. Départ dans $advance minute(s)."
+            else -> "Ta ronde commence dans $advance minute(s)."
+        }
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
-            .setContentTitle("Senshin IA — rappel de ronde")
+            .setContentTitle("Senshinia — rappel de ronde")
             .setContentText(message)
             .setPriority(NotificationCompat.PRIORITY_HIGH)
+            .setCategory(NotificationCompat.CATEGORY_ALARM)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+            .setVibrate(longArrayOf(0, 170, 120, 170, 120, 170, 120, 170))
             .setAutoCancel(true)
             .build()
         if (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
@@ -2749,9 +2919,12 @@ class RoundAlarmReceiver : BroadcastReceiver() {
 
 class BootReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
-        if (intent.action == Intent.ACTION_BOOT_COMPLETED) {
-            restoreRoundAlarm(context)
-            restoreOneShotReminder(context)
+        when (intent.action) {
+            Intent.ACTION_BOOT_COMPLETED,
+            AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED -> {
+                restoreRoundAlarm(context)
+                restoreOneShotReminder(context)
+            }
         }
     }
 }
