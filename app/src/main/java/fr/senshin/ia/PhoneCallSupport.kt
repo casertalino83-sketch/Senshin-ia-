@@ -85,6 +85,9 @@ internal object SenshinCallUi {
 
 class SenshinInCallService : InCallService() {
     private val callbacks = mutableMapOf<Call, Call.Callback>()
+    private val announcedEmergencyCalls = mutableSetOf<Call>()
+    private var emergencyTts: android.speech.tts.TextToSpeech? = null
+    private val announcementHandler = Handler(Looper.getMainLooper())
     private val dtmfHandler = Handler(Looper.getMainLooper())
     private var dtmfCall: Call? = null
     private var dtmfStopTask: Runnable? = null
@@ -140,6 +143,7 @@ class SenshinInCallService : InCallService() {
 
     override fun onCallRemoved(call: Call) {
         if (dtmfCall === call) stopCurrentDtmfTone()
+        announcedEmergencyCalls.remove(call)
         callbacks.remove(call)?.let { call.unregisterCallback(it) }
         if (SenshinCallUi.currentCall === call) {
             SenshinCallUi.currentCall = null
@@ -149,6 +153,11 @@ class SenshinInCallService : InCallService() {
             SenshinCallUi.connectedAt = 0L
             SenshinCallUi.muted = false
             SenshinCallUi.speaker = false
+        }
+        if (SenshinCallUi.currentCall == null) {
+            emergencyTts?.stop()
+            emergencyTts?.shutdown()
+            emergencyTts = null
         }
         super.onCallRemoved(call)
     }
@@ -168,9 +177,53 @@ class SenshinInCallService : InCallService() {
         if (call.state == Call.STATE_ACTIVE && SenshinCallUi.connectedAt == 0L) {
             SenshinCallUi.connectedAt = call.details.connectTimeMillis.takeIf { it > 0L } ?: System.currentTimeMillis()
         }
+        if (call.state == Call.STATE_ACTIVE && !announcedEmergencyCalls.contains(call)) {
+            val script = EmergencySupport.consumePendingAnnouncement(this, number)
+            if (script != null) {
+                announcedEmergencyCalls.add(call)
+                announcementHandler.postDelayed({ announceEmergencyOnSpeaker(call, script) }, 1_200L)
+            }
+        }
         if (call.state == Call.STATE_RINGING || call.state == Call.STATE_DIALING || call.state == Call.STATE_CONNECTING) {
             SenshinCallUi.connectedAt = 0L
         }
+    }
+
+    private fun announceEmergencyOnSpeaker(call: Call, script: String) {
+        if (call.state != Call.STATE_ACTIVE) return
+        try {
+            setAudioRoute(android.telecom.CallAudioState.ROUTE_SPEAKER)
+        } catch (error: Exception) {
+            android.util.Log.e("SenshinEmergency", "Impossible d'activer le haut-parleur pour l'annonce.", error)
+        }
+        emergencyTts?.stop()
+        emergencyTts?.shutdown()
+        val engineRef = java.util.concurrent.atomic.AtomicReference<android.speech.tts.TextToSpeech?>()
+        val engine = android.speech.tts.TextToSpeech(this) { result ->
+            val tts = engineRef.get() ?: return@TextToSpeech
+            if (result == android.speech.tts.TextToSpeech.SUCCESS) {
+                try {
+                    tts.language = Locale.FRANCE
+                    tts.setSpeechRate(0.92f)
+                    tts.setAudioAttributes(
+                        android.media.AudioAttributes.Builder()
+                            .setUsage(android.media.AudioAttributes.USAGE_VOICE_COMMUNICATION)
+                            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+                            .build()
+                    )
+                    val queued = tts.speak(script, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "senshin-emergency-announcement")
+                    if (queued == android.speech.tts.TextToSpeech.ERROR) {
+                        android.util.Log.e("SenshinEmergency", "Le moteur TTS a refusé le message d'urgence.")
+                    }
+                } catch (error: Exception) {
+                    android.util.Log.e("SenshinEmergency", "Lecture de l'annonce d'urgence impossible.", error)
+                }
+            } else {
+                android.util.Log.e("SenshinEmergency", "Le moteur vocal français n'est pas prêt pour l'annonce.")
+            }
+        }
+        engineRef.set(engine)
+        emergencyTts = engine
     }
 
     private fun resolvePhoneContactName(number: String): String? {

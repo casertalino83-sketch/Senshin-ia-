@@ -45,6 +45,9 @@ class HeadsetButtonService : Service() {
     private var mediaSession: MediaSession? = null
     private var pendingSingleTap: Runnable? = null
     private var lastWakeAt = 0L
+    private var headsetHoldDownTime = 0L
+    private var emergencyHoldTriggered = false
+    private var pendingEmergencyHold: Runnable? = null
     @Volatile private var serviceDestroyed = false
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -96,9 +99,13 @@ class HeadsetButtonService : Service() {
                     event.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ||
                     event.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY ||
                     event.keyCode == KeyEvent.KEYCODE_MEDIA_PAUSE
-                if (event.action == KeyEvent.ACTION_UP) return handledKey
+                if (event.action == KeyEvent.ACTION_UP) {
+                    if (isEmergencyHoldKey(event.keyCode)) finishEmergencyHold(event)
+                    return handledKey
+                }
                 if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount != 0) return handledKey
 
+                if (isEmergencyHoldKey(event.keyCode)) beginEmergencyHold(event)
                 when (event.keyCode) {
                     KeyEvent.KEYCODE_VOICE_ASSIST -> {
                         openSenshin("commande Assistant des écouteurs")
@@ -158,6 +165,45 @@ class HeadsetButtonService : Service() {
         session.isActive = true
         mediaSession = session
         Log.i(TAG, "Session écouteurs active, indépendante du mot de réveil.")
+    }
+
+    private fun isEmergencyHoldKey(keyCode: Int): Boolean =
+        keyCode == KeyEvent.KEYCODE_HEADSETHOOK ||
+            keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ||
+            keyCode == KeyEvent.KEYCODE_MEDIA_PAUSE
+
+    private fun beginEmergencyHold(event: KeyEvent) {
+        cancelEmergencyHold()
+        val downTime = event.downTime
+        headsetHoldDownTime = downTime
+        emergencyHoldTriggered = false
+        val trigger = Runnable {
+            if (headsetHoldDownTime == downTime && !emergencyHoldTriggered) {
+                emergencyHoldTriggered = true
+                cancelPendingSingleTap()
+                Log.w(TAG, "Maintien du bouton pause des écouteurs pendant cinq secondes détecté.")
+                EmergencySupport.triggerSilentEmergency(this, "maintien du bouton pause des écouteurs")
+            }
+        }
+        pendingEmergencyHold = trigger
+        handler.postDelayed(trigger, 5_000L)
+    }
+
+    private fun finishEmergencyHold(event: KeyEvent) {
+        val heldFor = (event.eventTime - event.downTime).coerceAtLeast(0L)
+        if (heldFor >= 5_000L && !emergencyHoldTriggered) {
+            emergencyHoldTriggered = true
+            cancelPendingSingleTap()
+            EmergencySupport.triggerSilentEmergency(this, "maintien du bouton pause des écouteurs")
+        }
+        cancelEmergencyHold()
+    }
+
+    private fun cancelEmergencyHold() {
+        pendingEmergencyHold?.let(handler::removeCallbacks)
+        pendingEmergencyHold = null
+        headsetHoldDownTime = 0L
+        emergencyHoldTriggered = false
     }
 
     private fun registerPlayPauseTap(singleTapKeyCode: Int = KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE) {
@@ -302,6 +348,7 @@ class HeadsetButtonService : Service() {
     override fun onDestroy() {
         serviceDestroyed = true
         cancelPendingSingleTap()
+        cancelEmergencyHold()
         mediaSession?.let {
             try { it.isActive = false } catch (_: Exception) {}
             try { it.release() } catch (_: Exception) {}

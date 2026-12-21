@@ -20,6 +20,34 @@ import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicBoolean
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.MaterialTheme
+import android.provider.Settings
 
 internal data class EmergencyContactsConfig(
     val motherName: String = "",
@@ -189,9 +217,9 @@ internal object EmergencySupport {
         val mode = if (silent) "un appui physique" else "une commande vocale"
         withCurrentLocation(context) { location ->
             val position = location?.let { locationDescription(it) } ?: "Localisation GPS indisponible."
+            val ability = if (silent) "ne peut pas utiliser son téléphone ni parler" else "a déclenché elle-même l'alerte et pourra vous parler si possible"
             val body = "ALERTE SENSHINIA. Un mode d'urgence a été déclenché par $mode. " +
-                "La personne ne peut pas utiliser son téléphone" + if (silent) " ni parler. " else ". " +
-                position + " Je vous recontacterai dès que possible."
+                "La personne $ability. " + position + " Je vous recontacterai dès que possible."
             numbers.forEach { number -> sendSms(context, number, body) }
         }
     }
@@ -359,5 +387,163 @@ internal object EmergencySupport {
         } catch (error: Exception) {
             Log.e(TAG, "Notification d'urgence impossible.", error)
         }
+    }
+}
+
+
+@Composable
+internal fun EmergencySettingsCard(context: Context) {
+    val loaded = remember { EmergencySupport.loadConfig(context) }
+    var motherPhone by remember { mutableStateOf(loaded.motherPhone) }
+    var fatherPhone by remember { mutableStateOf(loaded.fatherPhone) }
+    var annaPhone by remember { mutableStateOf(loaded.annaPhone) }
+    var testPhone by remember { mutableStateOf(loaded.testPhone) }
+    var testName by remember { mutableStateOf(loaded.testName) }
+    var status by remember { mutableStateOf("Les numéros seront chiffrés et conservés uniquement sur ce téléphone.") }
+    var confirmTestCall by remember { mutableStateOf(false) }
+    val smsPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        status = if (granted) "Autorisation SMS accordée. Enregistre les numéros puis teste l'envoi."
+        else "Android n'a pas accordé l'envoi automatique de SMS. Les appels d'urgence restent séparés, mais les SMS ne partiront pas automatiquement."
+    }
+
+    Card(
+        Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = Color(0xFF141D2A)),
+        shape = RoundedCornerShape(20.dp)
+    ) {
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+            Text("MODE URGENCE", color = Color.White, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+            Text(
+                "Enregistre les trois contacts qui recevront ta position. Les numéros sont chiffrés et restent sur ce téléphone. Le 17 sera appelé sans validation lorsque tu déclenches le mode urgence.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall
+            )
+            OutlinedTextField(
+                value = motherPhone, onValueChange = { motherPhone = it },
+                label = { Text("Téléphone de maman") }, singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = fatherPhone, onValueChange = { fatherPhone = it },
+                label = { Text("Téléphone de papa") }, singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = annaPhone, onValueChange = { annaPhone = it },
+                label = { Text("Téléphone d'Anna") }, singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Text("Contact distinct pour tester l'appel vocal et les SMS sans appeler les secours.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            OutlinedTextField(
+                value = testName, onValueChange = { testName = it },
+                label = { Text("Nom du contact de test") }, singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = testPhone, onValueChange = { testPhone = it },
+                label = { Text("Numéro du contact de test") }, singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Button(
+                onClick = {
+                    val config = EmergencyContactsConfig(
+                        motherName = "Maman", motherPhone = motherPhone,
+                        fatherName = "Papa", fatherPhone = fatherPhone,
+                        annaName = "Anna", annaPhone = annaPhone,
+                        testName = testName, testPhone = testPhone
+                    )
+                    status = if (EmergencySupport.saveConfig(context, config)) {
+                        "Configuration enregistrée et chiffrée sur le téléphone."
+                    } else {
+                        "Échec de l'enregistrement chiffré. Vérifie le stockage sécurisé Android."
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Enregistrer les contacts d'urgence") }
+
+            OutlinedButton(
+                onClick = {
+                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED) {
+                        status = if (EmergencySupport.testSms(context)) "SMS de test remis au gestionnaire Android. Vérifie sa réception sur le contact de test."
+                        else "Le SMS de test n'a pas pu être envoyé."
+                    } else smsPermission.launch(Manifest.permission.SEND_SMS)
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Autoriser les SMS / envoyer un SMS de test") }
+
+            OutlinedButton(
+                onClick = { confirmTestCall = true },
+                enabled = testPhone.filter { it.isDigit() }.length >= 6,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Tester l'appel et le message vocal") }
+
+            OutlinedButton(
+                onClick = {
+                    if (testPhone.filter { it.isDigit() }.length < 6) {
+                        status = "Enregistre d'abord un numéro de test personnel."
+                    } else {
+                        EmergencySupport.armTestMode(context)
+                        status = "Mode test des boutons armé pour 10 minutes. Le prochain maintien de cinq secondes appellera uniquement le contact de test."
+                    }
+                },
+                enabled = testPhone.filter { it.isDigit() }.length >= 6,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Tester les boutons pendant 10 minutes — sans secours") }
+
+            OutlinedButton(
+                onClick = {
+                    try {
+                        context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                    } catch (_: Exception) {
+                        status = "Impossible d'ouvrir les réglages d'accessibilité Android."
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Activer le bouton Volume + pendant 5 secondes") }
+
+            OutlinedButton(
+                onClick = {
+                    try {
+                        context.startActivity(
+                            Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + context.packageName))
+                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                        )
+                        status = "Dans Autorisations > Localisation, choisis « Toujours autoriser » pour permettre la position lorsque l'application est en arrière-plan."
+                    } catch (_: Exception) {
+                        status = "Ouvre les réglages Android de Senshinia pour autoriser la localisation en arrière-plan."
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Vérifier l'autorisation de localisation en arrière-plan") }
+
+            if (EmergencySupport.isTestModeArmed(context)) {
+                Text("MODE TEST ARMÉ : les déclencheurs physiques n'appellent pas le 17 pendant les 10 prochaines minutes.", color = Color(0xFFFFC46B), style = MaterialTheme.typography.bodySmall)
+                TextButton(onClick = {
+                    EmergencySupport.disarmTestMode(context)
+                    status = "Mode test désarmé. Le prochain déclenchement physique lancera le vrai scénario d'urgence."
+                }) { Text("Désarmer le mode test") }
+            }
+            Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+
+    if (confirmTestCall) {
+        AlertDialog(
+            onDismissRequest = { confirmTestCall = false },
+            title = { Text("Appel de test") },
+            text = { Text("Senshinia va appeler uniquement le numéro de test enregistré et lire un message indiquant qu'il s'agit d'un essai. Aucun appel au 17 et aucun SMS d'urgence ne seront envoyés.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmTestCall = false
+                    status = if (EmergencySupport.testCall(context)) "Appel de test lancé. Demande au contact de confirmer qu'il entend le message vocal."
+                    else "Appel de test impossible."
+                }) { Text("Lancer le test") }
+            },
+            dismissButton = { TextButton(onClick = { confirmTestCall = false }) { Text("Annuler") } }
+        )
     }
 }

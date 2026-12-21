@@ -571,6 +571,21 @@ private fun SenshinScreen(context: Context) {
         val command = message.lowercase(Locale.FRANCE).replace(Regex("[’]"), "'")
             .replace(Regex("^(?:hey|hé)?\\s*senshin(?:\\s*ia)?[, :]*"), "").trim()
             .trimEnd('.', '!', '?', ',')
+        val emergencyIntent = command.contains("mode urgence") &&
+            (command.contains("active") || command.contains("déclenche") || command.contains("declenche") ||
+                command.contains("lance") || command.contains("enclenche") || command == "mode urgence")
+        if (emergencyIntent) {
+            pendingCall = null
+            voiceSessionActive = false
+            isListening = false
+            try { speechRecognizer?.cancel() } catch (_: Exception) { }
+            context.stopService(Intent(context, WakeWordService::class.java))
+            EmergencySupport.triggerVoiceEmergency(context)
+            status = "Mode urgence activé. Tentative d'appel direct au 17 et envoi de ta position aux contacts configurés."
+            chat.add(ChatMessage(false, status))
+            spokenReply = status
+            return
+        }
         if (pendingCall != null) {
             val affirmative = setOf("oui", "ouais", "oui je confirme", "je confirme", "confirme", "vas-y confirme", "vas y confirme")
             val negative = setOf("non", "non annule", "annule", "annuler", "stop", "ne lance pas", "laisse tomber")
@@ -1714,6 +1729,7 @@ private fun SenshinScreen(context: Context) {
                     }
                 )
                 SenshinTab.TOOLS -> ToolsPage(
+                    context = context,
                     modifier = Modifier.padding(innerPadding),
                     status = status,
                     assistantEnabled = assistantRoleEnabled,
@@ -2065,6 +2081,7 @@ private fun NotesPage(
 
 @Composable
 private fun ToolsPage(
+    context: Context,
     modifier: Modifier,
     status: String,
     assistantEnabled: Boolean,
@@ -2169,6 +2186,8 @@ private fun ToolsPage(
                 }
             }
         }
+
+        EmergencySettingsCard(context)
 
         Card(
             Modifier.fillMaxWidth(),
@@ -2361,14 +2380,14 @@ private fun getLocalVaultKey(): SecretKey {
     return generator.generateKey()
 }
 
-private fun encryptLocalValue(raw: String): String? = try {
+internal fun encryptLocalValue(raw: String): String? = try {
     val cipher = Cipher.getInstance("AES/GCM/NoPadding")
     cipher.init(Cipher.ENCRYPT_MODE, getLocalVaultKey())
     val encrypted = cipher.doFinal(raw.toByteArray(Charsets.UTF_8))
     Base64.encodeToString(cipher.iv + encrypted, Base64.NO_WRAP)
 } catch (_: Exception) { null }
 
-private fun decryptLocalValue(payload: String): String? = try {
+internal fun decryptLocalValue(payload: String): String? = try {
     val bytes = Base64.decode(payload, Base64.NO_WRAP)
     if (bytes.size <= 12) {
         null
