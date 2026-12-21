@@ -116,12 +116,13 @@ class HeadsetButtonService : Service() {
                         return true
                     }
                     KeyEvent.KEYCODE_HEADSETHOOK,
-                    KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE -> {
-                        registerPlayPauseTap()
+                    KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
+                    KeyEvent.KEYCODE_MEDIA_PAUSE -> {
+                        // Defer short-click handling until ACTION_UP so a five-second
+                        // hold cannot also send an early Spotify play/pause command.
                         return true
                     }
-                    KeyEvent.KEYCODE_MEDIA_PLAY,
-                    KeyEvent.KEYCODE_MEDIA_PAUSE -> {
+                    KeyEvent.KEYCODE_MEDIA_PLAY -> {
                         registerPlayPauseTap(event.keyCode)
                         return true
                     }
@@ -130,13 +131,12 @@ class HeadsetButtonService : Service() {
             }
 
             override fun onPlay() {
-                // Some headset/Android combinations deliver play and pause callbacks
-                // instead of a raw PLAY_PAUSE KeyEvent. Keep them in the same double-tap detector.
-                registerPlayPauseTap(KeyEvent.KEYCODE_MEDIA_PLAY)
+                // Some headset/Android combinations deliver callbacks instead of raw key events.
+                if (headsetHoldDownTime == 0L) registerPlayPauseTap(KeyEvent.KEYCODE_MEDIA_PLAY)
             }
 
             override fun onPause() {
-                registerPlayPauseTap(KeyEvent.KEYCODE_MEDIA_PAUSE)
+                if (headsetHoldDownTime == 0L) registerPlayPauseTap(KeyEvent.KEYCODE_MEDIA_PAUSE)
             }
 
             override fun onSkipToNext() {
@@ -191,10 +191,15 @@ class HeadsetButtonService : Service() {
 
     private fun finishEmergencyHold(event: KeyEvent) {
         val heldFor = (event.eventTime - event.downTime).coerceAtLeast(0L)
-        if (heldFor >= 5_000L && !emergencyHoldTriggered) {
+        val wasAlreadyTriggered = emergencyHoldTriggered
+        if (heldFor >= 5_000L && !wasAlreadyTriggered) {
             emergencyHoldTriggered = true
             cancelPendingSingleTap()
             EmergencySupport.triggerSilentEmergency(this, "maintien du bouton pause des écouteurs")
+        } else if (!wasAlreadyTriggered) {
+            // A short tap is forwarded only on release. Two releases within 500 ms
+            // still open Senshin, while a long hold is consumed by emergency mode.
+            registerPlayPauseTap(event.keyCode)
         }
         cancelEmergencyHold()
     }

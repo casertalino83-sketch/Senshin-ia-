@@ -353,6 +353,8 @@ internal object EmergencySupport {
             telecom.placeCall(Uri.fromParts("tel", number, null), extras)
             true
         } catch (error: Exception) {
+            context.getSharedPreferences(NORMAL_PREFS, Context.MODE_PRIVATE).edit()
+                .remove(PENDING_CALL_NUMBER).remove(PENDING_ANNOUNCEMENT).apply()
             Log.e(TAG, "Android a refusé le lancement de l'appel vers $number.", error)
             notify(context, "Appel non confirmé", "Android n'a pas confirmé le lancement de l'appel. Si tu es en danger, appelle directement le 17 ou le 112.")
             false
