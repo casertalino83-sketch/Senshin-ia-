@@ -198,6 +198,7 @@ private fun SenshinScreen(context: Context) {
     var dialerRoleEnabled by remember { mutableStateOf(Build.VERSION.SDK_INT >= 29 && roleManager?.isRoleHeld(RoleManager.ROLE_DIALER) == true) }
     LaunchedEffect(resumeCounter) {
         restoreRoundAlarm(context)
+        active = prefs.getBoolean(KEY_ACTIVE, false)
         val exactAlarmManager = context.getSystemService(AlarmManager::class.java)
         if (prefs.getBoolean(KEY_ACTIVE, false) &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
@@ -485,38 +486,41 @@ private fun SenshinScreen(context: Context) {
         }
     }
 
-    fun startRounds() {
-        prefs.edit().putInt(KEY_INTERVAL, interval).putInt(KEY_ADVANCE, advance)
-            .putBoolean(KEY_ACTIVE, true)
-            .putBoolean(KEY_ROUND_WINDOW_ENABLED, false)
-            .remove(KEY_ROUND_START_MINUTE)
-            .remove(KEY_ROUND_END_MINUTE)
-            .apply()
-        scheduleFirstRound(context, interval, advance)
-        active = true
-        status = "Rappels activés toutes les $interval minutes."
-        chat.add(ChatMessage(false, status))
-        speak(status)
-    }
-
     fun startWindowedRounds(roundInterval: Int, startMinute: Int, endMinute: Int) {
         interval = roundInterval
         if (!prefs.getBoolean(KEY_ADVANCE_EXPLICIT, false)) advance = 0
         if (advance >= interval) advance = (interval - 1).coerceAtLeast(0)
+        cancelAlarm(context)
         prefs.edit()
             .putInt(KEY_INTERVAL, interval)
             .putInt(KEY_ADVANCE, advance)
             .putInt(KEY_ROUND_START_MINUTE, startMinute)
             .putInt(KEY_ROUND_END_MINUTE, endMinute)
             .putBoolean(KEY_ROUND_WINDOW_ENABLED, true)
-            .putBoolean(KEY_ACTIVE, true)
+            .putBoolean(KEY_ACTIVE, false)
+            .remove(KEY_NEXT_TARGET)
             .apply()
-        scheduleFirstWindowedRound(context, interval, advance, startMinute, endMinute)
+        val firstTarget = scheduleFirstWindowedRound(context, interval, advance, startMinute, endMinute)
+        if (firstTarget == null) {
+            active = false
+            prefs.edit()
+                .putBoolean(KEY_ACTIVE, false)
+                .putBoolean(KEY_ROUND_WINDOW_ENABLED, false)
+                .remove(KEY_NEXT_TARGET)
+                .remove(KEY_ROUND_START_MINUTE)
+                .remove(KEY_ROUND_END_MINUTE)
+                .apply()
+            status = "Cette plage de service est déjà terminée aujourd'hui. Lance les rappels avant l'heure de fin ou indique une autre plage."
+            chat.add(ChatMessage(false, status))
+            speak(status)
+            return
+        }
         active = true
+        prefs.edit().putBoolean(KEY_ACTIVE, true).apply()
         val startText = formatDayMinute(startMinute)
         val endText = formatDayMinute(endMinute)
         val leadDescription = if (advance == 0) "à l'heure prévue" else "$advance minute(s) avant chaque ronde"
-        status = "Rappels programmés toutes les $interval minutes, de $startText à $endText, avec une alerte $leadDescription. Le planning se répète chaque jour jusqu'à ce que tu l'arrêtes."
+        status = "Rappels programmés toutes les $interval minutes, de $startText à $endText. La dernière alerte sera à $endText, puis le planning s'arrêtera automatiquement. L'avance est de $leadDescription."
         val alarmManager = context.getSystemService(AlarmManager::class.java)
         val exactAllowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
             alarmManager?.canScheduleExactAlarms() == true
@@ -893,6 +897,7 @@ private fun SenshinScreen(context: Context) {
                 command.contains("à quelle heure") || command.contains("a quelle heure"))
         if (asksNextRoundTime) {
             val nextTarget = prefs.getLong(KEY_NEXT_TARGET, 0L)
+            active = prefs.getBoolean(KEY_ACTIVE, false)
             status = when {
                 !active || nextTarget <= 0L -> "Les rappels de ronde ne sont pas activés."
                 nextTarget <= System.currentTimeMillis() -> "Ta prochaine ronde est prévue maintenant."
@@ -972,17 +977,7 @@ private fun SenshinScreen(context: Context) {
                 custom = minutes.toString()
                 if (advance >= interval) advance = (interval - 1).coerceAtLeast(0)
                 prefs.edit().putInt(KEY_INTERVAL, interval).putInt(KEY_ADVANCE, advance).apply()
-                val shouldStart = command.contains("lance") || command.contains("démarre") ||
-                    command.contains("demarre") || command.contains("active") || command.contains("commence") ||
-                    command.contains("mets les rondes") || command.contains("mets en place les rondes")
-                if (active || shouldStart) {
-                    prefs.edit().putBoolean(KEY_ACTIVE, true).apply()
-                    scheduleFirstRound(context, interval, advance)
-                    active = true
-                    status = "C'est réglé. Les rondes reviennent toutes les $interval minutes, avec une alerte $advance minute(s) avant."
-                } else {
-                    status = "Intervalle réglé sur $interval minutes, avec une alerte $advance minute(s) avant. Dis « démarre mes rondes » pour activer les rappels."
-                }
+                status = "Intervalle réglé sur $interval minutes. Pour programmer une seule mission, précise aussi les heures de début et de fin, par exemple : « toutes les 45 minutes de 20 heures à 8 heures du matin »."
             }
             chat.add(ChatMessage(false, status))
             speak(status)
@@ -2710,21 +2705,15 @@ private fun openPhoneContacts(context: Context): Boolean {
 
 private fun formatDate(timestamp: Long) = SimpleDateFormat("dd/MM/yyyy à HH:mm:ss", Locale.FRANCE).format(Date(timestamp))
 
-private fun scheduleFirstRound(context: Context, interval: Int, advance: Int) {
-    val target = System.currentTimeMillis() + TimeUnit.MINUTES.toMillis(interval.toLong())
-    context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putLong(KEY_NEXT_TARGET, target).apply()
-    scheduleAt(context, (target - TimeUnit.MINUTES.toMillis(advance.toLong())).coerceAtLeast(System.currentTimeMillis() + 1000L))
-}
-
 private fun scheduleFirstWindowedRound(
     context: Context,
     interval: Int,
     advance: Int,
     startMinute: Int,
     endMinute: Int
-) {
+): Long? {
     val now = System.currentTimeMillis()
-    val target = nextRoundTarget(now - 1000L, interval, startMinute, endMinute) ?: return
+    val target = nextRoundTarget(now, interval, startMinute, endMinute) ?: return null
     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
         .putLong(KEY_NEXT_TARGET, target)
         .apply()
@@ -2732,43 +2721,60 @@ private fun scheduleFirstWindowedRound(
         context,
         (target - TimeUnit.MINUTES.toMillis(advance.toLong())).coerceAtLeast(now + 1000L)
     )
+    return target
 }
 
 private fun nextRoundTarget(now: Long, interval: Int, startMinute: Int, endMinute: Int): Long? {
     if (interval !in 1..1440 || startMinute !in 0..1439 || endMinute !in 0..1439 || startMinute == endMinute) return null
-    val base = Calendar.getInstance().apply {
+
+    val today = Calendar.getInstance().apply {
         timeInMillis = now
         set(Calendar.HOUR_OF_DAY, 0)
         set(Calendar.MINUTE, 0)
         set(Calendar.SECOND, 0)
         set(Calendar.MILLISECOND, 0)
     }
-    val step = TimeUnit.MINUTES.toMillis(interval.toLong())
-    for (dayOffset in -1..2) {
-        val start = (base.clone() as Calendar).apply {
-            add(Calendar.DAY_OF_YEAR, dayOffset)
-            set(Calendar.HOUR_OF_DAY, startMinute / 60)
-            set(Calendar.MINUTE, startMinute % 60)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
-        val end = (start.clone() as Calendar).apply {
-            if (endMinute <= startMinute) add(Calendar.DAY_OF_YEAR, 1)
-            set(Calendar.HOUR_OF_DAY, endMinute / 60)
-            set(Calendar.MINUTE, endMinute % 60)
-            set(Calendar.SECOND, 0)
-            set(Calendar.MILLISECOND, 0)
-        }
-        val startAt = start.timeInMillis
-        val endAt = end.timeInMillis
-        val candidate = if (now < startAt) {
-            startAt
-        } else {
-            startAt + (((now - startAt) / step) + 1L) * step
-        }
-        if (candidate <= endAt) return candidate
+    val todayStart = (today.clone() as Calendar).apply {
+        set(Calendar.HOUR_OF_DAY, startMinute / 60)
+        set(Calendar.MINUTE, startMinute % 60)
     }
-    return null
+    val todayEnd = (today.clone() as Calendar).apply {
+        set(Calendar.HOUR_OF_DAY, endMinute / 60)
+        set(Calendar.MINUTE, endMinute % 60)
+    }
+
+    val overnight = endMinute <= startMinute
+    val shiftStart: Calendar
+    val shiftEnd: Calendar
+    if (!overnight) {
+        // A daytime shift is a one-off: once its end time has passed, do not roll it to tomorrow.
+        if (now > todayEnd.timeInMillis) return null
+        shiftStart = todayStart
+        shiftEnd = todayEnd
+    } else if (now <= todayEnd.timeInMillis) {
+        // Before or exactly at the morning end of an overnight shift: use yesterday's start.
+        shiftStart = (todayStart.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, -1) }
+        shiftEnd = todayEnd
+    } else {
+        // Between the morning end and evening start: prepare tonight's shift, only once.
+        shiftStart = todayStart
+        shiftEnd = (todayEnd.clone() as Calendar).apply { add(Calendar.DAY_OF_YEAR, 1) }
+    }
+
+    val startAt = shiftStart.timeInMillis
+    val endAt = shiftEnd.timeInMillis
+    if (now > endAt) return null
+
+    val step = TimeUnit.MINUTES.toMillis(interval.toLong())
+    val candidate = if (now <= startAt) {
+        startAt
+    } else {
+        val elapsed = now - startAt
+        val intervals = (elapsed + step - 1L) / step
+        startAt + intervals * step
+    }
+    // Always include the exact shift end as the final alert, even when the interval does not divide the range.
+    return minOf(candidate, endAt)
 }
 
 private fun roundShiftEndForTarget(target: Long, startMinute: Int, endMinute: Int): Long {
@@ -2793,45 +2799,57 @@ private fun roundShiftEndForTarget(target: Long, startMinute: Int, endMinute: In
     return shiftEnd.timeInMillis
 }
 
+private fun nextRoundTargetAfter(
+    currentTarget: Long,
+    interval: Int,
+    startMinute: Int,
+    endMinute: Int
+): Long? {
+    val shiftEnd = roundShiftEndForTarget(currentTarget, startMinute, endMinute)
+    if (currentTarget >= shiftEnd) return null
+    val nextCandidate = currentTarget + TimeUnit.MINUTES.toMillis(interval.toLong())
+    return minOf(nextCandidate, shiftEnd)
+}
+
+private fun finishWindowedRoundSchedule(context: Context, prefs: android.content.SharedPreferences) {
+    prefs.edit()
+        .putBoolean(KEY_ACTIVE, false)
+        .putBoolean(KEY_ROUND_WINDOW_ENABLED, false)
+        .remove(KEY_NEXT_TARGET)
+        .remove(KEY_ROUND_START_MINUTE)
+        .remove(KEY_ROUND_END_MINUTE)
+        .apply()
+    cancelAlarm(context)
+}
+
 private fun scheduleNextRound(context: Context) {
     val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     if (!prefs.getBoolean(KEY_ACTIVE, false)) return
+    if (!prefs.getBoolean(KEY_ROUND_WINDOW_ENABLED, false)) {
+        // Legacy unbounded schedules from older app versions are not resumed.
+        finishWindowedRoundSchedule(context, prefs)
+        return
+    }
     val interval = prefs.getInt(KEY_INTERVAL, 90)
     val advance = prefs.getInt(KEY_ADVANCE, 0)
-    val now = System.currentTimeMillis()
-    if (prefs.getBoolean(KEY_ROUND_WINDOW_ENABLED, false)) {
-        val startMinute = prefs.getInt(KEY_ROUND_START_MINUTE, 0)
-        val endMinute = prefs.getInt(KEY_ROUND_END_MINUTE, 1439)
-        val currentTarget = prefs.getLong(KEY_NEXT_TARGET, 0L)
-        val nextCandidate = if (currentTarget > 0L) {
-            currentTarget + TimeUnit.MINUTES.toMillis(interval.toLong())
-        } else 0L
-        val shiftEnd = if (currentTarget > 0L) {
-            roundShiftEndForTarget(currentTarget, startMinute, endMinute)
-        } else now
-        val target = if (nextCandidate > 0L && nextCandidate <= shiftEnd) {
-            nextCandidate
-        } else {
-            nextRoundTarget(maxOf(now, shiftEnd), interval, startMinute, endMinute)
-        }
-        if (target == null) {
-            prefs.edit().remove(KEY_NEXT_TARGET).apply()
-            cancelAlarm(context)
-            return
-        }
-        prefs.edit().putLong(KEY_NEXT_TARGET, target).apply()
-        scheduleAt(
-            context,
-            (target - TimeUnit.MINUTES.toMillis(advance.toLong())).coerceAtLeast(now + 1000L)
-        )
+    val startMinute = prefs.getInt(KEY_ROUND_START_MINUTE, 0)
+    val endMinute = prefs.getInt(KEY_ROUND_END_MINUTE, 1439)
+    val currentTarget = prefs.getLong(KEY_NEXT_TARGET, 0L)
+    val target = if (currentTarget > 0L) {
+        nextRoundTargetAfter(currentTarget, interval, startMinute, endMinute)
+    } else null
+
+    if (target == null) {
+        finishWindowedRoundSchedule(context, prefs)
         return
     }
 
-    val step = TimeUnit.MINUTES.toMillis(interval.toLong())
-    var target = prefs.getLong(KEY_NEXT_TARGET, now) + step
-    while (target - TimeUnit.MINUTES.toMillis(advance.toLong()) <= now) target += step
+    val now = System.currentTimeMillis()
     prefs.edit().putLong(KEY_NEXT_TARGET, target).apply()
-    scheduleAt(context, target - TimeUnit.MINUTES.toMillis(advance.toLong()))
+    scheduleAt(
+        context,
+        (target - TimeUnit.MINUTES.toMillis(advance.toLong())).coerceAtLeast(now + 1000L)
+    )
 }
 
 private fun scheduleAt(context: Context, triggerAt: Long) {
@@ -2852,32 +2870,33 @@ private fun scheduleAt(context: Context, triggerAt: Long) {
 private fun restoreRoundAlarm(context: Context) {
     val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     if (!prefs.getBoolean(KEY_ACTIVE, false)) return
-    val interval = prefs.getInt(KEY_INTERVAL, 90)
-    val advance = prefs.getInt(KEY_ADVANCE, 0)
-    val now = System.currentTimeMillis()
-    if (prefs.getBoolean(KEY_ROUND_WINDOW_ENABLED, false)) {
-        val startMinute = prefs.getInt(KEY_ROUND_START_MINUTE, 0)
-        val endMinute = prefs.getInt(KEY_ROUND_END_MINUTE, 1439)
-        var target = prefs.getLong(KEY_NEXT_TARGET, 0L)
-        if (target <= now) {
-            target = nextRoundTarget(now, interval, startMinute, endMinute) ?: return
-            prefs.edit().putLong(KEY_NEXT_TARGET, target).apply()
-        }
-        scheduleAt(
-            context,
-            (target - TimeUnit.MINUTES.toMillis(advance.toLong())).coerceAtLeast(now + 1000L)
-        )
+    if (!prefs.getBoolean(KEY_ROUND_WINDOW_ENABLED, false)) {
+        finishWindowedRoundSchedule(context, prefs)
         return
     }
 
-    val step = TimeUnit.MINUTES.toMillis(interval.toLong())
+    val interval = prefs.getInt(KEY_INTERVAL, 90)
+    val advance = prefs.getInt(KEY_ADVANCE, 0)
+    val startMinute = prefs.getInt(KEY_ROUND_START_MINUTE, 0)
+    val endMinute = prefs.getInt(KEY_ROUND_END_MINUTE, 1439)
+    val now = System.currentTimeMillis()
     var target = prefs.getLong(KEY_NEXT_TARGET, 0L)
+
+    if (target <= 0L) {
+        finishWindowedRoundSchedule(context, prefs)
+        return
+    }
     if (target <= now) {
-        target = if (target == 0L) now + step else target + step
-        while (target - TimeUnit.MINUTES.toMillis(advance.toLong()) <= now) target += step
+        target = nextRoundTargetAfter(target, interval, startMinute, endMinute) ?: run {
+            finishWindowedRoundSchedule(context, prefs)
+            return
+        }
         prefs.edit().putLong(KEY_NEXT_TARGET, target).apply()
     }
-    scheduleAt(context, (target - TimeUnit.MINUTES.toMillis(advance.toLong())).coerceAtLeast(now + 1000L))
+    scheduleAt(
+        context,
+        (target - TimeUnit.MINUTES.toMillis(advance.toLong())).coerceAtLeast(now + 1000L)
+    )
 }
 
 private fun cancelAlarm(context: Context) {
