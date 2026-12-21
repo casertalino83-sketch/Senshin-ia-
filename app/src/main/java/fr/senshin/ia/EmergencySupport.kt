@@ -88,6 +88,8 @@ internal object EmergencySupport {
     // Deliberately process-memory only: it is never persisted and cannot survive
     // app process death, restart, or package update.
     @Volatile private var armedPhysicalTest: ArmedPhysicalTest? = null
+    @Volatile private var lastPhysicalTestHandledAt = 0L
+    private const val TEST_DUPLICATE_EVENT_GUARD_MS = 2_500L
 
     fun loadConfig(context: Context): EmergencyContactsConfig {
         val encrypted = context.getSharedPreferences(SECURE_PREFS, Context.MODE_PRIVATE).getString(CONFIG_KEY, null)
@@ -126,6 +128,7 @@ internal object EmergencySupport {
         return true
     }
 
+    @Synchronized
     fun armOneShotPhysicalTest(context: Context, number: String, label: String): Boolean {
         val safeNumber = cleanNumber(number)
         if (safeNumber.filter(Char::isDigit).length < 6 || safeNumber in emergencyNumbers) {
@@ -141,15 +144,20 @@ internal object EmergencySupport {
         return true
     }
 
+    @Synchronized
     fun disarmOneShotPhysicalTest() {
         armedPhysicalTest = null
     }
 
+    @Synchronized
     fun isOneShotPhysicalTestArmed(): Boolean {
         val state = armedPhysicalTest ?: return false
-        return System.currentTimeMillis() - state.armedAt <= ONE_SHOT_TEST_WINDOW_MS
+        val valid = System.currentTimeMillis() - state.armedAt <= ONE_SHOT_TEST_WINDOW_MS
+        if (!valid) armedPhysicalTest = null
+        return valid
     }
 
+    @Synchronized
     private fun consumeOneShotPhysicalTest(): ArmedPhysicalTest? {
         val state = armedPhysicalTest ?: return null
         armedPhysicalTest = null
@@ -221,6 +229,7 @@ internal object EmergencySupport {
     fun triggerSilentEmergency(context: Context, source: String) {
         val test = consumeOneShotPhysicalTest()
         if (test != null) {
+            lastPhysicalTestHandledAt = System.currentTimeMillis()
             val smsSent = sendSms(
                 context,
                 test.number,
@@ -238,6 +247,10 @@ internal object EmergencySupport {
                 if (callStarted) "Un seul appel de test a été lancé vers ${test.label}. SMS remis à Android : $smsSent. Le mode test est maintenant désarmé."
                 else "L'appel de test vers ${test.label} n'a pas été lancé. Le mode test est maintenant désarmé. Redemande un test pour réessayer."
             )
+            return
+        }
+        if (System.currentTimeMillis() - lastPhysicalTestHandledAt in 0..TEST_DUPLICATE_EVENT_GUARD_MS) {
+            Log.w(TAG, "Événement physique doublon ignoré juste après le test unique.")
             return
         }
         trigger(context, silent = true, source = source)
