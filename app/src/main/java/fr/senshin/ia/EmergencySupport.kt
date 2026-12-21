@@ -72,7 +72,7 @@ internal object EmergencySupport {
     private const val PENDING_ANNOUNCEMENT = "emergency_pending_announcement"
     private const val CHANNEL_ID = "senshin_emergency_status"
     private const val NOTIFICATION_ID = 2790
-    private const val TEST_DURATION_MS = 10 * 60 * 1000L
+    private const val TEST_DURATION_MS = 2 * 60 * 1000L
     private const val DUPLICATE_GUARD_MS = 30_000L
     private const val SILENT_HELP_NUMBER = "114"
     private val emergencyNumbers = setOf("15", "17", "18", "112", "114", "115", "119", "191", "196")
@@ -127,7 +127,7 @@ internal object EmergencySupport {
     fun armTestMode(context: Context): Long {
         val until = System.currentTimeMillis() + TEST_DURATION_MS
         context.getSharedPreferences(NORMAL_PREFS, Context.MODE_PRIVATE).edit().putLong(TEST_MODE_UNTIL, until).apply()
-        notify(context, "MODE TEST ACTIF", "Pendant 10 minutes, les boutons appellent uniquement le contact de test, jamais les secours.")
+        notify(context, "MODE TEST ACTIF", "Pendant deux minutes, les maintiens physiques appellent uniquement le contact de test, jamais les secours.")
         return until
     }
 
@@ -155,14 +155,17 @@ internal object EmergencySupport {
     }
 
     fun triggerVoiceEmergency(context: Context) {
-        trigger(context, silent = false, source = "commande vocale")
+        // A spoken emergency command always remains a real emergency call.
+        // Test mode is deliberately restricted to physical-button dry runs.
+        disarmTestMode(context)
+        trigger(context, silent = false, source = "commande vocale", allowTestMode = false)
     }
 
     fun triggerSilentEmergency(context: Context, source: String) {
-        trigger(context, silent = true, source = source)
+        trigger(context, silent = true, source = source, allowTestMode = true)
     }
 
-    private fun trigger(context: Context, silent: Boolean, source: String) {
+    private fun trigger(context: Context, silent: Boolean, source: String, allowTestMode: Boolean) {
         val prefs = context.getSharedPreferences(NORMAL_PREFS, Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
         if (now - prefs.getLong(LAST_TRIGGER_AT, 0L) < DUPLICATE_GUARD_MS) {
@@ -172,7 +175,7 @@ internal object EmergencySupport {
         prefs.edit().putLong(LAST_TRIGGER_AT, now).apply()
         val config = loadConfig(context)
 
-        if (isTestModeArmed(context)) {
+        if (allowTestMode && isTestModeArmed(context)) {
             disarmTestMode(context)
             val testNumber = cleanNumber(config.testPhone)
             if (testNumber.isBlank() || testNumber in emergencyNumbers) {
@@ -552,12 +555,12 @@ internal fun EmergencySettingsCard(context: Context) {
                         status = "Enregistre d'abord un numéro de test personnel."
                     } else {
                         EmergencySupport.armTestMode(context)
-                        status = "Mode test des boutons armé pour 10 minutes. Le prochain maintien de cinq secondes appellera uniquement le contact de test."
+                        status = "Mode test des boutons armé pour 2 minutes. Le prochain maintien de cinq secondes appellera uniquement le contact de test."
                     }
                 },
                 enabled = testPhone.filter { it.isDigit() }.length >= 6,
                 modifier = Modifier.fillMaxWidth()
-            ) { Text("Tester les boutons pendant 10 minutes — sans secours") }
+            ) { Text("Tester les boutons pendant 2 minutes — sans secours") }
 
             OutlinedButton(
                 onClick = {
@@ -586,7 +589,7 @@ internal fun EmergencySettingsCard(context: Context) {
             ) { Text("Vérifier l'autorisation de localisation en arrière-plan") }
 
             if (EmergencySupport.isTestModeArmed(context)) {
-                Text("MODE TEST ARMÉ : les déclencheurs physiques n'appellent pas le 17 pendant les 10 prochaines minutes.", color = Color(0xFFFFC46B), style = MaterialTheme.typography.bodySmall)
+                Text("MODE TEST ARMÉ : les déclencheurs physiques n'appellent pas le 17 pendant les 2 prochaines minutes.", color = Color(0xFFFFC46B), style = MaterialTheme.typography.bodySmall)
                 TextButton(onClick = {
                     EmergencySupport.disarmTestMode(context)
                     status = "Mode test désarmé. Le prochain déclenchement physique lancera le vrai scénario d'urgence."
