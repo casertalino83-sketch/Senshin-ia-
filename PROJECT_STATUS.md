@@ -1,6 +1,6 @@
 # Senshinia — état du projet
 
-Dernière mise à jour : 20 décembre 2026
+Dernière mise à jour : 21 décembre 2026
 
 ## Source de vérité
 - Dépôt : https://github.com/casertalino83-sketch/Senshin-ia-
@@ -9,9 +9,9 @@ Dernière mise à jour : 20 décembre 2026
 - Toujours repartir du dernier commit de `android-native`.
 - Après chaque changement : lancer le workflow Android, lire les journaux, corriger tout échec, vérifier l'APK et actualiser ce fichier ainsi que le README.
 
-## Version visée par ce changement
-- Version : **1.5.2**
-- `versionCode` : **28**
+## Dernière version livrée
+- Version : **1.5.3**
+- `versionCode` : **29**
 - Variante de test : `fr.senshin.ia.preview`
 - CI : workflow `.github/workflows/android.yml`, déclenché sur chaque push à `android-native`.
 
@@ -231,3 +231,22 @@ Dernière mise à jour : 20 décembre 2026
 - Préserver confidentialité, traitement local et absence de coûts récurrents ; demander accord avant API payante/distante, nouvelle permission sensible ou changement majeur.
 - Cette mise à jour est documentaire : aucune modification du code applicatif, aucune nouvelle version APK et aucun test matériel ne sont revendiqués.
 - Documents de continuité et feuille de route mis à jour sur `android-native`.
+
+
+## Version 1.5.3 — planification vocale des rondes et routage casque
+- Version applicative : **1.5.3**, `versionCode 29`, branche `android-native`.
+- Commit de code livré : `dc5d1f21ff833b5ecd29932fd52a45ad7a23c2ef`.
+- `MainActivity.kt` : retrait de l'onglet et de la page Rondes ; l'onglet Notes reste. Configuration des rondes par la voix avec intervalle et fenêtre de service, y compris les plages de nuit traversant minuit ; répétition quotidienne jusqu'à arrêt vocal.
+- Le réglage horaire par défaut déclenche l'alerte à l'heure prévue. La commande « préviens-moi 5/10 minutes avant chaque ronde » règle l'avance ; « préviens-moi à l'heure pour les rondes » revient à zéro minute d'avance.
+- `R.raw.round_alert` : sonnerie locale en quatre bips, plus vibration de notification. Aucun service distant ni coût récurrent ajouté.
+- Les alarmes utilisent `AlarmManager` et privilégient `setExactAndAllowWhileIdle`. Sur Android 12 et ultérieur, l'accès spécial « Alarmes et rappels » peut devoir être accordé ; sans accès, Android peut retarder les notifications.
+- `AndroidManifest.xml` : ajout du filtre `android.intent.action.VOICE_COMMAND` sur `MainActivity`, qui savait déjà traiter cette action.
+- `HeadsetButtonService.kt` : événements `VOICE_ASSIST`, `MEDIA_NEXT`, `HEADSETHOOK`, `MEDIA_PLAY_PAUSE`, `MEDIA_PLAY` et `MEDIA_PAUSE` consommés à l'appui et au relâchement. Les anciens indicateurs `MediaSession.FLAG_HANDLES_*` dépréciés ont été retirés.
+- Le double appui casque reste **à tester physiquement** sur POCO X7 Pro/HyperOS et avec les écouteurs réels. Aucun test matériel n'est revendiqué.
+- GitHub Actions : run `50908791141` (run 207), conclusion **success** ; étapes Build preview APK et Upload artifact réussies.
+- Artefact `senshin-ia-preview-debug-apk`, ID `17484047089`, ZIP `26 434 316` octets.
+- APK extrait : `app-debug.apk`, `53 870 568` octets, paquet Android reconnu ; `unzip -t` ne signale aucune erreur.
+- SHA-256 APK : `487b5fb74fbe3d95b6570ff2702306438fdc28f609d30cc5df5982d36ba8de93`.
+- Package de test : `fr.senshin.ia.preview`, signé avec la clé de test stable. La construction release de production est ignorée faute de secrets de signature privés.
+- Échec de compilation intermédiaire : run 204 sur le premier commit de chantier, causé par l'import manquant de `Calendar`. Correction apportée avant le run 205 ; la compilation a ensuite réussi, puis run 207 a validé le commit final.
+- Les tests physiques restants sont : double appui écran allumé/verrouillé, avec Spotify actif et pendant une conversation ; alerte à l'heure exacte et avec avance de 5/10 minutes ; son/vibration ; autorisation de notifications et d'alarmes exactes ; arrêt des rondes et restauration après redémarrage.

@@ -1,13 +1,13 @@
 # Senshinia — journal de continuité technique
 
-Dernière mise à jour : 2026-12-20
+Dernière mise à jour : 2026-12-21
 
 Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. Il sert de journal de reprise de l'assistant entre les conversations. Attention : le dépôt GitHub est public, donc ce fichier n'est pas secret et toute personne consultant le dépôt peut le lire. Ne jamais y placer de clé API, mot de passe, note de service réelle, numéro privé ou donnée sensible.
 
 ## Reprise
 - Dépôt : https://github.com/casertalino83-sketch/Senshin-ia-
 - Branche : `android-native`
-- Version du chantier : 1.5.2 / versionCode 28
+- Version du chantier : 1.5.3 / versionCode 29
 - Objectif prioritaire : piloter Senshinia entièrement à la voix, téléphone en poche.
 - Journal de référence détaillé : `.senshinia/CHANGE_LOG.md` ; état courant : `PROJECT_STATUS.md` ; feuille de route : `.senshinia/ROADMAP.md`
 - Android : toujours modifier `android-native`, jamais `main`.
@@ -26,10 +26,10 @@ Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. I
 1. Autoriser microphone et notifications, sélectionner Senshinia comme assistant Android.
 2. Télécharger le modèle Vosk et activer « Écoute locale » ; fermer/réouvrir l'application et vérifier que le mode reste actif.
 3. Écran éteint : dire « Senshin », vérifier ouverture accueil, prise de commande et reprise de l'écoute.
-4. Essayer commandes rondes avec nombres en chiffres et nombres parlés ; tester les rappels ponctuels.
+4. Tester les plannings de ronde à la voix : 45 minutes de 20 h à 8 h du matin, une heure de 8 h à 22 h, avance de 5/10 minutes, alerte à l'heure exacte, arrêt vocal et restauration après redémarrage.
 5. Contrôler AICore/Gemini Nano, téléchargement Wi-Fi et questions de suivi.
 6. Tester confirmation « oui » / « non » sans appeler un numéro d'urgence réel.
-7. Tester double appui des écouteurs. Un raccourci double appui du bouton Marche/Arrêt peut être réservé par HyperOS et n'est pas interceptable par une application normale.
+7. Tester le double appui des écouteurs : vérifier ouverture de Senshinia écran allumé et verrouillé, avec Spotify actif et pendant une conversation. Si l'action retourne dans les paramètres ou ne démarre pas la voix, relever la marque/modèle des écouteurs, Android/HyperOS et le contexte exact du test. Le raccourci du bouton Marche/Arrêt reste une fonction distincte contrôlée par HyperOS.
 
 ## Règles de livraison
 - Vérifier le head exact avant chaque modification.
@@ -240,3 +240,14 @@ Senshinia est un projet vivant à continuer de développer. La mission ne se lim
 10. Maintenir une liste claire des prochaines étapes et des tests réels à effectuer sur le POCO X7 Pro et les accessoires utilisés. Ne jamais présenter une compilation réussie comme une validation matérielle.
 
 Cette directive vaut pour toutes les futures conversations et sessions de développement. Objectif de fond : faire évoluer Senshinia continuellement vers une application complète, cohérente, fiable et réellement utile au quotidien et dans le travail de sécurité, sans perdre l'historique ni les décisions déjà prises.
+
+
+## État de reprise — version 1.5.3 (21 décembre 2026)
+- Dernier commit de code : `dc5d1f21ff833b5ecd29932fd52a45ad7a23c2ef`. Les documents ont été synchronisés après ce commit sur la même branche `android-native`.
+- Build final : GitHub Actions run 207 / ID `50908791141`, succès. Artefact `17484047089`. SHA-256 APK : `487b5fb74fbe3d95b6570ff2702306438fdc28f609d30cc5df5982d36ba8de93`.
+- L'onglet Rondes et sa page ont disparu. La configuration se fait par la voix ; les notes ne sont pas supprimées. Les plages de rondes sont quotidiennes, peuvent traverser minuit, sonnent par défaut à l'heure prévue et s'arrêtent à la commande vocale.
+- Pour régler une avance : « préviens-moi 5 minutes avant chaque ronde » ou « préviens-moi 10 minutes avant ». Pour annuler l'avance : « préviens-moi à l'heure pour les rondes ».
+- Le fichier audio de notification est local (quatre bips). Les notifications peuvent aussi vibrer. L'accès spécial « Alarmes et rappels » peut être requis pour une ponctualité exacte sous Android récent.
+- L'intent `ACTION_VOICE_COMMAND` est déclaré dans le manifeste ; le service casque consomme les relâchements des événements média afin qu'ils ne retombent pas sur le système.
+- **À ne pas considérer comme validé avant essai réel :** double appui avec écouteurs Bluetooth sur POCO X7 Pro/HyperOS, alerte sonore à volume de service, écran verrouillé, mode Ne pas déranger, Spotify et restauration après redémarrage.
+- Run 204 a échoué avant correction de l'import Calendar ; run 205 est passé après la correction ; run 207 est le build final complet et réussi.

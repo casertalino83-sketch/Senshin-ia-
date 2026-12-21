@@ -1,6 +1,6 @@
 # Senshinia — journal détaillé des développements
 
-Dernière mise à jour : 20 décembre 2026.
+Dernière mise à jour : 21 décembre 2026.
 
 ## Règle de continuité pour chaque session de développement
 
@@ -174,3 +174,45 @@ Le dépôt GitHub est public. Ce journal n'est pas secret et ne doit contenir au
 - Préserver confidentialité, traitement local et absence de coûts récurrents ; demander accord avant API payante/distante, nouvelle permission sensible ou changement majeur.
 - Cette mise à jour est documentaire : aucune modification du code applicatif, aucune nouvelle version APK et aucun test matériel ne sont revendiqués.
 - Documents de continuité et feuille de route mis à jour sur `android-native`.
+
+
+## Version 1.5.3 — programmation des rondes à la voix et routage des commandes casque
+
+### Demande utilisateur
+- Retirer la page/onglet Rondes du bas de l'application car elle prend trop de place ; conserver Notes.
+- Pouvoir dire un intervalle (45 minutes, une heure, etc.), une heure de début et une heure de fin, avec prise en charge des missions nocturnes (ex. 20 h → 8 h).
+- Recevoir une notification sonore en quatre bips au moment de la ronde, avec option d'alerte anticipée de 5 ou 10 minutes.
+- Corriger le geste des écouteurs qui ouvrait les paramètres au lieu de Senshinia. Capture de réglages fournie : Senshinia était déjà sélectionnée comme assistant numérique.
+
+### Modifications de code
+- `MainActivity.kt` :
+  - Retrait de `SenshinTab.ROUNDS`, de son entrée de navigation et de la fonction `RoundsPage`. L'écran Notes est conservé.
+  - Ajout d'une configuration de plage : intervalle en minutes, heure de départ, heure de fin. Le calcul du prochain passage gère les périodes qui traversent minuit et les intervalles ancrés à l'heure de début.
+  - Le planning se répète chaque jour jusqu'à la commande vocale d'arrêt (« arrête les rondes », « arrête les rappels » ou équivalent).
+  - Par défaut, notification à l'heure de la ronde. Nouvelle préférence `KEY_ADVANCE_EXPLICIT` pour ne retenir une avance que lorsqu'elle est demandée ; commandes de 5/10 minutes avant et retour à zéro via « préviens-moi à l'heure pour les rondes ».
+  - Utilisation de `AlarmManager.setExactAndAllowWhileIdle` quand l'accès exact est accordé ; sinon repli `setAndAllowWhileIdle` et ouverture de l'écran d'accès spécial Android après information vocale. Restauration du planning au retour dans l'activité et au démarrage Android.
+  - Nouveau canal `senshin_rounds_v2` pour ne pas hériter des réglages de l'ancien canal ; son WAV local à quatre bips, attributs audio `USAGE_ALARM`, vibration en quatre impulsions.
+  - Mise à jour des exemples de commandes et du texte d'aide ; « ouvre les rondes » explique désormais la configuration vocale au lieu d'ouvrir un onglet.
+- `app/src/main/res/raw/round_alert.wav` : nouveau fichier de sonnerie local ; aucune API externe ou donnée réseau ajoutée.
+- `AndroidManifest.xml` : ajout du filtre `android.intent.action.VOICE_COMMAND` avec catégorie DEFAULT sur `MainActivity`. Le code activité reconnaissait déjà cette action. Cela permet au système de résoudre explicitement l'action vocale du casque vers Senshinia lorsque le système la lance sous cette forme.
+- `HeadsetButtonService.kt` : les événements `VOICE_ASSIST`, `MEDIA_NEXT`, `HEADSETHOOK`, `MEDIA_PLAY_PAUSE`, `MEDIA_PLAY` et `MEDIA_PAUSE` sont consommés à l'appui et au relâchement ; retrait des indicateurs MediaSession dépréciés depuis API 26, qui ne contrôlent plus le routage.
+- `app/build.gradle.kts` : version 1.5.3 / versionCode 29.
+
+### Compilation et correction intermédiaire
+- Commit initial du lot : `11659f25ae71dd1ef989f18e6b92ff5b755c0113`, CI run 204 en échec : import `java.util.Calendar` manquant et erreurs en cascade dans le calcul de plage.
+- Commit correctif : `385881050c532133443fb019a234798f327d8271` : ajout Calendar, correction du parseur d'heures (échappement regex et traitement séparé des suffixes matin/soir), suppression des messages dupliqués ; CI run 205 succès.
+- Commit manifeste : `9cf5ab06f5e01ef765633f3362cdb54ea1045156` ; run 206 annulé lors du push suivant.
+- Commit final du code : `dc5d1f21ff833b5ecd29932fd52a45ad7a23c2ef`, ajout du comportement par défaut à l'heure prévue et de la commande de remise à zéro de l'avance.
+- CI final : run 207 / ID `50908791141`, conclusion success. Étapes Build preview APK et Upload artifact réussies ; la release de production est ignorée faute de secrets privés de signature.
+- Artefact `senshin-ia-preview-debug-apk`, ID `17484047089`, ZIP `26 434 316` octets.
+- APK extrait `app-debug.apk`, `53 870 568` octets ; reconnu comme paquet Android ; vérification `unzip -t` sans erreur.
+- SHA-256 APK : `487b5fb74fbe3d95b6570ff2702306438fdc28f609d30cc5df5982d36ba8de93`.
+- Variante preview `fr.senshin.ia.preview`, signée avec la clé de test stable du projet.
+
+### Tests réels restant à faire
+- Sur POCO X7 Pro/HyperOS, vérifier que le double appui des écouteurs ouvre Senshinia au lieu des paramètres, aussi bien écran déverrouillé que verrouillé.
+- Répéter avec Spotify actif, micro éteint/allumé et pendant une conversation ; vérifier aussi que l'appui simple continue de gérer lecture/pause.
+- Vérifier les bips et la vibration à l'heure exacte ; tester un préavis de 5 minutes puis 10 minutes, puis le retour à l'heure exacte.
+- Sur Android 12+, vérifier l'accès spécial « Alarmes et rappels » ; contrôler les notifications autorisées, le volume d'alarme et les réglages de la catégorie Senshinia.
+- Vérifier arrêt par la voix, changement de plage entre deux missions, redémarrage du téléphone et restauration du prochain rappel.
+- Aucune validation physique n'a été effectuée dans cet environnement. La compilation réussie ne prouve pas le routage du casque, l'audibilité du son dans l'environnement de mission ou le comportement HyperOS.

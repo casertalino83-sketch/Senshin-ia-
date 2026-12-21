@@ -1,9 +1,9 @@
 # Senshinia — feuille de route proposée
 
-Statut : proposition de conception à valider avant implémentation.
-Date : 19 décembre 2026.
+Statut : feuille de route vivante ; distinguer les fonctions codées, compilées, testées et validées sur appareil.
+Date : 21 décembre 2026.
 Branche Android native : `android-native`.
-Version de référence précédente : 1.5.0 / versionCode 26. Correctifs compilés : 1.5.1 / versionCode 27 (double appui écouteurs et toggle session), puis 1.5.2 / versionCode 28 (coupure micro persistante y compris Vosk). Tests physiques POCO/écouteurs encore à faire.
+Version de référence : 1.5.3 / versionCode 29. Les versions 1.5.1 (session casque), 1.5.2 (micro OFF persistant) et 1.5.3 (rondes vocales et routage VOICE_COMMAND) sont compilées ; les tests physiques POCO/écouteurs restent à faire.
 
 Cette feuille de route privilégie l'assistant mains libres, une interface minimaliste et des fonctions qui apportent une utilité quotidienne réelle. Elle n'autorise pas à elle seule l'implémentation des nouvelles fonctions : discuter et valider le périmètre avec l'utilisateur d'abord.
 
@@ -210,3 +210,16 @@ Axes permanents à réévaluer :
 - **Qualité technique :** stabilité, démarrage, stockage et sauvegarde, migrations, permissions au bon moment, compatibilité Android/HyperOS, performances, autonomie, tests automatisés et non-régression.
 
 Méthode : à chaque session, identifier les améliorations à plus forte valeur, les classer par priorité, vérifier leur faisabilité et leurs effets secondaires, puis avancer par changements petits et vérifiables. Les idées de cette liste ne sont pas toutes des fonctions déjà disponibles ni une autorisation d'ajouter des services payants ou des permissions sensibles. Valider avec l'utilisateur les choix structurants, les coûts, les échanges de données et les changements qui modifient fortement l'expérience.
+
+
+## Version 1.5.3 — état du chantier rondes et commandes casque
+
+**Statut : implémenté et compilé ; tests matériels en attente.**
+
+- Onglet Rondes et écran dédié retirés ; Notes conservé.
+- Planification vocale avec fréquence, heure de début et heure de fin ; prise en charge des plages de nuit traversant minuit et répétition quotidienne jusqu'à arrêt demandé.
+- Notification sonore locale en quatre bips et vibration ; son à l'heure prévue par défaut, avance facultative de 5/10 minutes et retour à l'heure exacte par commande.
+- Autorisation « Alarmes et rappels » requise sur certains appareils Android récents pour obtenir la précision exacte ; sans elle, le système peut différer l'alarme.
+- Routage de l'action Android `VOICE_COMMAND` vers `MainActivity` déclaré au manifeste ; service casque consomme les key-up des événements pris en charge.
+- CI run 207 réussie pour le commit de code `dc5d1f21ff833b5ecd29932fd52a45ad7a23c2ef`. APK preview artifact `17484047089`, SHA-256 `487b5fb74fbe3d95b6570ff2702306438fdc28f609d30cc5df5982d36ba8de93`.
+- Restant : vérifier sur POCO X7 Pro les gestes réellement émis par les écouteurs, l'ouverture de l'écoute, les bips/vibrations à l'heure, l'avance, l'arrêt et la restauration après redémarrage. Ne pas déclarer la commande casque terminée avant ce test.
