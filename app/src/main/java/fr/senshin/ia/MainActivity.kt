@@ -1133,7 +1133,11 @@ private fun SenshinScreen(context: Context) {
                 command.contains("active les rappels") || command == "lance mes rondes" ||
                 command == "lance les rondes" || command == "démarre mes rondes" ||
                 command == "demarre mes rondes" || command == "active mes rondes" ||
-                command == "commence mes rondes" -> startRounds()
+                command == "commence mes rondes" -> {
+                status = "Pour lancer les rondes, indique aussi les heures de début et de fin de ta mission. Par exemple : « programme mes rondes toutes les 45 minutes de 20 heures à 8 heures du matin »."
+                chat.add(ChatMessage(false, status))
+                speak(status)
+            }
 
             command.contains("arrête les rondes") || command.contains("arrete les rondes") ||
                 command.contains("arrête mes rondes") || command.contains("arrete mes rondes") ||
