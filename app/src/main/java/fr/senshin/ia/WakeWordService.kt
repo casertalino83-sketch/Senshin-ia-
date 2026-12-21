@@ -154,7 +154,7 @@ class WakeWordService : Service() {
             // the decoder toward the wrong phrase ("une chine") instead of hearing the audio.
             // Use n-best alternatives to recover different plausible spellings of the wake word.
             recognizer = Recognizer(model, SAMPLE_RATE.toFloat())
-            recognizer.setMaxAlternatives(7)
+            recognizer.setMaxAlternatives(10)
             val minBuffer = AudioRecord.getMinBufferSize(
                 SAMPLE_RATE,
                 AudioFormat.CHANNEL_IN_MONO,
@@ -333,23 +333,23 @@ class WakeWordService : Service() {
         val normalized = normalizeSpeech(value)
         if (normalized.isBlank()) return false
 
-        // These are direct spellings of the intended name. Keep the match strict so
-        // ordinary conversation or a song lyric cannot wake the phone accidentally.
-        val directNames = setOf(
-            "senshin", "senshine", "senshinia",
-            "shenzhen", "shen zhen"
-        )
-        if (normalized in directNames) return confidence == null || confidence >= 0.25f
+        // Vosk can return the whole utterance (for example "hé Senshin, ouvre Spotify")
+        // rather than the wake word alone. Match the wake word as a token inside that
+        // short utterance, not only when the complete hypothesis equals the name.
+        val tokens = normalized.split(" ").filter { it.isNotBlank() }
+        val directNames = setOf("senshin", "senshine", "senshinia", "shenzhen")
+        if (tokens.any { it in directNames } || normalized.contains("shen zhen")) {
+            return confidence == null || confidence >= 0.25f
+        }
 
-        // Recovery spellings actually observed with the French small model. They need
-        // a stronger decoder score because they are normal French expressions too.
+        // Ambiguous French homophones stay exact-only and require a stronger score.
         val phoneticAliases = setOf(
             "une chine", "sans chien", "saint chien", "sein chien", "ce chien",
             "sens chine", "saint chine", "sans chin", "cinq chiens", "cinq chine",
             "cinq chin", "cent chiens", "s en chine", "s enchaîne", "s en chain",
             "s en chêne", "s en chienne", "ce chin"
         )
-        return normalized in phoneticAliases && confidence != null && confidence >= 0.50f
+        return normalized in phoneticAliases && confidence != null && confidence >= 0.55f
     }
 
     private fun releaseRecorder() {

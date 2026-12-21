@@ -18,7 +18,7 @@ class EmergencyKeyAccessibilityService : AccessibilityService() {
 
     override fun onServiceConnected() {
         super.onServiceConnected()
-        serviceInfo = serviceInfo.apply { flags = flags or FLAG_REQUEST_FILTER_KEY_EVENTS }
+        serviceInfo = serviceInfo.apply { flags = flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS }
         Log.i("SenshinEmergencyKey", "Raccourci Volume + prêt.")
     }
 
@@ -41,7 +41,7 @@ class EmergencyKeyAccessibilityService : AccessibilityService() {
                     handler.postDelayed(trigger, 5_000L)
                 }
             }
-            KeyEvent.ACTION_UP, KeyEvent.ACTION_CANCEL -> resetHold()
+            KeyEvent.ACTION_UP -> resetHold()
         }
         // Do not swallow the volume key: the phone keeps its normal volume behaviour.
         return false
