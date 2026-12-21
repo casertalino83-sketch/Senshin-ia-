@@ -651,7 +651,7 @@ private fun SenshinScreen(context: Context) {
             }
 
             if (targetNumber.filter(Char::isDigit).length < 6) {
-                val spokenNumber = Regex("""\\+?\\d[\\d .()\\-]{5,}\\d""").find(message)?.value
+                val spokenNumber = Regex("""\+?\d[\d .()-]{5,}\d""").find(message)?.value
                 if (!spokenNumber.isNullOrBlank()) {
                     targetNumber = spokenNumber.filter { it.isDigit() || it == '+' }
                     targetLabel = "numéro dicté"
