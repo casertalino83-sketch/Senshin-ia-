@@ -1,6 +1,6 @@
 # Senshinia — état du projet
 
-Dernière mise à jour : 21 décembre 2026
+Dernière mise à jour : 22 décembre 2026
 
 ## Source de vérité
 - Dépôt : https://github.com/casertalino83-sketch/Senshin-ia-
@@ -10,8 +10,8 @@ Dernière mise à jour : 21 décembre 2026
 - Après chaque changement : lancer le workflow Android, lire les journaux, corriger tout échec, vérifier l'APK et actualiser ce fichier ainsi que le README.
 
 ## Dernière version livrée
-- Version : **1.5.4**
-- `versionCode` : **30**
+- Version : **1.5.7**
+- `versionCode` : **33**
 - Variante de test : `fr.senshin.ia.preview`
 - CI : workflow `.github/workflows/android.yml`, déclenché sur chaque push à `android-native`.
 
@@ -275,3 +275,27 @@ Dernière mise à jour : 21 décembre 2026
 ## Prochaines demandes à conserver — non implémentées
 - **Mode urgence** : concevoir d'abord le parcours vocal et le déclencheur manuel par un appui long unique d'environ 5 secondes sur le bouton pause de l'écouteur ; préparer l'envoi automatique de localisation à trois contacts de confiance et le contact du 17. Avant tout code, valider le routage réel du bouton, les permissions sensibles, les conditions d'appel d'urgence, les faux déclenchements et un mode de test sans SMS/appel réel. Ne pas enregistrer les numéros personnels dans le dépôt public.
 - **Planning de travail réutilisable** : calendrier des jours travaillés, site, heures de début/fin et intervalle de ronde. Une commande doit continuer à pouvoir remplacer ponctuellement la plage d'une mission.
+
+
+## Version 1.5.7 — fondation du mode urgence et mot de réveil
+- Version : **1.5.7**, `versionCode 33`, branche `android-native`.
+- Commit de code : `ef9fd4850b3dc784b3f4013e4c3c00252f745735`.
+- GitHub Actions : run 223 / ID `50925738398`, conclusion **success** ; étapes Build preview APK et Upload artifact réussies.
+- Artefact `senshin-ia-preview-debug-apk`, ID `17492325798`, ZIP `26 469 250` octets.
+- APK extrait : `app-debug.apk`, `53 904 721` octets ; reconnu comme paquet Android ; vérification `unzip -t` de l'archive et de l'APK sans erreur.
+- SHA-256 APK : `ef9fa3191076977b466c4d0830a4b941f19f9df4693e0d2a2d9b757c9e8e7f5a`.
+- Package preview : `fr.senshin.ia.preview`, clé de test stable. La release signée de production est ignorée faute de secrets privés de signature.
+- `EmergencySupport.kt` : contacts d'urgence (mère, père, Anna) et contact de test chiffrés AES-GCM localement ; appel via `TelecomManager.placeCall` ; SMS de localisation via `SmsManager` ; scénario silencieux envoie également un SMS au 114.
+- `MainActivity.kt` : « active le mode urgence » lance le vrai scénario vocal sans validation ; configuration des numéros, autorisations, SMS de test et appel de test dans Paramètres.
+- `HeadsetButtonService.kt` : maintien 5 secondes sur pause/play/headset hook détecté ; le simple appui est traité à la relâche, le double appui garde l'ouverture de Senshin, le maintien long déclenche le mode silencieux sans commande Spotify parasite.
+- `EmergencyKeyAccessibilityService.kt` : maintien 5 secondes de Volume + détecté via le filtrage des touches d'accessibilité, en laissant le volume agir normalement. L'utilisateur doit activer le service dans les réglages Accessibilité Android.
+- `PhoneCallSupport.kt` : lorsqu'il reçoit l'appel, Senshinia tente d'activer le haut-parleur et de lire le message français par TTS. Cette lecture n'est pas garantie sur les appels d'urgence : Android peut utiliser son composeur préchargé pour les appels d'urgence, même lorsque Senshinia est l'application Téléphone par défaut.
+- Les annonces vocales en attente expirent après 90 secondes et sont effacées si le lancement d'appel échoue, pour éviter de les rejouer sur un appel ultérieur.
+- Mode test physique : 2 minutes, une seule utilisation ; les maintiens physiques appellent uniquement le contact de test et peuvent lui envoyer un SMS de test. La commande vocale « active le mode urgence » ignore volontairement le mode test et reste toujours le vrai scénario d'urgence. Ne jamais utiliser cette commande pour tester.
+- `WakeWordService.kt` : jusqu'à 10 hypothèses Vosk ; reconnaissance de « Senshin » comme token au sein d'une transcription plus longue. Le modèle reste `vosk-model-small-fr-0.22` ; pas de modèle personnalisé ni d'identification biométrique de la voix.
+- Permissions ajoutées : `SEND_SMS`, `ACCESS_BACKGROUND_LOCATION`. Le parcours de paramètres demande aussi `CALL_PHONE`, le GPS au premier plan et propose l'accès aux réglages pour « Toujours autoriser ».
+- **Limite SMS Android :** `SEND_SMS` est une permission hard-restricted ; le système exige que l'installateur l'autorise explicitement. Le dialogue de permission peut donc être refusé selon la façon dont l'APK est installé. Ne pas supposer que les SMS sont opérationnels avant un essai de réception.
+- **Limite localisation :** sur Android 11+, l'accès en arrière-plan se règle séparément dans les paramètres, avec « Toujours autoriser ». Sans ce droit ou sans GPS/réseau disponible, le message peut partir sans position.
+- **Limite 114 :** le SMS automatique est un signal initial, pas une conversation complète. Le service peut demander d'autres renseignements ; ce chemin ne remplace pas un échange avec le 114.
+- Aucun vrai appel au 17/114 et aucun SMS vers les contacts personnels n'ont été effectués par l'environnement de développement. Aucun test matériel POCO/écouteurs n'a été exécuté.
+- Les tests restants sont décrits dans .senshinia/CONTINUITY.md et .senshinia/CHANGE_LOG.md.

@@ -2,7 +2,7 @@
 
 ## Version
 
-- Version de travail : **1.5.4**
+- Version de travail : **1.5.7**
 - Application de test : `fr.senshin.ia.preview`
 - Nom affiché sous l'icône : **Senshinia**
 - Application de diffusion : `fr.senshin.ia`
@@ -27,6 +27,10 @@ La variante de test conserve le même identifiant et la même clé de signature 
 - Demande du rôle Téléphone par défaut et du rôle Assistant Android.
 - Service d'appel entrant/en cours et pavé numérique.
 - Partage volontaire de la position uniquement à la demande.
+- Mode urgence vocal « active le mode urgence » avec tentative d'appel direct au 17 via TelecomManager, sans confirmation vocale.
+- Déclenchement silencieux par maintien de 5 secondes du bouton pause des écouteurs ou de Volume + du téléphone via un service d'accessibilité facultatif.
+- Trois contacts d'urgence et un contact de test configurables dans les paramètres ; numéros chiffrés localement. Le mode silencieux envoie aussi un SMS au 114.
+- Mode test physique à usage unique de 2 minutes : les maintiens physiques appellent uniquement le contact de test. La commande vocale d'urgence reste toujours le vrai scénario et ne doit jamais servir à tester.
 
 ## Mode réveil vocal local
 
@@ -319,3 +323,17 @@ Voir `.senshinia/ROADMAP.md` pour les fonctions proposées (Spotify, GPS, agenda
 - Retour utilisateur : le geste double appui des écouteurs fonctionne maintenant sur l'appareil après installation de la version précédente.
 - CI run 212, build final de l'APK preview ; voir PROJECT_STATUS.md pour l'empreinte et l'artefact.
 - Mode urgence et planning réutilisable des jours/sites de travail : demandes enregistrées à étudier, pas encore implémentées.
+
+
+## Version 1.5.7 — base du mode urgence et amélioration du mot de réveil
+
+- Paramètres > Mode urgence : configuration des téléphones de maman, papa, Anna et d'un contact de test. Les numéros sont chiffrés localement avec Android Keystore et ne sont pas envoyés au dépôt.
+- Déclenchement vocal : « Senshin, active le mode urgence ». La commande lance une tentative d'appel directe au 17 sans demander de confirmation, et envoie un SMS de localisation aux trois contacts configurés.
+- Déclenchement silencieux : maintien du bouton pause des écouteurs pendant 5 secondes ou de Volume + pendant 5 secondes. Le volume continue de fonctionner normalement ; le raccourci Volume + requiert l'activation manuelle du service d'accessibilité Senshinia.
+- Le scénario silencieux tente aussi d'envoyer un SMS au 114. Le 114 est à utiliser seulement lorsqu'il est réellement impossible de communiquer oralement ou que parler expose à un danger. Le SMS automatique est un signalement initial ; les agents peuvent avoir besoin d'informations supplémentaires.
+- Mode test physique de 2 minutes : il redirige uniquement les maintiens physiques vers le contact de test (SMS et appel vocal), jamais vers le 17 ou le 114. La commande vocale « active le mode urgence » contourne toujours le mode test et lance le vrai scénario. Ne pas utiliser cette commande pour tester.
+- Boutons distincts pour tester le SMS et l'appel vocal avec le contact de test. Les tests ne déclenchent jamais le 17.
+- Les annonces vocales en attente expirent après 90 secondes ; un échec de lancement d'appel efface le message en attente.
+- Mot de réveil : Vosk examine jusqu'à 10 hypothèses et peut reconnaître « Senshin » comme mot à l'intérieur d'une phrase complète. Le modèle reste le petit modèle français générique ; aucune reconnaissance personnalisée de l'identité vocale n'est implémentée.
+- **Limites importantes :** l'appel d'urgence peut être pris en charge par le composeur système préchargé Android ; la lecture TTS de Senshinia dans l'appel au 17 n'est donc pas garantie. Il faut tester le message TTS uniquement sur le contact personnel. L'autorisation SEND_SMS est restreinte par Android et peut être refusée selon le mode d'installation. Pour la position en arrière-plan, choisir « Toujours autoriser » dans les réglages de localisation Android.
+- Build CI réussi ; voir PROJECT_STATUS.md pour l'artefact, l'empreinte et la liste des essais physiques restant à faire.

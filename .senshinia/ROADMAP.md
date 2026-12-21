@@ -3,7 +3,7 @@
 Statut : feuille de route vivante ; distinguer les fonctions codées, compilées, testées et validées sur appareil.
 Date : 21 décembre 2026.
 Branche Android native : `android-native`.
-Version de référence : 1.5.4 / versionCode 30. Les versions 1.5.1 (session casque), 1.5.2 (micro OFF persistant), 1.5.3 (première version des rondes vocales) et 1.5.4 (plage unique sans répétition quotidienne) sont compilées. Le double appui casque est rapporté fonctionnel par l'utilisateur.
+Version de référence : 1.5.7 / versionCode 33. Les versions 1.5.1–1.5.4 sont compilées ; 1.5.5–1.5.7 ajoutent la fondation du mode urgence, l'amélioration de la détection du mot de réveil et les garde-fous de mode test. Le double appui casque est rapporté fonctionnel par l'utilisateur ; les maintiens d'urgence n'ont pas encore été testés sur matériel.
 
 Cette feuille de route privilégie l'assistant mains libres, une interface minimaliste et des fonctions qui apportent une utilité quotidienne réelle. Elle n'autorise pas à elle seule l'implémentation des nouvelles fonctions : discuter et valider le périmètre avec l'utilisateur d'abord.
 
@@ -238,14 +238,27 @@ Méthode : à chaque session, identifier les améliorations à plus forte valeur
 - Retour utilisateur : double appui écouteur fonctionnel sur son appareil après installation de 1.5.3.
 - Tests restants : valider 08–20, 20–08, 07–13 avec pas qui ne tombe pas juste, son/vibration et l'absence de rappel le lendemain.
 
-## Prochaines évolutions demandées — à concevoir, pas encore codées
+## Version 1.5.7 — fondation du mode urgence
 
-### Mode urgence
-- Parcours vocal : « Senshin, active le mode urgence », demande de détails, puis partage de la localisation à trois contacts de confiance et appel du 17 si nécessaire ou si l'utilisateur ne peut pas répondre.
-- Déclencheur discret : un seul appui long d'environ cinq secondes sur le bouton pause des écouteurs, sans combinaison de plusieurs boutons ni parole requise.
-- Avant développement, vérifier les keycodes réellement reçus par le casque, le maintien d'un service média en arrière-plan, les autorisations de localisation/SMS, les restrictions Android sur les appels vers les numéros d'urgence, les cas où aucun réseau/GPS n'est disponible et la prévention des fausses alertes.
-- Prototyper un mode de test qui n'envoie aucun SMS et ne contacte jamais le 17 réellement. Aucune permission sensible supplémentaire ni envoi automatique ne doit être ajouté sans présentation claire et accord explicite.
-- Ne conserver aucun nom, numéro ou détail de contact personnel dans le dépôt public ; la configuration sera locale et chiffrée.
+**Statut : code implémenté et compilé ; validation matérielle et téléphonique non effectuée.**
 
-### Planning de travail réutilisable
-- À planifier plus tard : jours travaillés, site, heures de début/fin, fréquence et nombre de rondes. Les missions ponctuelles doivent rester modifiables par commande vocale.
+- Commande « active le mode urgence » : appel direct au 17 sans validation vocale supplémentaire, puis SMS de localisation aux trois contacts configurés.
+- Mode silencieux : maintien 5 s du bouton pause des écouteurs ou de Volume + du téléphone ; déclenchement d'une tentative d'appel au 17 et SMS aux trois contacts, avec un SMS initial au 114.
+- Contact de test distinct ; SMS test et appel TTS test ; mode test physique de 2 minutes et une seule utilisation. La commande vocale ignore ce mode test et appelle toujours le 17.
+- Contacts saisis dans l'application et chiffrés localement. Aucun numéro de téléphone n'est stocké dans ce dépôt public.
+- Permissions : CALL_PHONE, SEND_SMS, localisation en arrière-plan et service d'accessibilité facultatif. L'utilisateur doit les préparer avant une mission.
+- La permission SEND_SMS est hard-restricted et peut être refusée si l'installateur ne l'a pas allowlistée. L'accès « Toujours autoriser » à la localisation se règle séparément dans Android 11+.
+- Android peut basculer les appels d'urgence vers son composeur préchargé. La lecture TTS par le InCallService Senshinia n'est donc pas garantie pour le 17, même si le message est audible lors d'un appel de test à un numéro personnel.
+- Le SMS 114 est un premier signalement si parler est réellement impossible ou dangereux ; le service peut poser des questions et ce flux n'intègre pas l'échange de suivi. Ne pas promettre un départ des secours sur le seul envoi d'un SMS.
+- CI run 223 réussie, commit de code `ef9fd4850b3dc784b3f4013e4c3c00252f745735`, artefact preview `17492325798`, SHA-256 `ef9fa3191076977b466c4d0830a4b941f19f9df4693e0d2a2d9b757c9e8e7f5a`.
+- Tests matériels obligatoires : SMS test reçu, TTS entendu par le contact, maintien pause et Volume + en mode test, appel réel jamais déclenché en essai, position avec écran verrouillé, wake word dans le bruit. Le code compilé n'est pas un mode urgence certifié.
+
+### Prochaines priorités
+
+1. Fiabiliser davantage le réveil « Senshin » dans le bruit, évaluer un détecteur dédié tout en préservant le traitement local et une bonne autonomie.
+2. Tester la chaîne réelle d'urgence uniquement via le contact de test (pas de 17/114) ; documenter les permissions impossibles ou restrictions du POCO.
+3. Étudier une personnalisation du mot de réveil à la voix, sans la considérer comme une sécurité biométrique.
+4. Construire ensuite un planning de travail réutilisable : jours, site, début/fin, nombre/fréquence des rondes.
+5. Spotify (lancement par nom) reste différé.
+
+

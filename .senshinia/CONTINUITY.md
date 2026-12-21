@@ -1,13 +1,13 @@
 # Senshinia — journal de continuité technique
 
-Dernière mise à jour : 2026-12-21
+Dernière mise à jour : 2026-12-22
 
 Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. Il sert de journal de reprise de l'assistant entre les conversations. Attention : le dépôt GitHub est public, donc ce fichier n'est pas secret et toute personne consultant le dépôt peut le lire. Ne jamais y placer de clé API, mot de passe, note de service réelle, numéro privé ou donnée sensible.
 
 ## Reprise
 - Dépôt : https://github.com/casertalino83-sketch/Senshin-ia-
 - Branche : `android-native`
-- Version du chantier : 1.5.4 / versionCode 30
+- Version du chantier : 1.5.7 / versionCode 33
 - Objectif prioritaire : piloter Senshinia entièrement à la voix, téléphone en poche.
 - Journal de référence détaillé : `.senshinia/CHANGE_LOG.md` ; état courant : `PROJECT_STATUS.md` ; feuille de route : `.senshinia/ROADMAP.md`
 - Android : toujours modifier `android-native`, jamais `main`.
@@ -29,7 +29,12 @@ Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. I
 4. Vérifier les plannings d'une seule mission : 45 minutes de 20 h à 8 h, une heure de 8 h à 22 h, 50 minutes de 7 h à 13 h avec dernière alerte forcée à 13 h, avance de 5/10 minutes sur les rondes intermédiaires, puis arrêt à l'heure de fin sans rappel le lendemain.
 5. Contrôler AICore/Gemini Nano, téléchargement Wi-Fi et questions de suivi.
 6. Tester confirmation « oui » / « non » sans appeler un numéro d'urgence réel.
-7. Retour utilisateur après installation : le déclenchement par les écouteurs fonctionne enfin sur son appareil. Ne pas présenter ce retour comme une validation de la CI. Si une régression apparaît, relever la marque/modèle des écouteurs, Android/HyperOS et le contexte. Le long appui d'urgence sur pause reste à concevoir et à valider séparément.
+7. Retour utilisateur après installation : le double appui des écouteurs ouvre Senshin sur son appareil. Pour 1.5.7, vérifier séparément le maintien de 5 secondes sur le bouton pause, le maintien Volume + de 5 secondes (service d'accessibilité à activer), le simple appui Spotify et le double appui Senshin.
+8. Configurer les numéros de maman, papa, Anna et un contact de test directement sur l'appareil ; ne jamais écrire ces numéros dans GitHub.
+9. Préparer les autorisations avant la mission : CALL_PHONE ; SEND_SMS si Android permet de l'accorder ; localisation au premier plan puis « Toujours autoriser » ; activer « Senshinia — bouton d'urgence » dans Accessibilité.
+10. Tester le SMS de test vers le contact test et vérifier la réception. Tester l'appel vocal vers le contact de test et demander si le message TTS complet est bien audible dans l'appel.
+11. Armer le mode test physique pendant 2 minutes, puis tester séparément pause 5 secondes et Volume + 5 secondes. Chaque déclenchement physique doit appeler uniquement le contact de test. Le mode test ne s'applique pas à la commande vocale.
+12. **Ne jamais tester en disant « active le mode urgence » : cette commande appelle réellement le 17. Ne pas appeler le 17 ou le 114 pour tester.** Aucun appel réel ni SMS personnel n'a été effectué par l'environnement de développement.
 
 ## Règles de livraison
 - Vérifier le head exact avant chaque modification.
@@ -261,3 +266,18 @@ Cette directive vaut pour toutes les futures conversations et sessions de dével
 - Retour utilisateur : double appui écouteur fonctionnel sur son appareil après installation de la version précédente.
 - **Demande à concevoir avant implémentation :** mode urgence vocal et manuel par appui long unique d'environ 5 secondes sur pause ; SMS de localisation à trois contacts de confiance et contact du 17. Il faudra valider le comportement Android/écouteurs, les rôles et permissions sensibles, les restrictions d'appels d'urgence, un protocole anti-erreur et un test sans communication réelle. Ne pas inscrire numéros privés dans le dépôt public.
 - **Backlog suivant :** planning de travail réutilisable avec jours travaillés, site, début/fin de service et fréquence des rondes. Non implémenté.
+
+
+## État de reprise — version 1.5.7 (22 décembre 2026)
+- Dernier commit de code : `ef9fd4850b3dc784b3f4013e4c3c00252f745735`, version 1.5.7 / versionCode 33.
+- CI run 223 / ID `50925738398` : succès. Artefact `17492325798`. APK SHA-256 : `ef9fa3191076977b466c4d0830a4b941f19f9df4693e0d2a2d9b757c9e8e7f5a`.
+- Mode urgence codé : commande vocale déclenche le vrai appel au 17 sans confirmation ; maintien physique 5 s du bouton pause ou de Volume + déclenche le scénario silencieux ; SMS de localisation aux trois proches configurés ; SMS au 114 dans le scénario silencieux.
+- Le mode test physique est limité à 2 minutes et une seule utilisation, et redirige uniquement le maintien physique vers le contact de test. La commande vocale ignore le mode test et appelle le 17. Ne jamais utiliser la commande vocale comme test.
+- Les coordonnées des proches et du contact de test sont stockées chiffrées sur l'appareil, jamais dans le dépôt. Aucun numéro privé n'a été ajouté au Git.
+- Les boutons de préparation demandent CALL_PHONE et SEND_SMS, donnent accès à la localisation et ouvrent les paramètres pour autoriser « Toujours ». SEND_SMS peut rester inaccessible si l'installateur n'a pas allowlisté la permission ; il faut vérifier sur l'appareil.
+- Android utilise toujours son composeur préchargé pour les appels d'urgence. L'annonce TTS via InCallService peut donc ne pas être exécutée/entendue sur un appel au 17. Test du message uniquement via un contact personnel ; même ce test ne garantit pas la route d'urgence système.
+- Les annonces TTS en attente expirent après 90 s.
+- Mot de réveil amélioré : Vosk jusqu'à 10 hypothèses, recherche du token Senshin dans les transcriptions plus longues. Le petit modèle français reste générique et doit être testé dans le bruit ; aucune personnalisation vocale ou identification du locuteur n'est implémentée.
+- **Essais POCO X7 Pro/HyperOS à faire avant usage réel :** autorisations ; position écran verrouillé ; SMS test reçu ; appel de test et confirmation du TTS entendu ; pause 5 s et Volume + 5 s en mode test ; double appui et appui simple Spotify ; mot de réveil seul et dans une phrase en environnement calme/bruyant.
+- La transmission d'un SMS au 114 est un premier signalement si parler est réellement impossible/dangereux ; les régulateurs peuvent demander des informations complémentaires, ce qui n'est pas automatisé par Senshinia.
+- Backlog : fiabilisation spécialisée du mot de réveil ; étude de personnalisation à la voix sans biométrie intrusive ; planning de travail réutilisable des jours/sites ; Spotify.

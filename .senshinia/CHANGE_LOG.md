@@ -1,6 +1,6 @@
 # Senshinia — journal détaillé des développements
 
-Dernière mise à jour : 21 décembre 2026.
+Dernière mise à jour : 22 décembre 2026.
 
 ## Règle de continuité pour chaque session de développement
 
@@ -263,3 +263,77 @@ Le dépôt GitHub est public. Ce journal n'est pas secret et ne doit contenir au
 ### Demandes suivantes enregistrées, non implémentées
 - Concevoir un mode urgence avec démarrage vocal et appui long unique d'environ cinq secondes sur le bouton pause des écouteurs. Objectif utilisateur : partage de la localisation vers trois contacts de confiance et contact du 17 même sans possibilité de parler. Étudier d'abord la compatibilité des key events, permissions de SMS/localisation, rôle Téléphone, appel d'urgence via Android, réseau indisponible, anti-faux déclenchement et mode de test sans SMS/appel réel. Ne pas stocker de numéros personnels dans le dépôt public.
 - Étudier ensuite un planning réutilisable des jours travaillés et sites, avec début/fin de service et fréquence des rondes.
+
+
+## Version 1.5.5–1.5.7 — mode urgence, déclencheurs physiques et réveil vocal
+
+### Demande utilisateur
+- Déclencheur vocal sans deuxième validation : « Senshin, active le mode urgence ».
+- Déclenchement silencieux par maintien simple de cinq secondes du bouton pause des écouteurs ou de Volume + du POCO, sans combinaison.
+- Appel direct au 17, envoi de la position à trois proches (mère, père, Anna), message vocal à l'opérateur si possible, mode test vers un contact personnel.
+- Reconnaissance plus fiable de « Senshin » dans le bruit et dans une phrase entière.
+
+### Implémentation
+- `EmergencySupport.kt` :
+  - Enregistrement local chiffré AES-GCM des trois contacts de confiance et d'un contact de test.
+  - Appel via `TelecomManager.placeCall` vers le 17 sans confirmation vocale ; le téléphone doit rester le composeur par défaut et la permission d'appel doit être accordée.
+  - SMS aux trois proches avec lien Google Maps, coordonnées, précision GPS et statut honnête de la tentative d'appel.
+  - Dans le scénario silencieux, envoi d'un SMS au 114 en plus du 17 et des trois proches.
+  - Test SMS et appel test avec message TTS clairement marqué comme test, vers le contact personnel distinct.
+  - Mode test physique à usage unique de 2 minutes ; les maintiens physiques contactent seulement le numéro test. La commande vocale réelle ignore toujours le mode test et appelle le 17. Cela évite de détourner un vrai appel vocal au 17 pendant une fenêtre de test.
+  - Le message vocal en attente est horodaté, expire après 90 secondes et est effacé si TelecomManager refuse le lancement de l'appel.
+  - Les annonces TTS sont françaises et courtes : elles identifient Senshinia comme assistant automatique, annoncent l'alerte, précisent l'impossibilité de parler dans le scénario silencieux et demandent à l'opérateur de vérifier/poser des questions.
+- `MainActivity.kt` :
+  - « active/déclenche/lance le mode urgence » est détecté avant les confirmations d'appel normales et déclenche le mode vocal réel.
+  - Paramètres : saisie des 3 numéros et du numéro test, bouton test SMS, bouton appel/TTS test, activation temporaire du mode test physique, lien vers Accessibilité, préparation des permissions d'appel/SMS/GPS et ouverture des réglages de localisation.
+- `HeadsetButtonService.kt` :
+  - Mesure du maintien de 5 secondes sur les événements HEADSETHOOK / MEDIA_PLAY_PAUSE / MEDIA_PAUSE / MEDIA_PLAY.
+  - Le simple appui est transmis au lecteur à la relâche ; deux relâchements rapprochés ouvrent Senshin ; un maintien de 5 secondes déclenche le mode silencieux et annule le geste simple/double. Objectif : ne pas lancer une commande Spotify parasite au cours du maintien.
+- `EmergencyKeyAccessibilityService.kt` :
+  - Détecte le maintien de Volume + pendant 5 secondes avec `FLAG_REQUEST_FILTER_KEY_EVENTS`.
+  - Laisse le Volume + agir normalement ; le service ne lit pas le contenu des fenêtres.
+  - L'utilisateur doit activer manuellement ce service depuis les réglages Accessibilité ; un autre service pouvant filtrer les touches peut entrer en conflit.
+- `PhoneCallSupport.kt` :
+  - Si Senshinia reçoit l'événement d'appel actif dans son InCallService, elle tente de passer sur haut-parleur et de jouer le message TTS avec les attributs de communication vocale.
+  - **Limite Android critique :** la documentation Android précise que le composeur préchargé est toujours utilisé pour les appels d'urgence, même si l'application tierce a le rôle Téléphone par défaut. La disponibilité du InCallService Senshinia et l'audibilité du TTS dans le flux montant du 17 ne peuvent donc pas être garanties. Un appel de test au contact personnel peut vérifier le moteur TTS et l'accoustique locale, mais pas garantir le routage d'urgence système.
+- `WakeWordService.kt` :
+  - Passe de 7 à 10 alternatives Vosk.
+  - Le matcher reconnaît le mot « Senshin » comme token d'une transcription plus longue, plutôt que d'exiger que le résultat entier soit uniquement ce mot. Les homophones ambigus gardent un seuil de confiance plus élevé.
+  - Modèle toujours générique `vosk-model-small-fr-0.22`. Pas d'entraînement personnalisé, de modèle dédié ni d'identification biométrique de l'utilisateur.
+
+### Permissions et sécurité
+- `AndroidManifest.xml` ajoute `SEND_SMS` et `ACCESS_BACKGROUND_LOCATION`, et déclare le service d'accessibilité.
+- `SEND_SMS` est une permission Android hard-restricted : l'installateur sur l'appareil doit l'autoriser explicitement ; le dialogue runtime peut être refusé si l'installateur de l'APK ne l'a pas allowlistée. Tester l'autorisation sur le POCO et ne jamais supposer que les SMS partent.
+- Android 11+ demande de régler séparément la localisation en arrière-plan via « Toujours autoriser » après l'accès GPS au premier plan. Si l'accès est absent, le SMS indique que la position n'est pas disponible.
+- Le SMS 114 est approprié seulement si la personne est réellement dans l'incapacité de communiquer oralement ou si parler l'expose à un danger. Le 114 peut demander des renseignements complémentaires ; ce SMS unique constitue un premier signalement, pas une régulation complète.
+- Aucun numéro de téléphone de membre de famille ni de contact test n'a été enregistré dans le dépôt GitHub.
+- Aucun vrai appel au 17/114 ni SMS personnel n'a été effectué pendant le développement. Aucun essai matériel POCO/HyperOS n'a été réalisé par la CI.
+- La commande vocale réelle appelle le 17 même si le mode test physique est armé. Pour vérifier le message TTS, utiliser le bouton « Tester l'appel et le message vocal » vers le contact personnel, jamais « active le mode urgence ».
+
+### Historique de compilation
+- Première fondation SOS : commit `a6ce4aea86e2550f3d453b0aadd253ec3720b7e3`, run 214 en échec (constante accessibility, ACTION_CANCEL invalide et helpers AES privés).
+- Correctifs principaux et routage : commits `1a7645ed7760a8f4b4b3aae7cda09976f68dd84e`, `7b0db6a8f2b3f69c8205d4d6857ea76d4cea1084`, `88be49d8e812948d6917cfa0388d2ae831a0a6cc`, `699d0dcc5a697d0dbb92cad92f7d3515fbfcea1d`, `af91a43ef05d11bdfbefa61e5e46b2402beb2ceb`, `a5411bf808f2fc79936b58bc5743690a5f47a035`, `fc7b48a5367e2fe5be0927cc9105dd16575d7e5a`, `e7d597080714dc5ed5b31933c2edb18897aaf76d`.
+- Commit final 1.5.7 : `ef9fd4850b3dc784b3f4013e4c3c00252f745735`.
+- GitHub Actions run 223 / ID `50925738398` : conclusion **success**, Build preview APK et Upload artifact réussis.
+- Artefact `senshin-ia-preview-debug-apk`, ID `17492325798`, ZIP `26 469 250` octets.
+- APK extrait `app-debug.apk`, `53 904 721` octets ; reconnu comme APK Android ; tests `unzip -t` sur ZIP et APK sans erreur.
+- SHA-256 APK : `ef9fa3191076977b466c4d0830a4b941f19f9df4693e0d2a2d9b757c9e8e7f5a`.
+- Package preview `fr.senshin.ia.preview`, clé stable de test ; release signée de production ignorée faute de secrets privés de signature.
+- Version 1.5.7 / versionCode 33.
+
+### Essais matériels requis avant usage réel
+1. Autoriser les appels sortants et vérifier que Senshinia reste le composeur par défaut.
+2. Vérifier si Android accorde SEND_SMS à cette installation ; envoyer un SMS de test au seul contact test et confirmer sa réception.
+3. Autoriser GPS au premier plan puis « Toujours autoriser » ; vérifier une position récente lorsque l'app est verrouillée.
+4. Activer « Senshinia — bouton d'urgence » dans Accessibilité.
+5. Appeler le contact test via « Tester l'appel et le message vocal » et faire confirmer que tout le script est entendu. Cela ne prouve pas le fonctionnement du flux audio sur un appel d'urgence.
+6. Armer le mode test pendant 2 minutes ; tester séparément pause 5 s et Volume + 5 s. Vérifier que le contact test seul est appelé et qu'aucun 17/114 n'est contacté.
+7. Tester appui simple Spotify, double appui Senshin, maintien long, micro OFF, écran verrouillé et restrictions batterie HyperOS.
+8. Tester le mot de réveil seul et dans une phrase, en environnement calme et bruyant ; relever faux réveils et mots manqués.
+9. Ne jamais appeler le 17 ou le 114 pour tester ; aucun test matériel n'est revendiqué tant que l'utilisateur n'a pas effectué ces vérifications.
+
+### Prochaines évolutions
+- Entraînement/détection locale dédiée pour « Senshin » et robustesse au bruit, sans promettre une précision Siri/Google avant mesures.
+- Étudier une adaptation à la voix de l'utilisateur sans transformer la reconnaissance en contrôle biométrique intrusif.
+- Planning de travail réutilisable jours/sites/horaires/fréquence des rondes.
+- Spotify : lecture directe d'un titre/artiste/playlist par nom.
