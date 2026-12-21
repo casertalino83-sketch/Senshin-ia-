@@ -48,6 +48,7 @@ import androidx.core.content.ContextCompat
 import org.json.JSONArray
 import org.json.JSONObject
 import java.text.SimpleDateFormat
+import java.util.Calendar
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.TimeUnit
@@ -497,7 +498,6 @@ private fun SenshinScreen(context: Context) {
         val startText = formatDayMinute(startMinute)
         val endText = formatDayMinute(endMinute)
         status = "Rappels programmés toutes les $interval minutes, de $startText à $endText, avec une alerte $advance minute(s) avant. Le planning se répète chaque jour jusqu'à ce que tu l'arrêtes."
-        chat.add(ChatMessage(false, status))
         val alarmManager = context.getSystemService(AlarmManager::class.java)
         val exactAllowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
             alarmManager?.canScheduleExactAlarms() == true
@@ -649,9 +649,9 @@ private fun SenshinScreen(context: Context) {
         val roundInterval = roundIntervalMarker?.let {
             extractDurationMinutes(command.substring(it.range.last + 1))
         }
-        val isWindowedRoundRequest = roundInterval != null && roundRange != null &&
+        if (roundInterval != null && roundRange != null &&
             (command.contains("ronde") || command.contains("rondes") || command.contains("rappel"))
-        if (isWindowedRoundRequest) {
+        ) {
             if (roundInterval !in 1..1440) {
                 status = "L'intervalle de ronde doit être compris entre 1 minute et 24 heures."
                 chat.add(ChatMessage(false, status))
@@ -2536,20 +2536,19 @@ private data class RoundTimeRange(val startMinute: Int, val endMinute: Int)
 
 private fun parseRoundTimeRange(command: String): RoundTimeRange? {
     val normalized = normalizeContactName(command)
-    val pattern = Regex("""(?<!\\d)(\\d{1,2})\\s*(?:h\\s*(\\d{2})?|heures?(?:\\s+(\\d{1,2}))?)\\b""")
+    val pattern = Regex("""(?<!\d)(\d{1,2})\s*(?:h\s*(\d{2})?|heures?(?:\s+(\d{1,2}))?)\b""")
     val matches = pattern.findAll(normalized).take(3).toList()
     if (matches.size < 2) return null
 
-    fun parseTime(match: MatchResult): Int? {
+    fun parseTime(match: MatchResult, nextTimeStart: Int): Int? {
         var hour = match.groupValues[1].toIntOrNull() ?: return null
         val minute = match.groupValues[2].takeIf { it.isNotBlank() }?.toIntOrNull()
             ?: match.groupValues[3].takeIf { it.isNotBlank() }?.toIntOrNull()
             ?: 0
         if (hour !in 0..23 || minute !in 0..59) return null
-        val suffix = normalized.substring(
-            (match.range.last + 1).coerceAtMost(normalized.length),
-            (match.range.last + 22).coerceAtMost(normalized.length)
-        )
+        val suffixStart = (match.range.last + 1).coerceAtMost(normalized.length)
+        val suffixEnd = minOf(normalized.length, match.range.last + 22, nextTimeStart)
+        val suffix = normalized.substring(suffixStart, suffixEnd)
         if ((suffix.contains("soir") || suffix.contains("apres midi")) && hour in 1..11) hour += 12
         if (suffix.contains("matin") && hour == 12) hour = 0
         if (suffix.contains("minuit")) hour = 0
@@ -2557,15 +2556,10 @@ private fun parseRoundTimeRange(command: String): RoundTimeRange? {
         return hour * 60 + minute
     }
 
-    val start = parseTime(matches[0]) ?: return null
-    val end = parseTime(matches[1]) ?: return null
+    val start = parseTime(matches[0], matches[1].range.first) ?: return null
+    val end = parseTime(matches[1], normalized.length) ?: return null
     if (start == end) return null
     return RoundTimeRange(start, end)
-}
-
-private fun extractRoundIntervalMinutes(command: String): Int? {
-    val marker = Regex("""\\b(?:toutes les|tous les|chaque)\\b""").find(command) ?: return null
-    return extractDurationMinutes(command.substring(marker.range.last + 1))
 }
 
 private fun formatDayMinute(minutes: Int): String =

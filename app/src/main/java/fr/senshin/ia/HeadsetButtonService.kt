@@ -78,8 +78,6 @@ class HeadsetButtonService : Service() {
         )
         val session = MediaSession(this, "SenshiniaHeadsetButtons")
         session.setSessionActivity(openApp)
-        @Suppress("DEPRECATION")
-        session.setFlags(MediaSession.FLAG_HANDLES_MEDIA_BUTTONS or MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS)
         session.setCallback(object : MediaSession.Callback() {
             override fun onMediaButtonEvent(mediaButtonIntent: Intent): Boolean {
                 if (mediaButtonIntent.action != Intent.ACTION_MEDIA_BUTTON) {
