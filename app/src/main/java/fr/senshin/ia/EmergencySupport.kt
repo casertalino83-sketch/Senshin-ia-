@@ -5,6 +5,7 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
@@ -66,7 +67,6 @@ internal object EmergencySupport {
     private const val SECURE_PREFS = "senshin_secure_local"
     private const val CONFIG_KEY = "emergency_contacts_gcm"
     private const val NORMAL_PREFS = "senshin_local_data"
-    private const val TEST_MODE_UNTIL = "emergency_test_mode_until"
     private const val LAST_TRIGGER_AT = "emergency_last_trigger_at"
     private const val PENDING_CALL_NUMBER = "emergency_pending_call_number"
     private const val PENDING_ANNOUNCEMENT = "emergency_pending_announcement"
@@ -74,10 +74,20 @@ internal object EmergencySupport {
     private const val PENDING_ANNOUNCEMENT_TTL_MS = 90_000L
     private const val CHANNEL_ID = "senshin_emergency_status"
     private const val NOTIFICATION_ID = 2790
-    private const val TEST_DURATION_MS = 2 * 60 * 1000L
+    private const val ONE_SHOT_TEST_WINDOW_MS = 60_000L
     private const val DUPLICATE_GUARD_MS = 30_000L
     private const val SILENT_HELP_NUMBER = "114"
     private val emergencyNumbers = setOf("15", "17", "18", "112", "114", "115", "119", "191", "196")
+
+    private data class ArmedPhysicalTest(
+        val number: String,
+        val label: String,
+        val armedAt: Long
+    )
+
+    // Deliberately process-memory only: it is never persisted and cannot survive
+    // app process death, restart, or package update.
+    @Volatile private var armedPhysicalTest: ArmedPhysicalTest? = null
 
     fun loadConfig(context: Context): EmergencyContactsConfig {
         val encrypted = context.getSharedPreferences(SECURE_PREFS, Context.MODE_PRIVATE).getString(CONFIG_KEY, null)
@@ -116,25 +126,71 @@ internal object EmergencySupport {
         return true
     }
 
-    fun isTestModeArmed(context: Context): Boolean {
-        val prefs = context.getSharedPreferences(NORMAL_PREFS, Context.MODE_PRIVATE)
-        val until = prefs.getLong(TEST_MODE_UNTIL, 0L)
-        if (until <= System.currentTimeMillis()) {
-            prefs.edit().remove(TEST_MODE_UNTIL).apply()
+    fun armOneShotPhysicalTest(context: Context, number: String, label: String): Boolean {
+        val safeNumber = cleanNumber(number)
+        if (safeNumber.filter(Char::isDigit).length < 6 || safeNumber in emergencyNumbers) {
+            notify(context, "Test refusé", "Choisis un numéro personnel valide, différent du 15, 17, 18, 112 et des autres numéros d'urgence.")
             return false
         }
+        armedPhysicalTest = ArmedPhysicalTest(safeNumber, label.ifBlank { "contact choisi" }, System.currentTimeMillis())
+        notify(
+            context,
+            "TEST PHYSIQUE ARMÉ — UNE FOIS",
+            "Pendant une minute, le prochain maintien de cinq secondes appellera uniquement $label. Aucun secours ne sera contacté. Le test se désarme après ce geste."
+        )
         return true
     }
 
-    fun armTestMode(context: Context): Long {
-        val until = System.currentTimeMillis() + TEST_DURATION_MS
-        context.getSharedPreferences(NORMAL_PREFS, Context.MODE_PRIVATE).edit().putLong(TEST_MODE_UNTIL, until).apply()
-        notify(context, "MODE TEST ACTIF", "Pendant deux minutes, les maintiens physiques appellent uniquement le contact de test, jamais les secours.")
-        return until
+    fun disarmOneShotPhysicalTest() {
+        armedPhysicalTest = null
     }
 
-    fun disarmTestMode(context: Context) {
-        context.getSharedPreferences(NORMAL_PREFS, Context.MODE_PRIVATE).edit().remove(TEST_MODE_UNTIL).apply()
+    fun isOneShotPhysicalTestArmed(): Boolean {
+        val state = armedPhysicalTest ?: return false
+        return System.currentTimeMillis() - state.armedAt <= ONE_SHOT_TEST_WINDOW_MS
+    }
+
+    private fun consumeOneShotPhysicalTest(): ArmedPhysicalTest? {
+        val state = armedPhysicalTest ?: return null
+        armedPhysicalTest = null
+        return state.takeIf { System.currentTimeMillis() - it.armedAt <= ONE_SHOT_TEST_WINDOW_MS }
+    }
+
+    fun isEmergencyKeyServiceEnabled(context: Context): Boolean {
+        val enabled = Settings.Secure.getString(
+            context.contentResolver,
+            Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES
+        ).orEmpty()
+        val expected = ComponentName(context, EmergencyKeyAccessibilityService::class.java).flattenToString()
+        return enabled.split(':').any { it.equals(expected, ignoreCase = true) }
+    }
+
+    /**
+     * Try to open the exact Senshinia accessibility-service detail page first.
+     * Some Android/Samsung builds do not expose that deep link; fall back to the
+     * general accessibility list and provide a clear in-app instruction.
+     */
+    fun openEmergencyKeyAccessibilitySettings(context: Context): Boolean {
+        val component = ComponentName(context, EmergencyKeyAccessibilityService::class.java)
+        return try {
+            val detail = Intent("android.settings.ACCESSIBILITY_DETAILS_SETTINGS")
+                .putExtra(Intent.EXTRA_COMPONENT_NAME, component.flattenToString())
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(detail)
+            true
+        } catch (detailError: Exception) {
+            Log.w(TAG, "Écran direct du service indisponible ; ouverture de la liste d'accessibilité.", detailError)
+            try {
+                context.startActivity(
+                    Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+                false
+            } catch (listError: Exception) {
+                Log.e(TAG, "Impossible d'ouvrir les réglages d'accessibilité.", listError)
+                false
+            }
+        }
     }
 
     fun testSms(context: Context): Boolean {
@@ -157,17 +213,37 @@ internal object EmergencySupport {
     }
 
     fun triggerVoiceEmergency(context: Context) {
-        // A spoken emergency command always remains a real emergency call.
-        // Test mode is deliberately restricted to physical-button dry runs.
-        disarmTestMode(context)
-        trigger(context, silent = false, source = "commande vocale", allowTestMode = false)
+        // A real spoken emergency always cancels any test and contacts the real service.
+        disarmOneShotPhysicalTest()
+        trigger(context, silent = false, source = "commande vocale")
     }
 
     fun triggerSilentEmergency(context: Context, source: String) {
-        trigger(context, silent = true, source = source, allowTestMode = true)
+        val test = consumeOneShotPhysicalTest()
+        if (test != null) {
+            val smsSent = sendSms(
+                context,
+                test.number,
+                "TEST SENSHINIA : le maintien physique de cinq secondes a été détecté. Ceci est uniquement un test. Aucun secours n'a été contacté."
+            )
+            queueAnnouncement(
+                context,
+                test.number,
+                "TEST TECHNIQUE SENSHINIA. Le maintien physique de cinq secondes a été détecté sur $source. Ceci est uniquement un test. Aucun secours n'est contacté. Merci de confirmer que vous entendez ce message."
+            )
+            val callStarted = placeCall(context, test.number)
+            notify(
+                context,
+                "Test physique consommé",
+                if (callStarted) "Un seul appel de test a été lancé vers ${test.label}. SMS remis à Android : $smsSent. Le mode test est maintenant désarmé."
+                else "L'appel de test vers ${test.label} n'a pas été lancé. Le mode test est maintenant désarmé. Redemande un test pour réessayer."
+            )
+            return
+        }
+        trigger(context, silent = true, source = source)
     }
 
-    private fun trigger(context: Context, silent: Boolean, source: String, allowTestMode: Boolean) {
+    private fun trigger(context: Context, silent: Boolean, source: String) {
         val prefs = context.getSharedPreferences(NORMAL_PREFS, Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
         if (now - prefs.getLong(LAST_TRIGGER_AT, 0L) < DUPLICATE_GUARD_MS) {
@@ -176,20 +252,6 @@ internal object EmergencySupport {
         }
         prefs.edit().putLong(LAST_TRIGGER_AT, now).apply()
         val config = loadConfig(context)
-
-        if (allowTestMode && isTestModeArmed(context)) {
-            disarmTestMode(context)
-            val testNumber = cleanNumber(config.testPhone)
-            if (testNumber.isBlank() || testNumber in emergencyNumbers) {
-                notify(context, "Test SOS non exécuté", "Ajoute d'abord un contact de test non urgent dans Paramètres.")
-                return
-            }
-            sendSms(context, testNumber, "TEST SENSHINIA : le bouton d'urgence a été actionné. Ceci est uniquement un test, aucun secours n'est contacté.")
-            queueAnnouncement(context, testNumber, "TEST TECHNIQUE SENSHINIA. Le déclencheur physique d'urgence a été détecté. Ceci est uniquement un test. Aucun secours n'est contacté.")
-            placeCall(context, testNumber)
-            notify(context, "Test du bouton détecté", "Appel de test lancé vers le contact enregistré. Aucun numéro de secours n'a été appelé.")
-            return
-        }
 
         val script = if (silent) {
             "Bonjour. Ceci est un message automatique de Senshinia. Une alerte d'urgence silencieuse vient d'être déclenchée par un maintien prolongé du bouton. La personne utilisant ce téléphone ne peut actuellement pas parler ni utiliser son téléphone. Je n'ai pas d'autres informations fiables sur la situation. Merci de vérifier cette alerte et d'envoyer une équipe si nécessaire. Je reste en ligne."
@@ -480,7 +542,7 @@ internal fun EmergencySettingsCard(context: Context) {
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                 modifier = Modifier.fillMaxWidth()
             )
-            Text("Contact distinct pour tester l'appel vocal et les SMS sans appeler les secours.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            Text("Pour tester les boutons à la voix : dis « Senshinia, faisons un mode test d'urgence ». Senshinia te demandera qui appeler. Le test ne sera armé que pour un seul maintien physique et ne sera jamais mémorisé après fermeture ou mise à jour.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             OutlinedTextField(
                 value = testName, onValueChange = { testName = it },
                 label = { Text("Nom du contact de test") }, singleLine = true,
@@ -568,29 +630,36 @@ internal fun EmergencySettingsCard(context: Context) {
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Tester l'appel et le message vocal") }
 
-            OutlinedButton(
-                onClick = {
-                    if (testPhone.filter { it.isDigit() }.length < 6) {
-                        status = "Enregistre d'abord un numéro de test personnel."
-                    } else {
-                        EmergencySupport.armTestMode(context)
-                        status = "Mode test des boutons armé pour 2 minutes. Le prochain maintien de cinq secondes appellera uniquement le contact de test."
-                    }
-                },
-                enabled = testPhone.filter { it.isDigit() }.length >= 6,
-                modifier = Modifier.fillMaxWidth()
-            ) { Text("Tester les boutons pendant 2 minutes — sans secours") }
+            Text(
+                if (EmergencySupport.isEmergencyKeyServiceEnabled(context))
+                    "Bouton Volume + : service d'accessibilité activé."
+                else
+                    "Bouton Volume + : service d'accessibilité à activer manuellement dans Android.",
+                color = if (EmergencySupport.isEmergencyKeyServiceEnabled(context)) Color(0xFF42C982) else Color(0xFFFFC46B),
+                style = MaterialTheme.typography.bodySmall
+            )
 
             OutlinedButton(
                 onClick = {
-                    try {
-                        context.startActivity(Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                    } catch (_: Exception) {
-                        status = "Impossible d'ouvrir les réglages d'accessibilité Android."
+                    val openedDirectly = EmergencySupport.openEmergencyKeyAccessibilitySettings(context)
+                    status = if (openedDirectly) {
+                        "Écran Senshinia — bouton d'urgence ouvert. Active « Utiliser le service », puis confirme. Android exige cette validation manuelle."
+                    } else {
+                        "Dans Accessibilité > Applications installées, ouvre « Senshinia — bouton d'urgence », active « Utiliser le service », puis confirme. Reviens ici et vérifie l'activation."
                     }
                 },
                 modifier = Modifier.fillMaxWidth()
-            ) { Text("Activer le bouton Volume + pendant 5 secondes") }
+            ) { Text(if (EmergencySupport.isEmergencyKeyServiceEnabled(context)) "Modifier le service Volume +" else "Activer Volume + — Senshinia") }
+
+            OutlinedButton(
+                onClick = {
+                    status = if (EmergencySupport.isEmergencyKeyServiceEnabled(context))
+                        "Le service Volume + est actif. Le maintien de cinq secondes est configuré."
+                    else
+                        "Le service Volume + n'est pas activé. Ouvre Accessibilité > Applications installées > Senshinia — bouton d'urgence, puis active « Utiliser le service »."
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Vérifier l'activation de Volume +") }
 
             OutlinedButton(
                 onClick = {
@@ -607,12 +676,12 @@ internal fun EmergencySettingsCard(context: Context) {
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Vérifier l'autorisation de localisation en arrière-plan") }
 
-            if (EmergencySupport.isTestModeArmed(context)) {
-                Text("MODE TEST ARMÉ : les déclencheurs physiques n'appellent pas le 17 pendant les 2 prochaines minutes.", color = Color(0xFFFFC46B), style = MaterialTheme.typography.bodySmall)
+            if (EmergencySupport.isOneShotPhysicalTestArmed()) {
+                Text("UN SEUL TEST PHYSIQUE EST ARMÉ. Le prochain maintien de cinq secondes appelle uniquement le contact choisi ; le test s'efface ensuite automatiquement.", color = Color(0xFFFFC46B), style = MaterialTheme.typography.bodySmall)
                 TextButton(onClick = {
-                    EmergencySupport.disarmTestMode(context)
-                    status = "Mode test désarmé. Le prochain déclenchement physique lancera le vrai scénario d'urgence."
-                }) { Text("Désarmer le mode test") }
+                    EmergencySupport.disarmOneShotPhysicalTest()
+                    status = "Test physique annulé. Le prochain maintien déclenchera le vrai mode urgence."
+                }) { Text("Annuler le test physique armé") }
             }
             Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
         }
