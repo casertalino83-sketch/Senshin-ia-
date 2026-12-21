@@ -10,8 +10,8 @@ Dernière mise à jour : 22 décembre 2026
 - Après chaque changement : lancer le workflow Android, lire les journaux, corriger tout échec, vérifier l'APK et actualiser ce fichier ainsi que le README.
 
 ## Dernière version livrée
-- Version : **1.5.7**
-- `versionCode` : **33**
+- Version : **1.5.8**
+- `versionCode` : **34**
 - Variante de test : `fr.senshin.ia.preview`
 - CI : workflow `.github/workflows/android.yml`, déclenché sur chaque push à `android-native`.
 
@@ -299,3 +299,22 @@ Dernière mise à jour : 22 décembre 2026
 - **Limite 114 :** le SMS automatique est un signal initial, pas une conversation complète. Le service peut demander d'autres renseignements ; ce chemin ne remplace pas un échange avec le 114.
 - Aucun vrai appel au 17/114 et aucun SMS vers les contacts personnels n'ont été effectués par l'environnement de développement. Aucun test matériel POCO/écouteurs n'a été exécuté.
 - Les tests restants sont décrits dans .senshinia/CONTINUITY.md et .senshinia/CHANGE_LOG.md.
+
+
+## Version 1.5.8 — test physique ponctuel et ouverture directe des réglages d'accessibilité
+- Version : **1.5.8**, `versionCode 34`, branche `android-native`.
+- Commit de code final : `0dddd794f7a95f7d0565e43af0aa90489ca5a2b5`.
+- GitHub Actions : run 230 / ID `50928992649`, conclusion **success** ; étapes Build preview APK et Upload artifact réussies.
+- Artefact `senshin-ia-preview-debug-apk`, ID `17492872407`, ZIP `26 476 588` octets.
+- APK extrait : `app-debug.apk`, `53 921 105` octets ; reconnu comme paquet Android ; vérification `unzip -t` de l'archive et de l'APK sans erreur.
+- SHA-256 APK : `f4915b7ae053311d55a783914c4f03c227eaecf7c986e5c9a0b7eb7282e372af`.
+- Package preview : `fr.senshin.ia.preview`, clé de test stable. La release signée de production est ignorée faute de secrets privés de signature.
+- `EmergencySupport.kt` : l'ancien drapeau de test temporisé en SharedPreferences est supprimé. Le nouveau destinataire de test est conservé uniquement dans la mémoire du processus ; une demande explicite l'arme pour un seul maintien physique et 60 secondes maximum. Le test disparaît au premier geste, à la fermeture du processus, au redémarrage ou à la mise à jour.
+- Le destinataire est choisi à la voix après « Senshinia, faisons un mode test d'urgence » : Anna/Papa/Maman si les numéros sont enregistrés ; autre contact via le répertoire Android ; ou numéro dicté. Les numéros d'urgence sont refusés comme destinataires de test.
+- Le maintien physique en mode test envoie un SMS marqué TEST et tente un appel vers le seul numéro choisi. Il ne contacte jamais le 17 ou le 114 et n'envoie pas de SMS d'urgence aux trois proches. Après le premier maintien, le test est désarmé. Pour retenter, il faut redire explicitement la commande de test.
+- Un doublon d'événement physique dans les 2,5 secondes après le test est ignoré pour éviter qu'un seul maintien soit interprété une seconde fois comme une vraie alerte.
+- La commande d'urgence réelle « active le mode urgence » annule un test armé et appelle le vrai scénario. Elle n'est jamais détournée vers le contact de test.
+- `EmergencySupport.kt` : le bouton de paramètres ouvre d'abord l'action Android `ACCESSIBILITY_DETAILS_SETTINGS` avec le ComponentName du service Senshinia, puis bascule sur les réglages généraux si le lien direct n'est pas disponible. L'activation nécessite toujours une validation manuelle de l'utilisateur.
+- L'application lit aussi `Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES` pour afficher l'état du service Volume + ; un bouton permet de rafraîchir ce contrôle après retour des réglages.
+- **Limite matérielle :** aucune validation réelle n'a été effectuée sur Samsung/POCO. Le lancement direct de la fiche du service peut varier selon le logiciel constructeur ; le repli général affiche le chemin exact. Le geste Volume + et le maintien pause doivent être testés sur les écouteurs et sur le POCO X7 Pro.
+- Aucun vrai appel au 17/114 ni SMS personnel n'a été effectué pendant le développement. Aucun test matériel POCO/écouteurs n'a été exécuté.

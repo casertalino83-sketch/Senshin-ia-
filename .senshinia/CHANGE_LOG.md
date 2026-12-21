@@ -337,3 +337,54 @@ Le dépôt GitHub est public. Ce journal n'est pas secret et ne doit contenir au
 - Étudier une adaptation à la voix de l'utilisateur sans transformer la reconnaissance en contrôle biométrique intrusif.
 - Planning de travail réutilisable jours/sites/horaires/fréquence des rondes.
 - Spotify : lecture directe d'un titre/artiste/playlist par nom.
+
+
+## Version 1.5.8 — test d'urgence physique choisi à la voix, une seule fois
+
+### Demande utilisateur
+- Supprimer le test temporisé qui pourrait rester actif après une mise à jour.
+- Pour vérifier les boutons, démarrer explicitement à la voix un « mode test d'urgence », faire demander à Senshinia le destinataire (Anna, père, mère, autre contact ou numéro), puis tester une seule pression de cinq secondes.
+- Corriger l'ouverture des réglages du service d'accessibilité Volume + qui amenait seulement à la page générale Samsung sans indiquer le bon commutateur.
+
+### Implémentation
+- `EmergencySupport.kt` :
+  - Retire `TEST_MODE_UNTIL`, `TEST_DURATION_MS`, `isTestModeArmed`, `armTestMode` et `disarmTestMode`. Aucun flag test n'est stocké dans SharedPreferences.
+  - Ajoute un état `ArmedPhysicalTest` en mémoire du processus, comportant le numéro choisi, le libellé et l'instant de l'armement.
+  - `armOneShotPhysicalTest` rejette les numéros de secours et arme un seul maintien physique pendant 60 secondes maximum.
+  - Le premier maintien physique consomme immédiatement l'état ; Senshinia envoie un SMS marqué TEST et tente un appel de test vers le destinataire. Aucun appel au 17/114 ni SMS d'urgence aux proches n'est déclenché dans ce chemin.
+  - Un maintien doublon dans les 2,5 secondes suivant le test unique est ignoré afin de ne pas faire tomber un deuxième événement de la même pression dans le vrai scénario.
+  - La voix d'urgence réelle appelle `disarmOneShotPhysicalTest()` avant d'exécuter le scénario réel, de sorte qu'un test encore armé ne puisse pas détourner une vraie commande d'urgence.
+  - L'état est volatil et ne survit ni au process death, ni au redémarrage, ni à une mise à jour. Si le test n'a pas été effectué dans la minute, il est effacé et le prochain maintien redevient le vrai déclencheur d'urgence.
+  - Ajoute `isEmergencyKeyServiceEnabled` qui lit `Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES`.
+  - `openEmergencyKeyAccessibilitySettings` essaie d'abord `android.settings.ACCESSIBILITY_DETAILS_SETTINGS` avec le ComponentName `EmergencyKeyAccessibilityService`, puis retombe sur `Settings.ACTION_ACCESSIBILITY_SETTINGS` si le détail n'existe pas.
+- `MainActivity.kt` :
+  - Reconnaît « mode test urgence », « test mode urgence », « fais un test ... urgence », « lance un test ... appel » et « teste le bouton ... ».
+  - Demande un destinataire : Anna/Papa/Maman depuis la configuration chiffrée, autre contact du répertoire Android si la permission READ_CONTACTS est accordée, ou numéro dicté par l'utilisateur.
+  - Si le droit Contacts manque pour un nom libre, la permission est demandée puis le message est rejoué après acceptation. Un numéro dicté ne nécessite pas READ_CONTACTS.
+  - Si le numéro choisi est invalide ou un numéro de secours, le dialogue reste ouvert pour permettre un autre choix.
+  - Après l'armement, la conversation vocale s'arrête pour que le microphone ne reste pas inutilement ouvert pendant le geste ; le résumé annonce le délai d'une minute et le caractère unique.
+  - « annule le test » désarme l'état ou annule la sélection en attente.
+  - Une commande vocale réelle « active le mode urgence » passe toujours par le vrai scénario, jamais par le test.
+  - Paramètres : supprime le bouton temporisé et l'affichage à durée ; affiche l'état du service Volume + et le chemin manuel exact si le lien direct n'est pas disponible.
+- La fiche Accessibilité peut varier selon le constructeur. Le deep link Android est essayé mais ne peut pas activer le service : le commutateur doit être confirmé manuellement par l'utilisateur.
+- La recherche de contacts ou le numéro dicté ne sont que des mécanismes de sélection du destinataire de test ; aucun numéro privé n'est ajouté au dépôt.
+
+### Compilation / livraison
+- Version : 1.5.8 / versionCode 34.
+- Commit final : `0dddd794f7a95f7d0565e43af0aa90489ca5a2b5`.
+- CI run 230 / ID `50928992649` : conclusion **success**, Build preview APK et Upload artifact réussis.
+- Artefact `senshin-ia-preview-debug-apk`, ID `17492872407`, ZIP `26 476 588` octets.
+- APK `app-debug.apk`, `53 921 105` octets ; `unzip -t` réussi pour ZIP et APK.
+- SHA-256 : `f4915b7ae053311d55a783914c4f03c227eaecf7c986e5c9a0b7eb7282e372af`.
+- Package preview `fr.senshin.ia.preview` ; release signée de production ignorée faute de secrets de signature privés.
+
+### Tests réels restants
+1. Installer 1.5.8 sur le POCO X7 Pro.
+2. Ouvrir le réglage Volume + et confirmer le lien direct ou le chemin de repli Samsung.
+3. Activer « Utiliser le service » manuellement puis revenir et vérifier l'état.
+4. Tester par commande vocale le maintien pause 5 s avec un destinataire personnel ; vérifier l'appel, l'annonce TTS et le SMS TEST.
+5. Recommencer en sélectionnant un destinataire et tester Volume + 5 s ; vérifier même résultat.
+6. Vérifier qu'un test non déclenché expire en 60 secondes et qu'une mise à jour/redémarrage ne le réarme pas.
+7. Vérifier qu'après un test consommé, le test n'est plus armé ; pour réessayer, la demande vocale doit être redite et un nouveau destinataire sélectionné.
+8. Ne pas utiliser « active le mode urgence » comme test ; cette commande appelle le vrai scénario. Ne pas appeler le 17/114 pour valider.
+

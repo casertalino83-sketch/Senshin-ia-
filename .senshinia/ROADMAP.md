@@ -3,7 +3,7 @@
 Statut : feuille de route vivante ; distinguer les fonctions codées, compilées, testées et validées sur appareil.
 Date : 21 décembre 2026.
 Branche Android native : `android-native`.
-Version de référence : 1.5.7 / versionCode 33. Les versions 1.5.1–1.5.4 sont compilées ; 1.5.5–1.5.7 ajoutent la fondation du mode urgence, l'amélioration de la détection du mot de réveil et les garde-fous de mode test. Le double appui casque est rapporté fonctionnel par l'utilisateur ; les maintiens d'urgence n'ont pas encore été testés sur matériel.
+Version de référence : 1.5.8 / versionCode 34. Les versions 1.5.1–1.5.4 sont compilées ; 1.5.5–1.5.8 couvrent la base du mode urgence, le mot de réveil et le test physique explicite à usage unique. Le double appui casque est rapporté fonctionnel par l'utilisateur ; les maintiens d'urgence n'ont pas encore été testés sur matériel.
 
 Cette feuille de route privilégie l'assistant mains libres, une interface minimaliste et des fonctions qui apportent une utilité quotidienne réelle. Elle n'autorise pas à elle seule l'implémentation des nouvelles fonctions : discuter et valider le périmètre avec l'utilisateur d'abord.
 
@@ -261,4 +261,30 @@ Méthode : à chaque session, identifier les améliorations à plus forte valeur
 4. Construire ensuite un planning de travail réutilisable : jours, site, début/fin, nombre/fréquence des rondes.
 5. Spotify (lancement par nom) reste différé.
 
+
+
+
+## Version 1.5.8 — test physique d'urgence explicite et réglages Volume +
+
+**Statut : code implémenté et compilé ; test matériel et test réel de la page Samsung non effectués.**
+
+- L'ancien test temporisé enregistré dans les préférences est retiré. Aucun test ne se réarme automatiquement au lancement ou après une mise à jour.
+- Commande vocale : « Senshinia, faisons un mode test d'urgence ». Senshinia demande le destinataire.
+- Destinataires possibles : Maman/Papa/Anna si enregistrés dans la configuration d'urgence ; un autre contact du répertoire Android ; ou un numéro dicté directement.
+- Le test physique est armé uniquement en mémoire, pour 60 secondes et une seule action. Le premier maintien de cinq secondes appelle le destinataire choisi et lui envoie un SMS marqué TEST. Il n'appelle jamais le 17 ou le 114. Le mode test est consommé automatiquement ; pour réessayer il faut redemander explicitement un test.
+- Une mise à jour, un redémarrage ou la fermeture du processus efface le test armé ; aucune valeur persistante ne peut détourner un déclenchement ultérieur.
+- Les numéros d'urgence sont rejetés comme destinataires de test. L'événement doublon juste après le test est ignoré pour éviter un appel d'urgence issu du même maintien.
+- Une commande vocale d'urgence réelle annule le test et poursuit le vrai appel au 17.
+- Paramètres : lien profond vers la fiche Android du service d'accessibilité si disponible ; repli vers la liste générale. État de service lu via les réglages sécurisés Android ; validation manuelle obligatoire par l'utilisateur.
+- Commandes utiles : « annule le test » pendant l'attente ou avec un test armé ; « fais un mode test d'urgence » pour réarmer après l'essai.
+- CI run 230 réussie, commit de code `0dddd794f7a95f7d0565e43af0aa90489ca5a2b5`, artefact preview `17492872407`, SHA-256 APK `f4915b7ae053311d55a783914c4f03c227eaecf7c986e5c9a0b7eb7282e372af`.
+
+### Tests matériels requis
+1. Ouvrir Paramètres > Mode urgence et toucher « Activer Volume + — Senshinia ». Vérifier que l'écran détail du service s'ouvre ; sinon vérifier le repli vers Accessibilité générale.
+2. Sur Samsung/POCO, trouver « Senshinia — bouton d'urgence », activer « Utiliser le service », confirmer, revenir dans Senshinia et utiliser « Vérifier l'activation de Volume + ».
+3. Dire « Senshinia, faisons un mode test d'urgence », choisir un proche ou un numéro personnel, maintenir pause 5 s, puis vérifier appel et SMS test.
+4. Redemander un mode test, choisir le destinataire, maintenir Volume + 5 s, vérifier appel et SMS test.
+5. Vérifier qu'un deuxième maintien non réarmé lance le vrai scénario d'urgence et ne reste pas en mode test. Ne pas tester réellement le 17/114 ; vérifier ce point par inspection du code et par la consommation de l'état.
+6. Fermer l'application ou la mettre à jour avant d'utiliser le bouton : aucun test ne doit survivre au processus ou à la mise à jour.
+7. Le succès CI ne prouve pas que le routage des touches fonctionne sur les écouteurs ou le POCO X7 Pro.
 

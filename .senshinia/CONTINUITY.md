@@ -7,7 +7,7 @@ Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. I
 ## Reprise
 - Dépôt : https://github.com/casertalino83-sketch/Senshin-ia-
 - Branche : `android-native`
-- Version du chantier : 1.5.7 / versionCode 33
+- Version du chantier : 1.5.8 / versionCode 34
 - Objectif prioritaire : piloter Senshinia entièrement à la voix, téléphone en poche.
 - Journal de référence détaillé : `.senshinia/CHANGE_LOG.md` ; état courant : `PROJECT_STATUS.md` ; feuille de route : `.senshinia/ROADMAP.md`
 - Android : toujours modifier `android-native`, jamais `main`.
@@ -33,8 +33,10 @@ Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. I
 8. Configurer les numéros de maman, papa, Anna et un contact de test directement sur l'appareil ; ne jamais écrire ces numéros dans GitHub.
 9. Préparer les autorisations avant la mission : CALL_PHONE ; SEND_SMS si Android permet de l'accorder ; localisation au premier plan puis « Toujours autoriser » ; activer « Senshinia — bouton d'urgence » dans Accessibilité.
 10. Tester le SMS de test vers le contact test et vérifier la réception. Tester l'appel vocal vers le contact de test et demander si le message TTS complet est bien audible dans l'appel.
-11. Armer le mode test physique pendant 2 minutes, puis tester séparément pause 5 secondes et Volume + 5 secondes. Chaque déclenchement physique doit appeler uniquement le contact de test. Le mode test ne s'applique pas à la commande vocale.
-12. **Ne jamais tester en disant « active le mode urgence » : cette commande appelle réellement le 17. Ne pas appeler le 17 ou le 114 pour tester.** Aucun appel réel ni SMS personnel n'a été effectué par l'environnement de développement.
+11. Pour le test physique 1.5.8, dire « Senshinia, faisons un mode test d'urgence », choisir Anna/Papa/Maman, un contact du répertoire ou dicter un numéro personnel. Le test s'arme en mémoire pour une seule action de cinq secondes et 60 secondes maximum ; il disparaît après ce geste, un redémarrage, la fermeture du processus ou une mise à jour. Pour retenter, redemander le mode test.
+12. Vérifier que le test appelle uniquement le destinataire choisi, envoie un SMS marqué TEST, ne contacte ni le 17 ni le 114, et se désarme après le premier maintien. Pour annuler, dire « annule le test » ou utiliser le bouton d'annulation dans Paramètres si le test est armé.
+13. Dans Paramètres > Mode urgence, activer Volume + : le bouton doit ouvrir directement la fiche Senshinia si le logiciel constructeur le permet. Sinon suivre Accessibilité > Applications installées > Senshinia — bouton d'urgence > Utiliser le service. Revenir dans Senshinia et toucher « Vérifier l'activation de Volume + ».
+14. **Ne jamais tester en disant « active le mode urgence » : cette commande appelle réellement le 17. Ne pas appeler le 17 ou le 114 pour tester.** Aucun appel réel ni SMS personnel n'a été effectué par l'environnement de développement.
 
 ## Règles de livraison
 - Vérifier le head exact avant chaque modification.
@@ -281,3 +283,16 @@ Cette directive vaut pour toutes les futures conversations et sessions de dével
 - **Essais POCO X7 Pro/HyperOS à faire avant usage réel :** autorisations ; position écran verrouillé ; SMS test reçu ; appel de test et confirmation du TTS entendu ; pause 5 s et Volume + 5 s en mode test ; double appui et appui simple Spotify ; mot de réveil seul et dans une phrase en environnement calme/bruyant.
 - La transmission d'un SMS au 114 est un premier signalement si parler est réellement impossible/dangereux ; les régulateurs peuvent demander des informations complémentaires, ce qui n'est pas automatisé par Senshinia.
 - Backlog : fiabilisation spécialisée du mot de réveil ; étude de personnalisation à la voix sans biométrie intrusive ; planning de travail réutilisable des jours/sites ; Spotify.
+
+
+## État de reprise — version 1.5.8 (22 décembre 2026)
+- Dernier commit de code : `0dddd794f7a95f7d0565e43af0aa90489ca5a2b5`, version 1.5.8 / versionCode 34.
+- CI run 230 / ID `50928992649` : succès. Artefact `17492872407`. APK SHA-256 : `f4915b7ae053311d55a783914c4f03c227eaecf7c986e5c9a0b7eb7282e372af`.
+- Le test physique temporisé persistant de 1.5.7 est supprimé. Plus aucune préférence `emergency_test_mode_until` n'est lue ou écrite par le code courant.
+- Test vocal : « Senshinia, faisons un mode test d'urgence ». Senshinia demande le destinataire et accepte les contacts d'urgence configurés (Maman/Papa/Anna), un contact Android ou un numéro dicté.
+- Le destinataire de test est stocké uniquement en mémoire pendant 60 secondes au maximum. Il est consommé par le premier maintien physique de cinq secondes, puis effacé. Il ne peut pas survivre à la fermeture du processus, au redémarrage ou à une mise à jour.
+- Pendant ce test physique : SMS TEST + appel test au seul destinataire choisi ; aucun appel au 17 ou 114 et aucun SMS d'urgence aux contacts de confiance. Les numéros de secours sont refusés comme destinataires de test.
+- Pour recommencer après un échec : relancer explicitement « mode test d'urgence » et choisir à nouveau le destinataire. Une commande d'urgence vocale réelle annule toujours le test et suit le vrai parcours vers le 17.
+- Le bouton de configuration Volume + tente l'écran direct Android `ACCESSIBILITY_DETAILS_SETTINGS` avec le ComponentName de `EmergencyKeyAccessibilityService`, puis ouvre Accessibilité générale si le fabricant ne reconnaît pas le lien. L'utilisateur doit activer le commutateur « Utiliser le service » manuellement. L'application lit l'état de `ENABLED_ACCESSIBILITY_SERVICES` et permet une actualisation.
+- **Essais POCO X7 Pro/Samsung requis :** vérifier l'ouverture de la fiche de service sur le constructeur ; activer manuellement le service ; confirmer l'état actif dans Senshinia ; armer le test vocal avec un destinataire personnel ; tester un seul maintien pause 5 s puis réarmer pour tester Volume + 5 s ; confirmer que chaque test appelle uniquement le destinataire et envoie un SMS marqué TEST ; vérifier que le vrai scénario revient après consommation/expiration/redémarrage.
+- Aucun test matériel n'est revendiqué. La CI valide uniquement la compilation et l'archive APK.

@@ -2,7 +2,7 @@
 
 ## Version
 
-- Version de travail : **1.5.7**
+- Version de travail : **1.5.8**
 - Application de test : `fr.senshin.ia.preview`
 - Nom affiché sous l'icône : **Senshinia**
 - Application de diffusion : `fr.senshin.ia`
@@ -337,3 +337,18 @@ Voir `.senshinia/ROADMAP.md` pour les fonctions proposées (Spotify, GPS, agenda
 - Mot de réveil : Vosk examine jusqu'à 10 hypothèses et peut reconnaître « Senshin » comme mot à l'intérieur d'une phrase complète. Le modèle reste le petit modèle français générique ; aucune reconnaissance personnalisée de l'identité vocale n'est implémentée.
 - **Limites importantes :** l'appel d'urgence peut être pris en charge par le composeur système préchargé Android ; la lecture TTS de Senshinia dans l'appel au 17 n'est donc pas garantie. Il faut tester le message TTS uniquement sur le contact personnel. L'autorisation SEND_SMS est restreinte par Android et peut être refusée selon le mode d'installation. Pour la position en arrière-plan, choisir « Toujours autoriser » dans les réglages de localisation Android.
 - Build CI réussi ; voir PROJECT_STATUS.md pour l'artefact, l'empreinte et la liste des essais physiques restant à faire.
+
+
+## Version 1.5.8 — test physique d'urgence explicitement demandé, une seule fois
+
+- Le mode test temporisé et persistant de la version 1.5.7 est supprimé. Aucun indicateur de test n'est écrit dans SharedPreferences.
+- Pour commencer : dire « Senshinia, faisons un mode test d'urgence » ou « Senshinia, mode test appel d'urgence ». Senshinia demande ensuite avec qui tester.
+- Répondre « Anna », « Papa » ou « Maman » si leur numéro est enregistré dans les paramètres d'urgence ; un autre contact peut être recherché dans le répertoire Android (permission contacts nécessaire) ; un numéro peut aussi être dicté directement.
+- Une fois le destinataire choisi, un seul appui long physique de cinq secondes (pause écouteurs ou Volume +) est redirigé vers ce numéro de test : SMS et appel vocal marqués comme test. Aucun appel au 17/114 et aucun SMS d'urgence aux proches ne sont envoyés.
+- Le test est armé uniquement en mémoire pour 60 secondes et consommé au premier maintien détecté. Il disparaît également à la fermeture du processus, au redémarrage ou à une mise à jour. Pour recommencer après un échec, redemander explicitement un mode test et sélectionner à nouveau le destinataire.
+- Le choix d'un numéro d'urgence est refusé. Un événement physique doublon immédiatement après le test est ignoré afin qu'un même maintien ne soit pas interprété une deuxième fois comme une vraie alerte.
+- La commande vocale réelle « Senshin, active le mode urgence » annule toujours un éventuel test armé et reste le vrai scénario d'urgence vers le 17.
+- Paramètres : le bouton Volume + tente d'ouvrir directement la fiche Android « Senshinia — bouton d'urgence » ; si le Samsung ne prend pas en charge ce lien, il ouvre la liste Accessibilité et affiche le chemin « Applications installées > Senshinia — bouton d'urgence > Utiliser le service ». Android exige que l'utilisateur active lui-même le commutateur.
+- L'état d'activation du service Volume + est lisible dans Paramètres, avec un bouton pour actualiser la vérification.
+- **Validation restante :** la CI confirme uniquement la compilation. Le fonctionnement réel du geste pause, du geste Volume +, du routage casque/HyperOS et de l'écran Samsung doit encore être testé sur le POCO X7 Pro.
+- CI run 230, artefact et empreinte : voir PROJECT_STATUS.md.
