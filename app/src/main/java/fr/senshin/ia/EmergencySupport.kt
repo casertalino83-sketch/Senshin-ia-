@@ -70,6 +70,8 @@ internal object EmergencySupport {
     private const val LAST_TRIGGER_AT = "emergency_last_trigger_at"
     private const val PENDING_CALL_NUMBER = "emergency_pending_call_number"
     private const val PENDING_ANNOUNCEMENT = "emergency_pending_announcement"
+    private const val PENDING_ANNOUNCEMENT_AT = "emergency_pending_announcement_at"
+    private const val PENDING_ANNOUNCEMENT_TTL_MS = 90_000L
     private const val CHANNEL_ID = "senshin_emergency_status"
     private const val NOTIFICATION_ID = 2790
     private const val TEST_DURATION_MS = 2 * 60 * 1000L
@@ -337,6 +339,7 @@ internal object EmergencySupport {
         context.getSharedPreferences(NORMAL_PREFS, Context.MODE_PRIVATE).edit()
             .putString(PENDING_CALL_NUMBER, cleanNumber(number))
             .putString(PENDING_ANNOUNCEMENT, encrypted)
+            .putLong(PENDING_ANNOUNCEMENT_AT, System.currentTimeMillis())
             .apply()
     }
 
@@ -344,9 +347,22 @@ internal object EmergencySupport {
         val prefs = context.getSharedPreferences(NORMAL_PREFS, Context.MODE_PRIVATE)
         val expected = cleanNumber(prefs.getString(PENDING_CALL_NUMBER, "").orEmpty())
         val actual = cleanNumber(calledNumber)
+        val queuedAt = prefs.getLong(PENDING_ANNOUNCEMENT_AT, 0L)
+        if (queuedAt <= 0L || System.currentTimeMillis() - queuedAt > PENDING_ANNOUNCEMENT_TTL_MS) {
+            prefs.edit()
+                .remove(PENDING_CALL_NUMBER)
+                .remove(PENDING_ANNOUNCEMENT)
+                .remove(PENDING_ANNOUNCEMENT_AT)
+                .apply()
+            return null
+        }
         if (expected.isBlank() || expected != actual) return null
         val encrypted = prefs.getString(PENDING_ANNOUNCEMENT, null)
-        prefs.edit().remove(PENDING_CALL_NUMBER).remove(PENDING_ANNOUNCEMENT).apply()
+        prefs.edit()
+            .remove(PENDING_CALL_NUMBER)
+            .remove(PENDING_ANNOUNCEMENT)
+            .remove(PENDING_ANNOUNCEMENT_AT)
+            .apply()
         return encrypted?.let(::decryptLocalValue)
     }
 
@@ -365,7 +381,10 @@ internal object EmergencySupport {
             true
         } catch (error: Exception) {
             context.getSharedPreferences(NORMAL_PREFS, Context.MODE_PRIVATE).edit()
-                .remove(PENDING_CALL_NUMBER).remove(PENDING_ANNOUNCEMENT).apply()
+                .remove(PENDING_CALL_NUMBER)
+                .remove(PENDING_ANNOUNCEMENT)
+                .remove(PENDING_ANNOUNCEMENT_AT)
+                .apply()
             Log.e(TAG, "Android a refusé le lancement de l'appel vers $number.", error)
             notify(context, "Appel non confirmé", "Android n'a pas confirmé le lancement de l'appel. Si tu es en danger, appelle directement le 17 ou le 112.")
             false
