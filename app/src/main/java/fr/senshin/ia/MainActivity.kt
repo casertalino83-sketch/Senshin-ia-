@@ -677,13 +677,13 @@ private fun SenshinScreen(context: Context) {
                 return
             }
 
-            awaitingEmergencyTestRecipient = false
             val armed = EmergencySupport.armOneShotPhysicalTest(context, targetNumber, targetLabel)
-            voiceSessionActive = false
+            awaitingEmergencyTestRecipient = !armed
+            voiceSessionActive = !armed
             status = if (armed) {
                 "Test prêt pour $targetLabel. Tu as une minute pour faire un seul maintien de cinq secondes sur Volume plus ou sur le bouton pause des écouteurs. Senshinia appellera uniquement ce numéro et enverra un SMS de test. Aucun secours ne sera contacté. Pour recommencer, redemande un mode test."
             } else {
-                "Je n'ai pas armé le test. Le numéro doit être un numéro personnel valide, jamais un numéro de secours. Essaie un autre numéro."
+                "Je n'ai pas armé le test. Le numéro doit être un numéro personnel valide, jamais un numéro de secours. Choisis un autre contact ou dicte un autre numéro."
             }
             chat.add(ChatMessage(false, status))
             speak(status)
