@@ -249,6 +249,8 @@ private fun SenshinScreen(context: Context) {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED)
     }
     var pendingContactCommand by remember { mutableStateOf("") }
+    var awaitingEmergencyTestRecipient by remember { mutableStateOf(false) }
+    var pendingEmergencyTestRecipientCommand by remember { mutableStateOf("") }
     val notes = remember { mutableStateListOf<QuickNote>().apply { addAll(loadNotes(context)) } }
     val chat = remember {
         mutableStateListOf(ChatMessage(false, "Bonjour. Je suis Senshin. Je peux gérer tes rondes, tes notes et quelques commandes vocales."))
@@ -421,19 +423,23 @@ private fun SenshinScreen(context: Context) {
         phoneContactsAccessGranted = granted
         if (granted) {
             phoneBookContacts = loadPhoneBookContacts(context)
-            status = if (pendingContactCommand.isNotBlank()) {
-                "Répertoire prêt. Je recherche le contact demandé."
-            } else {
-                "Répertoire du téléphone connecté : ${phoneBookContacts.size} contacts avec numéro."
+            status = when {
+                pendingEmergencyTestRecipientCommand.isNotBlank() -> "Répertoire prêt. Je recherche le contact pour le test physique."
+                pendingContactCommand.isNotBlank() -> "Répertoire prêt. Je recherche le contact demandé."
+                else -> "Répertoire du téléphone connecté : ${phoneBookContacts.size} contacts avec numéro."
             }
-            if (pendingContactCommand.isBlank()) {
+            if (pendingContactCommand.isBlank() && pendingEmergencyTestRecipientCommand.isBlank()) {
                 chat.add(ChatMessage(false, status))
                 speak(status)
             }
         } else {
             phoneBookContacts = emptyList()
+            val testRecipientRequestPending = pendingEmergencyTestRecipientCommand.isNotBlank()
             pendingContactCommand = ""
-            status = "Accès au répertoire refusé. Aucun appel n'a été lancé."
+            pendingEmergencyTestRecipientCommand = ""
+            status = if (testRecipientRequestPending) {
+                "Accès aux contacts refusé. Tu peux toujours dicter directement le numéro à tester."
+            } else "Accès au répertoire refusé. Aucun appel n'a été lancé."
             chat.add(ChatMessage(false, status))
             speak(status)
         }
@@ -571,6 +577,119 @@ private fun SenshinScreen(context: Context) {
         val command = message.lowercase(Locale.FRANCE).replace(Regex("[’]"), "'")
             .replace(Regex("^(?:hey|hé)?\\s*senshin(?:\\s*ia)?[, :]*"), "").trim()
             .trimEnd('.', '!', '?', ',')
+        val asksPhysicalEmergencyTest = (
+            command.contains("mode test") || command.contains("test mode") ||
+                command.contains("fais un test") || command.contains("lance un test") ||
+                command.contains("teste le bouton")
+            ) && (
+                command.contains("urgence") || command.contains("appel") ||
+                    command.contains("bouton") || command.contains("volume") || command.contains("pause")
+            )
+        if (asksPhysicalEmergencyTest) {
+            EmergencySupport.disarmOneShotPhysicalTest()
+            awaitingEmergencyTestRecipient = true
+            pendingCall = null
+            voiceSessionActive = true
+            status = "D'accord. On fait un test physique unique, sans contacter les secours. Avec qui veux-tu tester ? Dis Anna, Papa, Maman, le nom d'un contact enregistré, ou dicte directement son numéro."
+            chat.add(ChatMessage(false, status))
+            speak(status)
+            return
+        }
+
+        val cancelsEmergencyTest = command == "annule le test" || command == "annule le mode test" ||
+            command == "annule le test d'urgence" || command == "annule le test d'urgence physique" ||
+            command == "stoppe le test" || command == "arrête le test" || command == "arrete le test"
+        if (cancelsEmergencyTest && (awaitingEmergencyTestRecipient || EmergencySupport.isOneShotPhysicalTestArmed())) {
+            awaitingEmergencyTestRecipient = false
+            pendingEmergencyTestRecipientCommand = ""
+            EmergencySupport.disarmOneShotPhysicalTest()
+            status = "Test annulé. Le prochain maintien de cinq secondes déclenchera le vrai mode urgence."
+            chat.add(ChatMessage(false, status))
+            speak(status)
+            return
+        }
+
+        if (awaitingEmergencyTestRecipient) {
+            if (command in setOf("annule", "non", "stop", "laisse tomber")) {
+                awaitingEmergencyTestRecipient = false
+                status = "D'accord, aucun test ne sera lancé."
+                chat.add(ChatMessage(false, status))
+                speak(status)
+                return
+            }
+
+            val config = EmergencySupport.loadConfig(context)
+            val requested = normalizeContactName(command)
+            var targetNumber = ""
+            var targetLabel = ""
+
+            when {
+                requested.contains("maman") || requested.contains("mere") -> {
+                    targetNumber = config.motherPhone
+                    targetLabel = config.motherName.ifBlank { "Maman" }
+                }
+                requested.contains("papa") || requested.contains("pere") -> {
+                    targetNumber = config.fatherPhone
+                    targetLabel = config.fatherName.ifBlank { "Papa" }
+                }
+                requested.contains("anna") -> {
+                    targetNumber = config.annaPhone
+                    targetLabel = config.annaName.ifBlank { "Anna" }
+                }
+                requested.contains("contact de test") || requested == "contact test" -> {
+                    targetNumber = config.testPhone
+                    targetLabel = config.testName.ifBlank { "contact de test" }
+                }
+            }
+
+            if (targetNumber.filter(Char::isDigit).length < 6 && phoneContactsAccessGranted) {
+                val phoneContact = phoneBookContacts.firstOrNull { contactNameMatches(command, it.name) }
+                if (phoneContact != null) {
+                    targetNumber = phoneContact.phone
+                    targetLabel = phoneContact.name
+                }
+            }
+
+            if (targetNumber.filter(Char::isDigit).length < 6) {
+                val spokenNumber = Regex("""\\+?\\d[\\d .()\\-]{5,}\\d""").find(message)?.value
+                if (!spokenNumber.isNullOrBlank()) {
+                    targetNumber = spokenNumber.filter { it.isDigit() || it == '+' }
+                    targetLabel = "numéro dicté"
+                }
+            }
+
+            if (targetNumber.filter(Char::isDigit).length < 6 && !phoneContactsAccessGranted &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED &&
+                !pendingEmergencyTestRecipientCommand.contentEquals(message)
+            ) {
+                pendingEmergencyTestRecipientCommand = message
+                status = "Je peux chercher ce nom dans tes contacts. Autorise l'accès au répertoire, ou dicte directement le numéro."
+                chat.add(ChatMessage(false, status))
+                speak(status)
+                contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+                return
+            }
+
+            if (targetNumber.filter(Char::isDigit).length < 6) {
+                status = "Je ne trouve pas ce numéro. Dis Anna, Papa ou Maman si leur numéro est enregistré dans les paramètres, choisis un contact du répertoire, ou dicte un numéro complet."
+                chat.add(ChatMessage(false, status))
+                speak(status)
+                return
+            }
+
+            awaitingEmergencyTestRecipient = false
+            val armed = EmergencySupport.armOneShotPhysicalTest(context, targetNumber, targetLabel)
+            voiceSessionActive = armed
+            status = if (armed) {
+                "Test prêt pour $targetLabel. Tu as une minute pour faire un seul maintien de cinq secondes sur Volume plus ou sur le bouton pause des écouteurs. Senshinia appellera uniquement ce numéro et enverra un SMS de test. Aucun secours ne sera contacté. Pour recommencer, redemande un mode test."
+            } else {
+                "Je n'ai pas armé le test. Le numéro doit être un numéro personnel valide, jamais un numéro de secours. Essaie un autre numéro."
+            }
+            chat.add(ChatMessage(false, status))
+            speak(status)
+            return
+        }
+
         val emergencyIntent = command.contains("mode urgence") &&
             (command.contains("active") || command.contains("déclenche") || command.contains("declenche") ||
                 command.contains("lance") || command.contains("enclenche") || command == "mode urgence")
@@ -1241,8 +1360,13 @@ private fun SenshinScreen(context: Context) {
     val latestProcessMessage by rememberUpdatedState<(String, Boolean, List<String>, Float?) -> Unit> { raw, fromVoice, alternatives, confidence ->
         processMessage(raw, fromVoice, alternatives, confidence)
     }
-    LaunchedEffect(pendingContactCommand, phoneContactsAccessGranted) {
-        if (phoneContactsAccessGranted && pendingContactCommand.isNotBlank()) {
+    LaunchedEffect(pendingContactCommand, pendingEmergencyTestRecipientCommand, phoneContactsAccessGranted) {
+        if (phoneContactsAccessGranted && pendingEmergencyTestRecipientCommand.isNotBlank()) {
+            val request = pendingEmergencyTestRecipientCommand
+            pendingEmergencyTestRecipientCommand = ""
+            kotlinx.coroutines.delay(150)
+            latestProcessMessage(request, true, emptyList(), null)
+        } else if (phoneContactsAccessGranted && pendingContactCommand.isNotBlank()) {
             val request = pendingContactCommand
             pendingContactCommand = ""
             kotlinx.coroutines.delay(150)
