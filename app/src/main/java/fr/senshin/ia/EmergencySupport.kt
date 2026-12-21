@@ -186,17 +186,15 @@ internal object EmergencySupport {
             return
         }
 
-        val location = lastKnownLocation(context)
-        val locationText = location?.let { locationDescription(it) } ?: "Localisation GPS non disponible au moment du déclenchement."
         val script = if (silent) {
-            "Bonjour. Ceci est un message automatique de Senshinia. Une alerte d'urgence vient d'être déclenchée par un appui physique. La personne utilisant ce téléphone ne peut actuellement pas parler ni utiliser son téléphone. Je n'ai pas d'autres informations fiables. $locationText Merci de vérifier cette situation et d'envoyer une équipe si nécessaire. Je reste en ligne."
+            "Bonjour. Ceci est un message automatique de Senshinia. Une alerte d'urgence silencieuse vient d'être déclenchée par un maintien prolongé du bouton. La personne utilisant ce téléphone ne peut actuellement pas parler ni utiliser son téléphone. Je n'ai pas d'autres informations fiables sur la situation. Merci de vérifier cette alerte et d'envoyer une équipe si nécessaire. Je reste en ligne."
         } else {
-            "Bonjour. Ceci est un message automatique de Senshinia. Une alerte d'urgence a été déclenchée par commande vocale. La personne pourra vous expliquer la situation si elle le peut. $locationText Je reste en ligne."
+            "Bonjour. Ceci est un message automatique de Senshinia. Une alerte d'urgence vient d'être déclenchée par commande vocale. La personne pourra vous expliquer ce qui se passe si elle est en mesure de parler. Je n'ai pas d'autres informations fiables. Merci de lui poser les questions nécessaires. Je reste en ligne."
         }
 
         queueAnnouncement(context, "17", script)
         val callStarted = placeCall(context, "17")
-        sendToTrustedContactsWhenLocationAvailable(context, config, silent)
+        sendToTrustedContactsWhenLocationAvailable(context, config, silent, callStarted)
         if (silent) sendToNumberWhenLocationAvailable(
             context, SILENT_HELP_NUMBER,
             "URGENCE — IMPOSSIBLE DE PARLER. Une alerte a été déclenchée par un appui physique sur Senshinia. La personne ne peut pas communiquer oralement."
@@ -208,7 +206,12 @@ internal object EmergencySupport {
         )
     }
 
-    private fun sendToTrustedContactsWhenLocationAvailable(context: Context, config: EmergencyContactsConfig, silent: Boolean) {
+    private fun sendToTrustedContactsWhenLocationAvailable(
+        context: Context,
+        config: EmergencyContactsConfig,
+        silent: Boolean,
+        callStarted: Boolean
+    ) {
         val numbers = listOf(config.motherPhone, config.fatherPhone, config.annaPhone)
             .map(::cleanNumber).filter { it.isNotBlank() && it !in emergencyNumbers }.distinct()
         if (numbers.isEmpty()) {
@@ -219,8 +222,13 @@ internal object EmergencySupport {
         withCurrentLocation(context) { location ->
             val position = location?.let { locationDescription(it) } ?: "Localisation GPS indisponible."
             val ability = if (silent) "ne peut pas utiliser son téléphone ni parler" else "a déclenché elle-même l'alerte et pourra vous parler si possible"
+            val callStatus = if (callStarted) {
+                "Une tentative d'appel au 17 a été lancée depuis le téléphone, sans confirmation qu'un opérateur a répondu."
+            } else {
+                "Le téléphone n'a pas confirmé le lancement de l'appel au 17. Si vous recevez ce message, contactez directement les secours."
+            }
             val body = "ALERTE SENSHINIA. Un mode d'urgence a été déclenché par $mode. " +
-                "La personne $ability. " + position + " Je vous recontacterai dès que possible."
+                "La personne $ability. " + callStatus + " " + position + " Je vous recontacterai dès que possible."
             numbers.forEach { number -> sendSms(context, number, body) }
         }
     }
@@ -408,6 +416,17 @@ internal fun EmergencySettingsCard(context: Context) {
         status = if (granted) "Autorisation SMS accordée. Enregistre les numéros puis teste l'envoi."
         else "Android n'a pas accordé l'envoi automatique de SMS. Les appels d'urgence restent séparés, mais les SMS ne partiront pas automatiquement."
     }
+    val callPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        status = if (granted) "Autorisation d'appel accordée. Vérifie aussi le rôle Téléphone par défaut avant une mission."
+        else "Autorisation d'appel refusée : Senshinia ne pourra pas lancer automatiquement le 17."
+    }
+    val locationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
+        status = if (grants.values.any { it }) {
+            "Accès à la position au premier plan accordé. Pour l'utiliser écran verrouillé/en arrière-plan, ouvre les réglages de Senshinia et choisis « Toujours autoriser » pour la localisation."
+        } else {
+            "Accès à la localisation refusé : les SMS d'urgence risquent de ne pas contenir ta position."
+        }
+    }
 
     Card(
         Modifier.fillMaxWidth(),
@@ -467,6 +486,49 @@ internal fun EmergencySettingsCard(context: Context) {
                 },
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Enregistrer les contacts d'urgence") }
+
+            OutlinedButton(
+                onClick = {
+                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED) {
+                        status = "Autorisation d'appel déjà accordée."
+                    } else {
+                        callPermission.launch(Manifest.permission.CALL_PHONE)
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED)
+                        "Appels sortants : autorisés"
+                    else "Autoriser les appels d'urgence"
+                )
+            }
+
+            OutlinedButton(
+                onClick = {
+                    val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                    val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
+                    if (fine || coarse) {
+                        status = "La position au premier plan est autorisée. Ouvre les réglages de Senshinia puis Localisation > « Toujours autoriser » pour la localisation en arrière-plan."
+                        try {
+                            context.startActivity(
+                                Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:" + context.packageName))
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        } catch (_: Exception) { }
+                    } else {
+                        locationPermission.launch(arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION))
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED ||
+                        ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED)
+                        "Localisation : vérifier l'accès « Toujours »"
+                    else "Autoriser la localisation GPS"
+                )
+            }
 
             OutlinedButton(
                 onClick = {
