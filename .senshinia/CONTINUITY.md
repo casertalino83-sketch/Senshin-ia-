@@ -7,7 +7,7 @@ Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. I
 ## Reprise
 - Dépôt : https://github.com/casertalino83-sketch/Senshin-ia-
 - Branche : `android-native`
-- Version du chantier : 1.5.3 / versionCode 29
+- Version du chantier : 1.5.4 / versionCode 30
 - Objectif prioritaire : piloter Senshinia entièrement à la voix, téléphone en poche.
 - Journal de référence détaillé : `.senshinia/CHANGE_LOG.md` ; état courant : `PROJECT_STATUS.md` ; feuille de route : `.senshinia/ROADMAP.md`
 - Android : toujours modifier `android-native`, jamais `main`.
@@ -26,10 +26,10 @@ Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. I
 1. Autoriser microphone et notifications, sélectionner Senshinia comme assistant Android.
 2. Télécharger le modèle Vosk et activer « Écoute locale » ; fermer/réouvrir l'application et vérifier que le mode reste actif.
 3. Écran éteint : dire « Senshin », vérifier ouverture accueil, prise de commande et reprise de l'écoute.
-4. Tester les plannings de ronde à la voix : 45 minutes de 20 h à 8 h du matin, une heure de 8 h à 22 h, avance de 5/10 minutes, alerte à l'heure exacte, arrêt vocal et restauration après redémarrage.
+4. Vérifier les plannings d'une seule mission : 45 minutes de 20 h à 8 h, une heure de 8 h à 22 h, 50 minutes de 7 h à 13 h avec dernière alerte forcée à 13 h, avance de 5/10 minutes sur les rondes intermédiaires, puis arrêt à l'heure de fin sans rappel le lendemain.
 5. Contrôler AICore/Gemini Nano, téléchargement Wi-Fi et questions de suivi.
 6. Tester confirmation « oui » / « non » sans appeler un numéro d'urgence réel.
-7. Tester le double appui des écouteurs : vérifier ouverture de Senshinia écran allumé et verrouillé, avec Spotify actif et pendant une conversation. Si l'action retourne dans les paramètres ou ne démarre pas la voix, relever la marque/modèle des écouteurs, Android/HyperOS et le contexte exact du test. Le raccourci du bouton Marche/Arrêt reste une fonction distincte contrôlée par HyperOS.
+7. Retour utilisateur après installation : le déclenchement par les écouteurs fonctionne enfin sur son appareil. Ne pas présenter ce retour comme une validation de la CI. Si une régression apparaît, relever la marque/modèle des écouteurs, Android/HyperOS et le contexte. Le long appui d'urgence sur pause reste à concevoir et à valider séparément.
 
 ## Règles de livraison
 - Vérifier le head exact avant chaque modification.
@@ -251,3 +251,13 @@ Cette directive vaut pour toutes les futures conversations et sessions de dével
 - L'intent `ACTION_VOICE_COMMAND` est déclaré dans le manifeste ; le service casque consomme les relâchements des événements média afin qu'ils ne retombent pas sur le système.
 - **À ne pas considérer comme validé avant essai réel :** double appui avec écouteurs Bluetooth sur POCO X7 Pro/HyperOS, alerte sonore à volume de service, écran verrouillé, mode Ne pas déranger, Spotify et restauration après redémarrage.
 - Run 204 a échoué avant correction de l'import Calendar ; run 205 est passé après la correction ; run 207 est le build final complet et réussi.
+
+
+## État de reprise — version 1.5.4 (21 décembre 2026)
+- Dernier commit de code : d0284d5c133d3ddae6fba1d7bca2f22209e45b47. Version 1.5.4 / versionCode 30.
+- CI run 212 / ID 50917387686 : succès. Artefact 17489190112. SHA-256 APK : f978ac8038f93e48234ede7375a6371aa93b3d3d7789a00efa4164d54b3dd619.
+- Les rappels de ronde sont maintenant bornés à une seule plage pour une seule mission. La fin est incluse et reçoit toujours l'alerte finale exacte ; ensuite le planning se désactive et ne repart pas le lendemain. Toute nouvelle mission nécessite une nouvelle commande.
+- Le planning sans début/fin n'est plus accepté ; Senshin demande les deux horaires. Les anciennes répétitions illimitées sans plage ne sont pas restaurées.
+- Retour utilisateur : double appui écouteur fonctionnel sur son appareil après installation de la version précédente.
+- **Demande à concevoir avant implémentation :** mode urgence vocal et manuel par appui long unique d'environ 5 secondes sur pause ; SMS de localisation à trois contacts de confiance et contact du 17. Il faudra valider le comportement Android/écouteurs, les rôles et permissions sensibles, les restrictions d'appels d'urgence, un protocole anti-erreur et un test sans communication réelle. Ne pas inscrire numéros privés dans le dépôt public.
+- **Backlog suivant :** planning de travail réutilisable avec jours travaillés, site, début/fin de service et fréquence des rondes. Non implémenté.

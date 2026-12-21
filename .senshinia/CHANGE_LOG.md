@@ -216,3 +216,50 @@ Le dépôt GitHub est public. Ce journal n'est pas secret et ne doit contenir au
 - Sur Android 12+, vérifier l'accès spécial « Alarmes et rappels » ; contrôler les notifications autorisées, le volume d'alarme et les réglages de la catégorie Senshinia.
 - Vérifier arrêt par la voix, changement de plage entre deux missions, redémarrage du téléphone et restauration du prochain rappel.
 - Aucune validation physique n'a été effectuée dans cet environnement. La compilation réussie ne prouve pas le routage du casque, l'audibilité du son dans l'environnement de mission ou le comportement HyperOS.
+
+
+## Version 1.5.4 — arrêt du planning à la fin d'une mission
+
+### Demande utilisateur
+- Une mission doit être programmée entre deux heures et s'arrêter définitivement à l'heure de fin.
+- La ronde de fin doit avoir une alerte exactement à l'heure de fin, même si l'intervalle demandé ne tombe pas juste sur cette limite.
+- Pas de répétition automatique le lendemain : l'utilisateur relance manuellement au début de chaque mission.
+- Les commandes sans début/fin ne doivent plus créer de rappels illimités.
+- Retour utilisateur : le déclenchement par double appui des écouteurs fonctionne désormais sur son appareil.
+
+### Modifications de code
+- MainActivity.kt :
+  - nextRoundTarget ne recherche plus une plage future récurrente sur plusieurs jours. Pour une plage de jour déjà terminée, la demande est refusée ; pour une plage de nuit, elle sélectionne la prochaine mission nocturne si l'utilisateur la programme avant son début.
+  - Le planning commence au premier passage possible ancré à l'heure de début.
+  - nextRoundTargetAfter limite les prochains rappels à la date/heure de fin de la mission.
+  - Si l'intervalle ne tombe pas exactement sur l'heure de fin, cette heure de fin est ajoutée comme dernier passage.
+  - roundReminderTriggerAt garantit que la dernière alerte est à l'heure exacte de fin, même lorsque les rondes intermédiaires utilisent un préavis de 5 ou 10 minutes.
+  - Après l'alerte finale, finishWindowedRoundSchedule désactive KEY_ACTIVE, efface la plage et annule l'alarme. Aucun nouvel événement n'est reprogrammé le lendemain.
+  - La restauration après redémarrage conserve le planning de la même mission, mais ne crée pas une nouvelle mission quotidienne.
+  - L'ancien chemin « démarre les rondes » sans heures et l'ancien planificateur non borné ont été retirés. Une demande sans plage demande les horaires de début et de fin.
+  - Les anciens rappels persistants non bornés ne sont plus restaurés.
+- app/build.gradle.kts : version 1.5.4 / versionCode 30.
+- Aucun nouveau permission Android ou service distant ajouté.
+
+### Compilation et validation
+- Commit de mise en place : f6bb671d7c2394ca37527a79da7b6d8887b9f314.
+- Version bump : bfc863c79969153e5f008fd81b42880ea2e2974f.
+- Ajout de l'alerte finale à l'heure exacte : a73c9e080e04b870f826d3bd384d29fda99570ee.
+- Correction de la commande legacy sans plage : d0284d5c133d3ddae6fba1d7bca2f22209e45b47.
+- Run 210 a échoué à cause d'une référence restante à startRounds(), après suppression de l'ancien chemin sans borne. La commande a été remplacée par une demande des heures de début/fin.
+- CI finale : run 212 / ID 50917387686, conclusion success pour le commit final d0284d5c133d3ddae6fba1d7bca2f22209e45b47.
+- Artefact senshin-ia-preview-debug-apk, ID 17489190112, ZIP 26 434 425 octets.
+- APK extrait app-debug.apk, 53 870 568 octets ; paquet Android reconnu ; unzip -t sans erreur.
+- SHA-256 : f978ac8038f93e48234ede7375a6371aa93b3d3d7789a00efa4164d54b3dd619.
+- Variante preview fr.senshin.ia.preview, clé de test stable ; release de production ignorée faute de secrets de signature privés.
+- Retour physique utilisateur sur le casque : déclenchement double appui confirmé fonctionnel après installation de la version précédente. Ne pas l'attribuer à la CI.
+
+### Vérifications réelles restantes
+- Tester une seule mission 08–20 et une seule mission 20–08 avec arrêt définitif après la dernière alerte.
+- Tester 07–13 à intervalle de 50 minutes et confirmer l'alerte finale à 13 h ; tester aussi une avance de 5/10 minutes sur les alertes intermédiaires et conserver la finale à 13 h.
+- Vérifier les quatre bips, la vibration, le volume, la permission « Alarmes et rappels » et les réglages de notification HyperOS.
+- Vérifier qu'aucune notification ne revient le lendemain si aucun nouveau planning n'a été donné.
+
+### Demandes suivantes enregistrées, non implémentées
+- Concevoir un mode urgence avec démarrage vocal et appui long unique d'environ cinq secondes sur le bouton pause des écouteurs. Objectif utilisateur : partage de la localisation vers trois contacts de confiance et contact du 17 même sans possibilité de parler. Étudier d'abord la compatibilité des key events, permissions de SMS/localisation, rôle Téléphone, appel d'urgence via Android, réseau indisponible, anti-faux déclenchement et mode de test sans SMS/appel réel. Ne pas stocker de numéros personnels dans le dépôt public.
+- Étudier ensuite un planning réutilisable des jours travaillés et sites, avec début/fin de service et fréquence des rondes.

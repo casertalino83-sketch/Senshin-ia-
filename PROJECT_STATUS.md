@@ -10,8 +10,8 @@ Dernière mise à jour : 21 décembre 2026
 - Après chaque changement : lancer le workflow Android, lire les journaux, corriger tout échec, vérifier l'APK et actualiser ce fichier ainsi que le README.
 
 ## Dernière version livrée
-- Version : **1.5.3**
-- `versionCode` : **29**
+- Version : **1.5.4**
+- `versionCode` : **30**
 - Variante de test : `fr.senshin.ia.preview`
 - CI : workflow `.github/workflows/android.yml`, déclenché sur chaque push à `android-native`.
 
@@ -250,3 +250,28 @@ Dernière mise à jour : 21 décembre 2026
 - Package de test : `fr.senshin.ia.preview`, signé avec la clé de test stable. La construction release de production est ignorée faute de secrets de signature privés.
 - Échec de compilation intermédiaire : run 204 sur le premier commit de chantier, causé par l'import manquant de `Calendar`. Correction apportée avant le run 205 ; la compilation a ensuite réussi, puis run 207 a validé le commit final.
 - Les tests physiques restants sont : double appui écran allumé/verrouillé, avec Spotify actif et pendant une conversation ; alerte à l'heure exacte et avec avance de 5/10 minutes ; son/vibration ; autorisation de notifications et d'alarmes exactes ; arrêt des rondes et restauration après redémarrage.
+
+
+## Version 1.5.4 — fin automatique d'une seule plage de rondes
+- Version : **1.5.4**, versionCode **30**, branche android-native.
+- Commit de code final : d0284d5c133d3ddae6fba1d7bca2f22209e45b47.
+- Chaque phrase avec intervalle et heures de début/fin crée un seul planning de mission, y compris les plages de nuit traversant minuit. Il ne se répète plus chaque jour.
+- Les horaires sont ancrés à l'heure de début. La fin est incluse comme dernière alerte même si le nombre d'intervalles ne tombe pas exactement sur l'heure de fin : par exemple, 07 h–13 h avec 50 minutes inclut 13 h.
+- La dernière alerte est toujours programmée à l'heure de fin, même lorsqu'une avance de 5/10 minutes est utilisée pour les rappels intermédiaires. Ensuite, KEY_ACTIVE est désactivé et les heures de la plage sont effacées.
+- Les demandes sans heures de début/fin ne créent plus de rappels illimités : Senshin demande les deux horaires. Les anciens rappels persistants sans plage sont arrêtés lors de la restauration.
+- Le retour utilisateur indique que le double appui des écouteurs fonctionne enfin après l'installation de la version précédente. C'est un test physique rapporté par l'utilisateur, pas une mesure de la CI ; aucune régression casque n'est signalée.
+- Aucun nouveau permission Android, aucune API distante et aucun service payant ajoutés pour ce correctif.
+
+### Compilation et APK
+- GitHub Actions : run 212 / ID 50917387686, conclusion **success**, commit d0284d5c133d3ddae6fba1d7bca2f22209e45b47.
+- Les étapes Build preview APK et Upload artifact ont réussi. La release signée de production est ignorée faute de secrets privés de signature.
+- Artefact senshin-ia-preview-debug-apk, ID 17489190112, ZIP 26 434 425 octets.
+- APK extrait : app-debug.apk, 53 870 568 octets ; reconnu comme paquet Android ; vérification unzip -t sans erreur.
+- SHA-256 APK : f978ac8038f93e48234ede7375a6371aa93b3d3d7789a00efa4164d54b3dd619.
+- Package de test : fr.senshin.ia.preview, signé avec la clé de test stable du projet.
+- Run 210 a échoué car une ancienne commande référençait encore startRounds(), supprimée avec l'ancien planning illimité. Le code a été corrigé pour demander les heures de début et fin ; run 212 valide le commit final.
+- Les tests physiques à faire : notifications 08 h–20 h et 20 h–08 h ; intervalle 50 minutes avec heure de fin forcée ; avance de 5/10 minutes et dernière alerte à l'heure de fin ; son, vibration, permission « Alarmes et rappels », arrêt après la fin et absence de relance le lendemain.
+
+## Prochaines demandes à conserver — non implémentées
+- **Mode urgence** : concevoir d'abord le parcours vocal et le déclencheur manuel par un appui long unique d'environ 5 secondes sur le bouton pause de l'écouteur ; préparer l'envoi automatique de localisation à trois contacts de confiance et le contact du 17. Avant tout code, valider le routage réel du bouton, les permissions sensibles, les conditions d'appel d'urgence, les faux déclenchements et un mode de test sans SMS/appel réel. Ne pas enregistrer les numéros personnels dans le dépôt public.
+- **Planning de travail réutilisable** : calendrier des jours travaillés, site, heures de début/fin et intervalle de ronde. Une commande doit continuer à pouvoir remplacer ponctuellement la plage d'une mission.

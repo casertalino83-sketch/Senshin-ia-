@@ -3,7 +3,7 @@
 Statut : feuille de route vivante ; distinguer les fonctions codées, compilées, testées et validées sur appareil.
 Date : 21 décembre 2026.
 Branche Android native : `android-native`.
-Version de référence : 1.5.3 / versionCode 29. Les versions 1.5.1 (session casque), 1.5.2 (micro OFF persistant) et 1.5.3 (rondes vocales et routage VOICE_COMMAND) sont compilées ; les tests physiques POCO/écouteurs restent à faire.
+Version de référence : 1.5.4 / versionCode 30. Les versions 1.5.1 (session casque), 1.5.2 (micro OFF persistant), 1.5.3 (première version des rondes vocales) et 1.5.4 (plage unique sans répétition quotidienne) sont compilées. Le double appui casque est rapporté fonctionnel par l'utilisateur.
 
 Cette feuille de route privilégie l'assistant mains libres, une interface minimaliste et des fonctions qui apportent une utilité quotidienne réelle. Elle n'autorise pas à elle seule l'implémentation des nouvelles fonctions : discuter et valider le périmètre avec l'utilisateur d'abord.
 
@@ -223,3 +223,29 @@ Méthode : à chaque session, identifier les améliorations à plus forte valeur
 - Routage de l'action Android `VOICE_COMMAND` vers `MainActivity` déclaré au manifeste ; service casque consomme les key-up des événements pris en charge.
 - CI run 207 réussie pour le commit de code `dc5d1f21ff833b5ecd29932fd52a45ad7a23c2ef`. APK preview artifact `17484047089`, SHA-256 `487b5fb74fbe3d95b6570ff2702306438fdc28f609d30cc5df5982d36ba8de93`.
 - Restant : vérifier sur POCO X7 Pro les gestes réellement émis par les écouteurs, l'ouverture de l'écoute, les bips/vibrations à l'heure, l'avance, l'arrêt et la restauration après redémarrage. Ne pas déclarer la commande casque terminée avant ce test.
+
+
+## Version 1.5.4 — plage unique de ronde, arrêt à la fin de mission
+
+**Statut : implémenté et compilé ; tests horaires réels encore à faire.**
+
+- Une commande avec intervalle et deux horaires programme une seule mission. Les heures de nuit traversant minuit sont acceptées.
+- Le premier rappel se cale sur le début demandé, les suivants suivent l'intervalle. La dernière alerte est forcée à l'heure de fin même si l'intervalle ne divise pas le temps total.
+- Après cette alerte, le planning est désactivé. Il ne redémarre jamais le lendemain ; une nouvelle commande est nécessaire pour chaque mission.
+- Une commande sans horaires ne crée plus de rappels non bornés : Senshin demande le début et la fin. Les anciennes répétitions illimitées non bornées ne sont pas restaurées.
+- L'avance de 5/10 minutes s'applique aux rondes intermédiaires ; la dernière alerte de fin reste à l'heure prévue.
+- CI run 212 réussie pour le commit d0284d5c133d3ddae6fba1d7bca2f22209e45b47. Artefact preview 17489190112, SHA-256 APK f978ac8038f93e48234ede7375a6371aa93b3d3d7789a00efa4164d54b3dd619.
+- Retour utilisateur : double appui écouteur fonctionnel sur son appareil après installation de 1.5.3.
+- Tests restants : valider 08–20, 20–08, 07–13 avec pas qui ne tombe pas juste, son/vibration et l'absence de rappel le lendemain.
+
+## Prochaines évolutions demandées — à concevoir, pas encore codées
+
+### Mode urgence
+- Parcours vocal : « Senshin, active le mode urgence », demande de détails, puis partage de la localisation à trois contacts de confiance et appel du 17 si nécessaire ou si l'utilisateur ne peut pas répondre.
+- Déclencheur discret : un seul appui long d'environ cinq secondes sur le bouton pause des écouteurs, sans combinaison de plusieurs boutons ni parole requise.
+- Avant développement, vérifier les keycodes réellement reçus par le casque, le maintien d'un service média en arrière-plan, les autorisations de localisation/SMS, les restrictions Android sur les appels vers les numéros d'urgence, les cas où aucun réseau/GPS n'est disponible et la prévention des fausses alertes.
+- Prototyper un mode de test qui n'envoie aucun SMS et ne contacte jamais le 17 réellement. Aucune permission sensible supplémentaire ni envoi automatique ne doit être ajouté sans présentation claire et accord explicite.
+- Ne conserver aucun nom, numéro ou détail de contact personnel dans le dépôt public ; la configuration sera locale et chiffrée.
+
+### Planning de travail réutilisable
+- À planifier plus tard : jours travaillés, site, heures de début/fin, fréquence et nombre de rondes. Les missions ponctuelles doivent rester modifiables par commande vocale.

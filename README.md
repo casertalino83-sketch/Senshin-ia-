@@ -2,7 +2,7 @@
 
 ## Version
 
-- Version de travail : **1.5.3**
+- Version de travail : **1.5.4**
 - Application de test : `fr.senshin.ia.preview`
 - Nom affiché sous l'icône : **Senshinia**
 - Application de diffusion : `fr.senshin.ia`
@@ -16,7 +16,7 @@ La variante de test conserve le même identifiant et la même clé de signature 
 - Accueil conservé avec bouton vocal central et affichage de la dernière réponse.
 - Icône Android adaptative Senshinia : œil rouge minimal sur fond gris anthracite, comme l'icône de référence.
 - Navigation Accueil, Notes et Paramètres ; la page Rondes a été retirée et les plannings se règlent directement à la voix.
-- Rappels de ronde vocaux : intervalle, début/fin de service, plages traversant minuit, répétition quotidienne, alerte sonore à l'heure prévue et avance facultative de 5 ou 10 minutes ; restauration après redémarrage.
+- Rappels de ronde vocaux, limités à une seule plage de service : début/fin, intervalle, plages traversant minuit, dernière alerte garantie à l'heure de fin, arrêt automatique et avance facultative de 5 ou 10 minutes ; aucune relance le lendemain.
 - Notes de service locales avec heure réelle de saisie et heure des faits séparée si elle est dictée.
 - Recherche, lecture, suppression et export manuel des notes.
 - Notes et contacts chiffrés en AES-GCM avec clé conservée dans Android Keystore.
@@ -302,8 +302,20 @@ Voir `.senshinia/ROADMAP.md` pour les fonctions proposées (Spotify, GPS, agenda
 
 - La page et l'onglet « Rondes » ont été supprimés ; l'onglet « Notes » reste disponible.
 - Exemples : « programme mes rondes toutes les 45 minutes de 20 heures à 8 heures du matin » ou « toutes les une heure de 8 heures du matin à 22 heures ».
-- Les plages traversant minuit sont gérées. Le planning se répète chaque jour jusqu'à « arrête les rappels de ronde » ou « arrête les rondes ».
-- Par défaut, l'alerte sonne à l'heure prévue. Pour anticiper : « préviens-moi 5 minutes avant chaque ronde » ou « préviens-moi 10 minutes avant ». Pour revenir à l'heure exacte : « préviens-moi à l'heure pour les rondes ».
+- Les plages traversant minuit sont gérées. Chaque commande programme une seule mission ; le planning s'arrête à l'heure de fin et ne redémarre pas le lendemain. Il faut donner les horaires au début de chaque nouveau service.
+- Par défaut, les alertes sonnent à l'heure prévue. Pour anticiper les rondes intermédiaires : « préviens-moi 5 minutes avant chaque ronde » ou « préviens-moi 10 minutes avant ». La dernière alerte reste toujours à l'heure de fin du service. Pour revenir à l'heure exacte pour toutes les rondes : « préviens-moi à l'heure pour les rondes ».
 - La notification de ronde utilise une sonnerie locale en quatre bips et une vibration. Pour une précision horaire stricte, Android peut demander d'autoriser « Alarmes et rappels » ; sans cette autorisation, le système peut retarder l'alarme.
 - L'action Android `VOICE_COMMAND` est déclarée dans le manifeste et dirigée vers `MainActivity`. Le service casque consomme les événements de boutons média pris en charge à l'appui et au relâchement.
-- **À valider sur téléphone :** le double appui réel varie selon le modèle d'écouteurs et le routage Bluetooth/HyperOS. La sélection de Senshinia comme assistant Android doit rester active. La compilation CI ne garantit pas le fonctionnement matériel.
+- Retour matériel utilisateur après installation : le déclenchement par les écouteurs fonctionne enfin sur son appareil. Ce retour n'est pas une validation produite par la CI ; le routage peut varier selon les appareils et les écouteurs.
+
+
+## Version 1.5.4 — une mission de rondes, une seule plage
+
+- Une commande vocale programme une seule plage de service, de l'heure de début à l'heure de fin. Exemples : 08 h–20 h, 20 h–08 h, 07 h–13 h.
+- Les rondes partent de l'heure de début, reviennent selon l'intervalle demandé et comportent toujours une dernière alerte exactement à l'heure de fin, même si l'intervalle ne divise pas parfaitement la durée du service.
+- Après l'alerte finale, Senshinia désactive le planning. Aucun rappel ne repart le lendemain. Il faut redonner la plage à chaque nouvelle mission ; les horaires sans début/fin déclenchent une demande de précision au lieu de créer une série illimitée.
+- Une avance de 5 ou 10 minutes peut être réglée pour les rondes intermédiaires. L'alerte finale reste à l'heure de fin.
+- Les anciennes séries sans plage horaire ne sont plus restaurées.
+- Retour utilisateur : le geste double appui des écouteurs fonctionne maintenant sur l'appareil après installation de la version précédente.
+- CI run 212, build final de l'APK preview ; voir PROJECT_STATUS.md pour l'empreinte et l'artefact.
+- Mode urgence et planning réutilisable des jours/sites de travail : demandes enregistrées à étudier, pas encore implémentées.
