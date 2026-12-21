@@ -123,7 +123,8 @@ class HeadsetButtonService : Service() {
                         return true
                     }
                     KeyEvent.KEYCODE_MEDIA_PLAY -> {
-                        registerPlayPauseTap(event.keyCode)
+                        // Pause/play buttons can be reported with distinct key codes.
+                        // Defer all single-tap behaviour to release.
                         return true
                     }
                 }
@@ -170,7 +171,8 @@ class HeadsetButtonService : Service() {
     private fun isEmergencyHoldKey(keyCode: Int): Boolean =
         keyCode == KeyEvent.KEYCODE_HEADSETHOOK ||
             keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ||
-            keyCode == KeyEvent.KEYCODE_MEDIA_PAUSE
+            keyCode == KeyEvent.KEYCODE_MEDIA_PAUSE ||
+            keyCode == KeyEvent.KEYCODE_MEDIA_PLAY
 
     private fun beginEmergencyHold(event: KeyEvent) {
         cancelEmergencyHold()
