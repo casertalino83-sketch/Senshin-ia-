@@ -679,7 +679,7 @@ private fun SenshinScreen(context: Context) {
 
             awaitingEmergencyTestRecipient = false
             val armed = EmergencySupport.armOneShotPhysicalTest(context, targetNumber, targetLabel)
-            voiceSessionActive = armed
+            voiceSessionActive = false
             status = if (armed) {
                 "Test prêt pour $targetLabel. Tu as une minute pour faire un seul maintien de cinq secondes sur Volume plus ou sur le bouton pause des écouteurs. Senshinia appellera uniquement ce numéro et enverra un SMS de test. Aucun secours ne sera contacté. Pour recommencer, redemande un mode test."
             } else {
