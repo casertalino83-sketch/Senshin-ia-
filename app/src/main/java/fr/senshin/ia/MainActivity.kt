@@ -577,8 +577,6 @@ private fun SenshinScreen(context: Context) {
         if (emergencyIntent) {
             pendingCall = null
             voiceSessionActive = false
-            isListening = false
-            try { speechRecognizer?.cancel() } catch (_: Exception) { }
             context.stopService(Intent(context, WakeWordService::class.java))
             EmergencySupport.triggerVoiceEmergency(context)
             status = "Mode urgence activé. Tentative d'appel direct au 17 et envoi de ta position aux contacts configurés."
