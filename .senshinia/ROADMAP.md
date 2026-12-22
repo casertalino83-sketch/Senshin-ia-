@@ -3,7 +3,7 @@
 Statut : feuille de route vivante ; distinguer les fonctions codées, compilées, testées et validées sur appareil.
 Date : 21 décembre 2026.
 Branche Android native : `android-native`.
-Version de référence : 1.5.8 / versionCode 34. Les versions 1.5.1–1.5.4 sont compilées ; 1.5.5–1.5.8 couvrent la base du mode urgence, le mot de réveil et le test physique explicite à usage unique. Le double appui casque est rapporté fonctionnel par l'utilisateur ; les maintiens d'urgence n'ont pas encore été testés sur matériel.
+Version de référence : 1.5.9 / versionCode 35. Les versions 1.5.1–1.5.4 sont compilées ; 1.5.5–1.5.9 couvrent la base du mode urgence, le mot de réveil et le test physique explicite à usage unique. Le double appui casque est rapporté fonctionnel par l'utilisateur ; les maintiens d'urgence n'ont pas encore été testés sur matériel.
 
 Cette feuille de route privilégie l'assistant mains libres, une interface minimaliste et des fonctions qui apportent une utilité quotidienne réelle. Elle n'autorise pas à elle seule l'implémentation des nouvelles fonctions : discuter et valider le périmètre avec l'utilisateur d'abord.
 
@@ -244,7 +244,7 @@ Méthode : à chaque session, identifier les améliorations à plus forte valeur
 
 - Commande « active le mode urgence » : appel direct au 17 sans validation vocale supplémentaire, puis SMS de localisation aux trois contacts configurés.
 - Mode silencieux : maintien 5 s du bouton pause des écouteurs ou de Volume + du téléphone ; déclenchement d'une tentative d'appel au 17 et SMS aux trois contacts, avec un SMS initial au 114.
-- **Comportement historique 1.5.7, remplacé en 1.5.8 :** test physique de 2 minutes. Le test courant est demandé à la voix, choisit son destinataire et s'arme en mémoire pour un seul maintien de 5 secondes / 60 secondes maximum. Rien n'est persisté ni réarmé après mise à jour.
+- **Comportement historique 1.5.7, remplacé en 1.5.8 :** test physique de 2 minutes. Le test courant est demandé à la voix, choisit son destinataire et reste armé en mémoire jusqu'au prochain maintien physique unique, à une annulation ou à l'arrêt du processus. Rien n'est persisté ni réarmé après mise à jour.
 - Contacts saisis dans l'application et chiffrés localement. Aucun numéro de téléphone n'est stocké dans ce dépôt public.
 - Permissions : CALL_PHONE, SEND_SMS, localisation en arrière-plan et service d'accessibilité facultatif. L'utilisateur doit les préparer avant une mission.
 - La permission SEND_SMS est hard-restricted et peut être refusée si l'installateur ne l'a pas allowlistée. L'accès « Toujours autoriser » à la localisation se règle séparément dans Android 11+.
@@ -271,7 +271,7 @@ Méthode : à chaque session, identifier les améliorations à plus forte valeur
 - L'ancien test temporisé enregistré dans les préférences est retiré. Aucun test ne se réarme automatiquement au lancement ou après une mise à jour.
 - Commande vocale : « Senshinia, faisons un mode test d'urgence ». Senshinia demande le destinataire.
 - Destinataires possibles : Maman/Papa/Anna si enregistrés dans la configuration d'urgence ; un autre contact du répertoire Android ; ou un numéro dicté directement.
-- Le test physique est armé uniquement en mémoire, pour 60 secondes et une seule action. Le premier maintien de cinq secondes appelle le destinataire choisi et lui envoie un SMS marqué TEST. Il n'appelle jamais le 17 ou le 114. Le mode test est consommé automatiquement ; pour réessayer il faut redemander explicitement un test.
+- Comportement historique de 1.5.8 : test armé 60 secondes. Remplacé par 1.5.9, qui garde l'armement en mémoire jusqu'au prochain maintien de cinq secondes, à une annulation ou à l'arrêt du processus.
 - Une mise à jour, un redémarrage ou la fermeture du processus efface le test armé ; aucune valeur persistante ne peut détourner un déclenchement ultérieur.
 - Les numéros d'urgence sont rejetés comme destinataires de test. L'événement doublon juste après le test est ignoré pour éviter un appel d'urgence issu du même maintien.
 - Une commande vocale d'urgence réelle annule le test et poursuit le vrai appel au 17.
@@ -288,3 +288,10 @@ Méthode : à chaque session, identifier les améliorations à plus forte valeur
 6. Fermer l'application ou la mettre à jour avant d'utiliser le bouton : aucun test ne doit survivre au processus ou à la mise à jour.
 7. Le succès CI ne prouve pas que le routage des touches fonctionne sur les écouteurs ou le POCO X7 Pro.
 
+
+
+## Version 1.5.9 — demande de test simplifiée
+- Reconnaître directement « test appel d'urgence », « test d'appel d'urgence », « fais un test d'appel d'urgence » et les variantes contenant test + urgence/appel/bouton/Volume +/pause.
+- Demander uniquement le destinataire : nom d'un contact configuré, contact du répertoire ou numéro dicté, y compris le numéro personnel.
+- Après sélection, le prochain maintien de cinq secondes déclenche un seul appel et un SMS de test vers ce numéro uniquement. Pas de délai d'une minute ; armement en mémoire jusqu'au geste, annulation ou arrêt du processus. Aucune persistance après redémarrage ou mise à jour.
+- Ne jamais tester avec les numéros de secours ; validation physique à réaliser sur le POCO et les écouteurs.
