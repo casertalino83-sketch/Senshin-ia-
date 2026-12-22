@@ -633,6 +633,10 @@ private fun SenshinScreen(context: Context) {
                     normalizedQuestion.contains("urgence"))) ||
                 normalizedQuestion.contains("qu est ce que tu dis aux forces de l ordre") ||
                 normalizedQuestion.contains("que diras tu aux forces de l ordre") ||
+                normalizedQuestion.contains("que dis tu au 17") ||
+                normalizedQuestion.contains("qu est ce que tu vas dire au 17") ||
+                normalizedQuestion.contains("lis le message d urgence") ||
+                normalizedQuestion.contains("ecoute le message du 17") ||
                 normalizedQuestion.contains("fais ecouter le message du 17") ||
                 normalizedQuestion.contains("fais moi ecouter le message d urgence") ||
                 normalizedQuestion.contains("lis le message du 17")
