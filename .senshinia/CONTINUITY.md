@@ -326,7 +326,7 @@ Cette directive vaut pour toutes les futures conversations et sessions de dével
 
 ## État de reprise — version 1.7.2
 - Version cible : 1.7.2 / versionCode 40 ; branche android-native uniquement.
-- Le nom correct à utiliser est **Caserta Lino**. Ne pas réintroduire « Cesar Talino » ou « Lino Caserta ».
+- Le nom correct et unique à utiliser est **Caserta Lino**.
 - Préécoute du script du 17 : demander « qu'est-ce que tu dis aux forces de l'ordre ? », « fais-moi écouter le message du 17 » ou « lis le message d'urgence ». Cette action est locale et ne lance aucun appel/SMS. Ajouter « vocal » pour le script de commande vocale ; sans précision, le script physique silencieux est lu.
 - Geste écouteurs : le service HeadsetButtonService surveille désormais un maintien de trois secondes sur les codes Bluetooth pause/play/multifonction et MEDIA_NEXT si les événements bruts sont transmis. Les appuis courts gardent leur fonction et la touche d'alimentation n'est pas utilisée. Volume + du téléphone reste surveillé cinq secondes par le service Accessibilité.
 - Limite : si le firmware ne transmet pas ACTION_DOWN/ACTION_UP avec une durée fiable (par exemple s'il émet seulement un callback piste suivante ponctuel), le maintien ne peut pas être détecté. Vérifier avec le modèle réel.
