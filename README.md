@@ -2,7 +2,7 @@
 
 ## Version
 
-- Version de travail : **1.7.4**
+- Version de travail : **1.7.5**
 - Application de test : `fr.senshin.ia.preview`
 - Nom affiché sous l'icône : **Senshinia**
 - Application de diffusion : `fr.senshin.ia`
@@ -30,7 +30,10 @@ La variante de test conserve le même identifiant et la même clé de signature 
 - Mode urgence vocal « active le mode urgence » avec tentative d'appel direct au 17 via TelecomManager, sans confirmation vocale.
 - Déclenchement silencieux par maintien de 2 secondes sur le bouton pause/multifonction des écouteurs via la session Bluetooth Senshinia, ou de 5 secondes sur Volume + du téléphone via Accessibilité. Le bouton d'alimentation des écouteurs n'est jamais utilisé. Un diagnostic en paramètres affiche le dernier événement Bluetooth effectivement reçu ; la compatibilité dépend toujours du firmware.
 - Trois contacts d'urgence et un contact de test configurables dans les paramètres ; numéros chiffrés localement. Le mode silencieux envoie aussi un SMS au 114.
-- Mode test physique : « test appel d'urgence » ouvre le choix du destinataire. Le prochain maintien de 2 secondes sur pause écouteurs ou de 5 secondes sur Volume + du téléphone consomme le test et appelle uniquement le numéro personnel choisi avec un SMS marqué TEST. Le bouton d'alimentation n'est pas utilisé ; l'état test reste en mémoire seulement.
+- Mode test physique : « test appel d'urgence » ouvre le choix du destinataire. Les commandes vocales permettent de vérifier si ce test ponctuel est armé et de le désarmer (« est-ce que le mode urgence test est activé ? », « désactive le mode urgence test »). Le prochain maintien de 2 secondes sur pause écouteurs ou de 5 secondes sur Volume + du téléphone consomme le test et appelle uniquement le numéro personnel choisi avec un SMS marqué TEST. Le bouton d'alimentation n'est pas utilisé ; l'état test reste en mémoire seulement.
+- Dès que Senshinia commence une écoute, et lors d'un déclenchement d'urgence/test physique, les sessions musicales externes sont mises en pause. Aucune reprise automatique : demander « reprends la musique ».
+- La voix de Senshinia dispose d'un bouton de pause sur l'accueil ; couper le micro arrête aussi immédiatement la synthèse vocale.
+- Les nouveaux canaux d'alerte sonore reprennent le son personnalisé de l'ancien canal Android lorsqu'il existe ; sinon ils utilisent une sonnerie de notification par défaut.
 
 - Appels 1.6.1 : notification d'appel persistante avec nom et durée, raccourci direct vers l'écran d'appel, micro / haut-parleur / raccrocher, et réponse / refus à l'arrivée. La notification est republiée si Android la retire pendant l'appel ; haut-parleur Bluetooth proposé lorsque la route est disponible. L'affichage détaillé sur écran verrouillé dépend des réglages de confidentialité Android.
 - Interface 1.7.0 : écran d'appel réorganisé et défilant, durée mise en valeur, commandes mieux espacées et pavé numérique accessible.

@@ -10,8 +10,9 @@ Dernière mise à jour : 22 décembre 2026
 - Après chaque changement : lancer le workflow Android, lire les journaux, corriger tout échec, vérifier l'APK et actualiser ce fichier ainsi que le README.
 
 ## Dernière version livrée
-- Version : **1.7.0**
-- `versionCode` : **38**
+- Version de travail : **1.7.5** (versionCode 43) ; build CI à vérifier.
+- Dernière version livrée précédemment : **1.7.0**
+- `versionCode` de la version livrée : **38**
 - Variante de test : `fr.senshin.ia.preview`
 - CI : workflow `.github/workflows/android.yml`, déclenché sur chaque push à `android-native`.
 
@@ -372,3 +373,13 @@ Dernière mise à jour : 22 décembre 2026
 - Le script d'urgence reste disponible pour la préécoute locale et demande toujours une intervention immédiate sur place. La préécoute précise qu'elle n'appelle personne et que le texte ne peut pas être garanti dans l'appel au 17.
 - EmergencySettingsCard : avertissement permanent sur la limite du composeur système ; pas de promesse que Senshinia injectera son TTS dans le flux du 17.
 - Les appels personnels de test restent routés via SenshiniaInCallService lorsque l'application tient le rôle Téléphone par défaut ; c'est un test de l'audio d'appel normal, pas une validation du chemin d'appel d'urgence.
+
+## Version 1.7.5 — état du chantier
+- Version cible : **1.7.5**, versionCode 43, branche android-native.
+- Commandes vocales pour connaître l'état du test d'urgence ponctuel et le désarmer. L'état est conservé en mémoire seulement et s'efface au premier geste ou au redémarrage du processus.
+- La commande de désactivation du mode test passe avant le parseur d'activation réelle pour éviter de convertir « désactive » en SOS.
+- La musique est mise en pause au démarrage d'une écoute ainsi que lors d'un déclenchement de test physique ou de SOS réel ; la reprise est uniquement manuelle.
+- Bouton « Pause vocale » à l'accueil et arrêt du TTS quand le micro/la session vocale est désactivé.
+- Les canaux de notification sont migrés pour récupérer la sonnerie Android précédente si disponible, avec un son de notification par défaut sinon.
+- Le seuil casque est déjà fixé à 2 secondes dans le code. Si le casque n'émet qu'un callback sans événement DOWN/UP, la durée de maintien est indétectable. Validation POCO X7 Pro/HyperOS/écouteurs toujours indispensable.
+- Build CI et tests sur appareil à effectuer ; aucune validation physique n'est revendiquée.

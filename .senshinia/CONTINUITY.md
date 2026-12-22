@@ -7,7 +7,7 @@ Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. I
 ## Reprise
 - Dépôt : https://github.com/casertalino83-sketch/Senshin-ia-
 - Branche : `android-native`
-- Version du chantier : 1.7.0 / versionCode 38
+- Version du chantier : 1.7.5 / versionCode 43
 - Objectif prioritaire : piloter Senshinia entièrement à la voix, téléphone en poche.
 - Journal de référence détaillé : `.senshinia/CHANGE_LOG.md` ; état courant : `PROJECT_STATUS.md` ; feuille de route : `.senshinia/ROADMAP.md`
 - Android : toujours modifier `android-native`, jamais `main`.
@@ -349,3 +349,13 @@ Cette directive vaut pour toutes les futures conversations et sessions de dével
 - Le script d'urgence reste écoutable localement depuis la commande de préécoute. Cette préécoute ne contacte personne et ne signifie pas que le 17 entendra le texte.
 - L'InCallService de Senshinia et le TTS restent utiles pour les appels personnels de test, si Android transmet l'appel à Senshinia (rôle Téléphone par défaut). Ce test ne valide pas le chemin 17.
 - Le mode urgence demande de dépêcher immédiatement une équipe sur place ; l'envoi réel reste une décision des secours et ne peut être garanti par l'application.
+
+## Version 1.7.5 — état vocal du test, audio et pause de la voix
+- Le mode test physique ponctuel possède deux commandes vocales distinctes : demander son état et le désarmer. Les réponses précisent qu'il s'agit du test à usage unique, pas de l'état d'une alerte réelle. Un test non armé signifie qu'un geste physique déclenchera le vrai scénario d'urgence.
+- « Désactive le mode urgence/test » est traité avant l'activation réelle : le parseur ne doit jamais confondre « désactive » avec « active ». Cette commande ne peut pas arrêter un appel ou une alerte réelle déjà lancés.
+- MainActivity.kt : démarrer une écoute met en pause les sessions médias externes ; le son n'est jamais relancé automatiquement. La commande « reprends la musique » reste le moyen de reprise.
+- MainActivity.kt : bouton d'arrêt immédiat de la synthèse vocale sur l'accueil ; couper le micro arrête également le TTS et annule une éventuelle confirmation d'appel en attente.
+- EmergencySupport.kt : le déclenchement physique (test compris) et le déclenchement vocal mettent aussi la musique en pause.
+- EmergencySupport.kt et MainActivity.kt : migration des canaux de notifications afin de conserver le son personnalisé de l'ancien canal ; son de notification de secours si aucun son n'était défini. L'usage audio des rappels de ronde est réglé sur notification plutôt que sur alarme.
+- HeadsetButtonService.kt : seuil maintenu à 2 secondes. Les callbacks Bluetooth sans horodatage ne donnent toutefois aucune durée mesurable ; le diagnostic reste nécessaire si le casque ne transmet pas DOWN/UP.
+- Version cible : 1.7.5 / versionCode 43. Compilation CI puis tests physiques sur POCO X7 Pro/écouteurs et essai réel du son de notification restent obligatoires. Aucun appel réel ni aucun test matériel n'est revendiqué.

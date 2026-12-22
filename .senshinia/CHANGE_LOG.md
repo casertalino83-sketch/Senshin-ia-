@@ -520,3 +520,27 @@ Le dépôt GitHub est public. Ce journal n'est pas secret et ne doit contenir au
 - Le script demande explicitement de dépêcher immédiatement une équipe sur place ; le SMS d'urgence au 114 reprend aussi la demande de déplacement immédiat.
 - Pour les appels personnels de test, SenshiniaInCallService conserve l'annonce TTS avec haut-parleur et micro démuté, si l'application est le téléphone par défaut et si Android lui transmet l'appel.
 - Version cible : 1.7.4 / versionCode 42 ; build CI à vérifier.
+
+## Version 1.7.5 — test physique vocal, audio et contrôle de la voix
+
+### Demandes
+- Vérifier à la voix si le mode test physique d'urgence est armé et pouvoir le désarmer avant le geste.
+- Faire sonner les notifications d'urgence et de ronde, sans perdre une sonnerie personnalisée déjà choisie dans Android.
+- Mettre en pause la musique au démarrage de toute écoute Senshinia et lors d'un déclenchement d'urgence/test ; ne jamais reprendre automatiquement.
+- Ajouter un bouton d'arrêt de la voix et arrêter le TTS lorsque le micro/la session est désactivé.
+- Garder le maintien de pause des écouteurs à deux secondes.
+
+### Changements
+- MainActivity.kt : commandes vocales pour l'état et la désactivation du mode test ponctuel. Elles sont évaluées avant la commande positive d'urgence afin que « désactive le mode urgence » ne soit jamais interprété comme « active ». L'état annonce explicitement qu'il concerne le test physique à usage unique.
+- MainActivity.kt : pause de toutes les sessions médias externes au démarrage de l'écoute ; contrôle de la synthèse vocale avec un bouton d'arrêt sur l'accueil. La désactivation du micro arrête immédiatement le TTS.
+- EmergencySupport.kt : pause musicale sur test physique et sur SOS réel ; nouveau canal de notification sonore, en conservant la sonnerie de l'ancien canal si elle existe.
+- SenshinDeviceActions.kt et HeadsetButtonService.kt : exclusion de la session interne de capture des écouteurs lors de la pause musicale et protection contre la confusion entre pause logicielle et appui casque.
+- MainActivity.kt : nouveau canal de rappel de ronde ; migration du son configuré auparavant et usage audio notification.
+- app/build.gradle.kts : version 1.7.5 / versionCode 43.
+
+### Essais / limites
+- Vérifier le son depuis Android sur le POCO X7 Pro ; Android conserve les paramètres de canal, donc la migration utilise un nouvel identifiant de canal et reprend l'ancienne URI de sonnerie lorsqu'elle est définie.
+- Vérifier que la musique s'arrête avec et sans accès aux notifications ; aucune reprise automatique.
+- Vérifier l'arrêt TTS par bouton et par désactivation du micro.
+- Le seuil Bluetooth de 2 secondes était déjà dans le code. Il ne fonctionne que si Android expose un appui temporisé (événements DOWN/UP). Un callback onPause() isolé ne donne aucune durée exploitable et ne peut pas déclencher sûrement un maintien long. Essai sur les écouteurs réels toujours nécessaire.
+- Aucun appel au 17/114, aucun SMS personnel et aucun essai physique POCO/écouteurs ne sont effectués pendant le développement.

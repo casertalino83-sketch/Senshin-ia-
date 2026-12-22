@@ -73,7 +73,8 @@ internal object EmergencySupport {
     private const val PENDING_ANNOUNCEMENT = "emergency_pending_announcement"
     private const val PENDING_ANNOUNCEMENT_AT = "emergency_pending_announcement_at"
     private const val PENDING_ANNOUNCEMENT_TTL_MS = 90_000L
-    private const val CHANNEL_ID = "senshin_emergency_status"
+    private const val CHANNEL_ID = "senshin_emergency_status_v2"
+    private const val LEGACY_CHANNEL_ID = "senshin_emergency_status"
     private const val NOTIFICATION_ID = 2790
     private const val DUPLICATE_GUARD_MS = 30_000L
     private const val SILENT_HELP_NUMBER = "114"
@@ -151,6 +152,8 @@ internal object EmergencySupport {
     @Synchronized
     fun isOneShotPhysicalTestArmed(): Boolean = armedPhysicalTest != null
 
+    fun oneShotPhysicalTestLabel(): String? = armedPhysicalTest?.label
+
     @Synchronized
     private fun consumeOneShotPhysicalTest(): ArmedPhysicalTest? {
         val state = armedPhysicalTest ?: return null
@@ -223,6 +226,7 @@ internal object EmergencySupport {
     fun triggerSilentEmergency(context: Context, source: String) {
         val test = consumeOneShotPhysicalTest()
         if (test != null) {
+            SenshinDeviceActions.pauseAllActiveMedia(context)
             lastPhysicalTestHandledAt = System.currentTimeMillis()
             val smsSent = sendSms(
                 context,
@@ -277,6 +281,7 @@ internal object EmergencySupport {
             return
         }
         prefs.edit().putLong(LAST_TRIGGER_AT, now).apply()
+        SenshinDeviceActions.pauseAllActiveMedia(context)
         val config = loadConfig(context)
 
         // Android routes emergency calls through its preloaded system dialer.
@@ -488,7 +493,22 @@ internal object EmergencySupport {
         try {
             val manager = context.getSystemService(NotificationManager::class.java)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager.getNotificationChannel(CHANNEL_ID) == null) {
-                manager.createNotificationChannel(NotificationChannel(CHANNEL_ID, "Urgences Senshinia", NotificationManager.IMPORTANCE_HIGH))
+                val previousChannel = manager.getNotificationChannel(LEGACY_CHANNEL_ID)
+                val notificationSound = previousChannel?.sound
+                    ?: android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION)
+                    ?: Settings.System.DEFAULT_NOTIFICATION_URI
+                val audioAttributes = android.media.AudioAttributes.Builder()
+                    .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION)
+                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                    .build()
+                manager.createNotificationChannel(
+                    NotificationChannel(CHANNEL_ID, "Urgences Senshinia", NotificationManager.IMPORTANCE_HIGH).apply {
+                        description = "Alertes et résultats des tests physiques Senshinia."
+                        setSound(notificationSound, audioAttributes)
+                        enableVibration(true)
+                        vibrationPattern = longArrayOf(0, 250, 150, 250, 150, 250)
+                    }
+                )
             }
             val open = PendingIntent.getActivity(
                 context, NOTIFICATION_ID,

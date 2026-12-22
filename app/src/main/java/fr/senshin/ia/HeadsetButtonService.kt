@@ -34,6 +34,14 @@ class HeadsetButtonService : Service() {
         private const val NOTIFICATION_ID = 2711
         private const val DOUBLE_TAP_WINDOW_MS = 500L
         private const val HEADSET_EMERGENCY_HOLD_MS = 2_000L
+        @Volatile private var suppressMediaTapCallbacksUntil = 0L
+
+        fun suppressProgrammaticMediaCallbacks(durationMs: Long = 1_200L) {
+            suppressMediaTapCallbacksUntil = android.os.SystemClock.uptimeMillis() + durationMs
+        }
+
+        fun isProgrammaticMediaCallbackSuppressed(): Boolean =
+            android.os.SystemClock.uptimeMillis() < suppressMediaTapCallbacksUntil
 
         fun start(context: Context) {
             ContextCompat.startForegroundService(
@@ -144,7 +152,7 @@ class HeadsetButtonService : Service() {
                     KeyEvent.KEYCODE_HEADSETHOOK,
                     KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
                     KeyEvent.KEYCODE_MEDIA_PAUSE -> {
-                        // Defer short-click handling until ACTION_UP so a three-second
+                        // Defer short-click handling until ACTION_UP so a two-second
                         // hold cannot also send an early Spotify play/pause command.
                         return true
                     }
@@ -160,12 +168,16 @@ class HeadsetButtonService : Service() {
             override fun onPlay() {
                 EmergencySupport.recordHeadsetEvent(this@HeadsetButtonService, "Callback MediaSession onPlay() reçu ; aucun temps de maintien disponible.")
                 // Some headset/Android combinations deliver callbacks instead of raw key events.
-                if (headsetHoldDownTime == 0L) registerPlayPauseTap(KeyEvent.KEYCODE_MEDIA_PLAY)
+                if (headsetHoldDownTime == 0L && !isProgrammaticMediaCallbackSuppressed()) {
+                    registerPlayPauseTap(KeyEvent.KEYCODE_MEDIA_PLAY)
+                }
             }
 
             override fun onPause() {
                 EmergencySupport.recordHeadsetEvent(this@HeadsetButtonService, "Callback MediaSession onPause() reçu ; aucun temps de maintien disponible.")
-                if (headsetHoldDownTime == 0L) registerPlayPauseTap(KeyEvent.KEYCODE_MEDIA_PAUSE)
+                if (headsetHoldDownTime == 0L && !isProgrammaticMediaCallbackSuppressed()) {
+                    registerPlayPauseTap(KeyEvent.KEYCODE_MEDIA_PAUSE)
+                }
             }
 
             override fun onSkipToNext() {

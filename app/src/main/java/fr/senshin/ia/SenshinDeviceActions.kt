@@ -73,6 +73,7 @@ object SenshinDeviceActions {
                 val manager = context.getSystemService(MediaSessionManager::class.java)
                 val listener = ComponentName(context, SenshinMediaNotificationListener::class.java)
                 val sessions = manager?.getActiveSessions(listener).orEmpty()
+                    .filter { it.packageName != context.packageName }
                 sessions.forEach { controller ->
                     val playback = controller.playbackState?.state
                     if (playback == PlaybackState.STATE_PLAYING ||
@@ -91,6 +92,7 @@ object SenshinDeviceActions {
             try {
                 val audioManager = context.getSystemService(AudioManager::class.java)
                 if (audioManager != null) {
+                    HeadsetButtonService.suppressProgrammaticMediaCallbacks()
                     val downTime = SystemClock.uptimeMillis()
                     audioManager.dispatchMediaKeyEvent(
                         KeyEvent(downTime, downTime, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PAUSE, 0)

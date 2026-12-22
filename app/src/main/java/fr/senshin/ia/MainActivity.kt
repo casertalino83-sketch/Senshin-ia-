@@ -60,7 +60,8 @@ import javax.crypto.KeyGenerator
 import javax.crypto.SecretKey
 import javax.crypto.spec.GCMParameterSpec
 
-private const val CHANNEL_ID = "senshin_rounds_v2"
+private const val CHANNEL_ID = "senshin_rounds_v3"
+private const val LEGACY_CHANNEL_ID = "senshin_rounds_v2"
 private const val KEY_ROUND_WINDOW_ENABLED = "round_window_enabled"
 private const val KEY_ROUND_START_MINUTE = "round_start_minute"
 private const val KEY_ROUND_END_MINUTE = "round_end_minute"
@@ -278,6 +279,7 @@ private fun SenshinScreen(context: Context) {
         mutableStateListOf(ChatMessage(false, "Bonjour. Je suis Senshinia. Je peux gérer tes rondes, tes notes et plusieurs commandes vocales."))
     }
     var spokenReply by remember { mutableStateOf("Je suis prête. Dis « Senshin » ou utilise le double appui de tes écouteurs pour me parler.") }
+    var assistantSpeaking by remember { mutableStateOf(false) }
     val aiScope = rememberCoroutineScope()
     val localAi = remember { SenshinLocalAi(context) }
     var aiBusy by remember { mutableStateOf(false) }
@@ -293,10 +295,15 @@ private fun SenshinScreen(context: Context) {
     LaunchedEffect(tts) {
         tts.language = Locale.FRANCE
         tts.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
-            override fun onStart(utteranceId: String?) {}
+            override fun onStart(utteranceId: String?) {
+                if (utteranceId == "senshin-reply") {
+                    context.mainExecutor.execute { assistantSpeaking = true }
+                }
+            }
             override fun onDone(utteranceId: String?) {
                 if (utteranceId == "senshin-reply") {
                     context.mainExecutor.execute {
+                        assistantSpeaking = false
                         val deferred = deferredActionAfterSpeech
                         deferredActionAfterSpeech = null
                         deferred?.invoke()
@@ -304,10 +311,28 @@ private fun SenshinScreen(context: Context) {
                     }
                 }
             }
+            override fun onStop(utteranceId: String?, interrupted: Boolean) {
+                if (utteranceId == "senshin-reply") {
+                    context.mainExecutor.execute {
+                        assistantSpeaking = false
+                        if (interrupted) {
+                            if (voiceSessionActive) {
+                                aiScope.launch {
+                                    kotlinx.coroutines.delay(350)
+                                    if (voiceSessionActive && !isListening) listenNow()
+                                }
+                            } else if (wakeWordEnabled && !microphoneManuallyDisabled && !isPhoneCallActive(context)) {
+                                WakeWordService.resume(context)
+                            }
+                        }
+                    }
+                }
+            }
             @Deprecated("Deprecated in Java")
             override fun onError(utteranceId: String?) {
                 if (utteranceId == "senshin-reply") {
                     context.mainExecutor.execute {
+                        assistantSpeaking = false
                         val deferred = deferredActionAfterSpeech
                         deferredActionAfterSpeech = null
                         deferred?.invoke()
@@ -324,6 +349,7 @@ private fun SenshinScreen(context: Context) {
         } else {
             TextToSpeech.ERROR
         }
+        assistantSpeaking = result != TextToSpeech.ERROR
         if (result == TextToSpeech.ERROR) {
             aiScope.launch {
                 kotlinx.coroutines.delay(900)
@@ -338,6 +364,20 @@ private fun SenshinScreen(context: Context) {
         voiceSessionActive = false
         deferredActionAfterSpeech = action
         speak(message)
+    }
+    fun stopAssistantSpeech() {
+        val cancelledCallConfirmation = pendingCall != null
+        pendingCall = null
+        deferredActionAfterSpeech = null
+        tts.stop()
+        assistantSpeaking = false
+        status = if (cancelledCallConfirmation) {
+            "Voix de Senshinia arrêtée. La confirmation d'appel est annulée ; aucun appel n'a été lancé."
+        } else {
+            "Voix de Senshinia arrêtée."
+        }
+        spokenReply = status
+        chat.add(ChatMessage(false, status))
     }
     fun askLocalAi(question: String) {
         if (aiBusy) {
@@ -653,6 +693,59 @@ private fun SenshinScreen(context: Context) {
             return
         }
 
+        // Handle commands about the one-shot physical test before generic test
+        // setup and before the positive emergency-activation command.
+        val mentionsEmergencyTestState = normalizedQuestion.contains("mode urgence") ||
+            normalizedQuestion.contains("mode d urgence") ||
+            normalizedQuestion.contains("mode test") ||
+            normalizedQuestion.contains("test urgence") ||
+            normalizedQuestion.contains("test d urgence") ||
+            normalizedQuestion.contains("test physique")
+        val asksEmergencyTestDisarm = mentionsEmergencyTestState &&
+            listOf("desactive", "desarmer", "annule", "arrete", "stoppe", "coupe").any {
+                normalizedQuestion.contains(it)
+            }
+        if (asksEmergencyTestDisarm) {
+            val wasArmed = EmergencySupport.isOneShotPhysicalTestArmed()
+            val wasWaitingForRecipient = awaitingEmergencyTestRecipient
+            awaitingEmergencyTestRecipient = false
+            pendingEmergencyTestRecipientCommand = ""
+            EmergencySupport.disarmOneShotPhysicalTest()
+            status = if (wasArmed || wasWaitingForRecipient) {
+                "Mode test physique d'urgence désactivé. Aucun appel ni SMS de test ne sera lancé par le prochain appui."
+            } else {
+                "Aucun mode test physique n'était armé. Cette commande ne peut pas arrêter une alerte réelle ni raccrocher un appel déjà lancé."
+            }
+            chat.add(ChatMessage(false, status))
+            speak(status)
+            return
+        }
+
+        val asksEmergencyTestStatus = mentionsEmergencyTestState && (
+            listOf("etat", "statut", "en cours").any { normalizedQuestion.contains(it) } ||
+                normalizedQuestion.contains("est ce que") ||
+                normalizedQuestion.contains("dis moi si") ||
+                normalizedQuestion.contains("savoir si") ||
+                normalizedQuestion.contains("verifie si") ||
+                listOf("active", "actif", "arme").any { normalizedQuestion.endsWith(it) } ||
+                normalizedQuestion.endsWith("ou pas")
+        )
+        if (asksEmergencyTestStatus) {
+            val armedLabel = EmergencySupport.oneShotPhysicalTestLabel()
+            status = when {
+                awaitingEmergencyTestRecipient ->
+                    "État du test physique : préparation en cours. J'attends encore le numéro personnel du destinataire ; aucun geste de test n'est armé."
+                EmergencySupport.isOneShotPhysicalTestArmed() ->
+                    "État du test physique : ACTIVÉ et armé une seule fois pour ${armedLabel ?: "le contact choisi"}. Le prochain maintien de deux secondes sur pause des écouteurs, ou cinq secondes sur Volume + du téléphone, appellera uniquement ce contact et enverra un SMS marqué TEST. Le test se désarme après ce geste. Aucun secours ne sera contacté."
+                else ->
+                    "État du test physique : DÉSACTIVÉ, aucun test n'est armé. Attention : sans test armé, un maintien de deux secondes sur pause des écouteurs ou de cinq secondes sur Volume + déclenche le vrai scénario d'urgence."
+            }
+            status = "Je vérifie le mode test physique, pas l'état d'une alerte réelle. $status"
+            chat.add(ChatMessage(false, status))
+            speak(status)
+            return
+        }
+
         // Accept natural variants such as "test appel d'urgence",
         // "fais un test d'appel d'urgence" and "teste le bouton d'urgence".
         val mentionsTest = command.split(Regex("[^a-z0-9]+"))
@@ -668,19 +761,6 @@ private fun SenshinScreen(context: Context) {
             pendingCall = null
             voiceSessionActive = true
             status = "D'accord, c'est un test. Quel numéro veux-tu appeler pour le test ? Dis le nom d'un contact enregistré, comme Anna, Maman ou Papa, ou dicte directement un numéro, y compris le tien."
-            chat.add(ChatMessage(false, status))
-            speak(status)
-            return
-        }
-
-        val cancelsEmergencyTest = command == "annule le test" || command == "annule le mode test" ||
-            command == "annule le test d'urgence" || command == "annule le test d'urgence physique" ||
-            command == "stoppe le test" || command == "arrête le test" || command == "arrete le test"
-        if (cancelsEmergencyTest && (awaitingEmergencyTestRecipient || EmergencySupport.isOneShotPhysicalTestArmed())) {
-            awaitingEmergencyTestRecipient = false
-            pendingEmergencyTestRecipientCommand = ""
-            EmergencySupport.disarmOneShotPhysicalTest()
-            status = "Test annulé. Le prochain maintien de cinq secondes déclenchera le vrai mode urgence."
             chat.add(ChatMessage(false, status))
             speak(status)
             return
@@ -768,6 +848,9 @@ private fun SenshinScreen(context: Context) {
         }
 
         val emergencyIntent = command.contains("mode urgence") &&
+            !listOf("desactive", "desarmer", "annule", "arrete", "stoppe", "ne lance pas", "ne declenche pas").any {
+                normalizedQuestion.contains(it)
+            } &&
             (command.contains("active") || command.contains("déclenche") || command.contains("declenche") ||
                 command.contains("lance") || command.contains("enclenche") || command == "mode urgence")
         if (emergencyIntent) {
@@ -1765,6 +1848,7 @@ private fun SenshinScreen(context: Context) {
         }
     }
     fun startListening(mode: String = "command") {
+        SenshinDeviceActions.pauseAllActiveMedia(context)
         microphoneManuallyDisabled = false
         prefs.edit().putBoolean(KEY_MICROPHONE_MUTED, false).apply()
         pendingMicrophoneMode = mode
@@ -1787,6 +1871,9 @@ private fun SenshinScreen(context: Context) {
         voiceRecognitionFailures = 0
         pendingMicrophoneMode = "command"
         isListening = false
+        deferredActionAfterSpeech = null
+        tts.stop()
+        assistantSpeaking = false
         try {
             speechRecognizer?.cancel()
         } catch (_: Exception) {
@@ -1900,6 +1987,8 @@ private fun SenshinScreen(context: Context) {
                     },
                     voiceSessionActive = voiceSessionActive,
                     microphoneManuallyDisabled = microphoneManuallyDisabled,
+                    assistantSpeaking = assistantSpeaking,
+                    onStopSpeaking = { stopAssistantSpeech() },
                     status = status
                 )
                 SenshinTab.ROUNDS -> RoundsDashboard(
@@ -2004,6 +2093,8 @@ private fun HomePage(
     onToggleVoice: () -> Unit,
     voiceSessionActive: Boolean,
     microphoneManuallyDisabled: Boolean,
+    assistantSpeaking: Boolean,
+    onStopSpeaking: () -> Unit,
     status: String
 ) {
     val accent = Color(0xFFFF4058)
@@ -2081,6 +2172,14 @@ private fun HomePage(
                     color = Color(0xFF9CA9BA),
                     fontSize = 12.sp
                 )
+                if (assistantSpeaking) {
+                    OutlinedButton(
+                        onClick = onStopSpeaking,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text("PAUSE VOCALE — ARRÊTER LA PAROLE", fontWeight = FontWeight.Bold)
+                    }
+                }
             }
 
             Column(
@@ -3238,9 +3337,10 @@ private fun createNotificationChannel(context: Context) {
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
         val manager = context.getSystemService(NotificationManager::class.java)
         if (manager.getNotificationChannel(CHANNEL_ID) == null) {
-            val sound = Uri.parse("android.resource://${context.packageName}/${R.raw.round_alert}")
+            val previousSound = manager.getNotificationChannel(LEGACY_CHANNEL_ID)?.sound
+            val sound = previousSound ?: Uri.parse("android.resource://${context.packageName}/${R.raw.round_alert}")
             val audioAttributes = android.media.AudioAttributes.Builder()
-                .setUsage(android.media.AudioAttributes.USAGE_ALARM)
+                .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION)
                 .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
                 .build()
             manager.createNotificationChannel(
