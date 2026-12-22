@@ -511,6 +511,15 @@ class SenshinInCallService : InCallService() {
         SenshinCallUi.bluetoothAvailable =
             audioState.supportedRouteMask and CallAudioState.ROUTE_BLUETOOTH != 0
         SenshinCallUi.muted = audioState.isMuted
+        if (SenshinCallUi.emergencyAnnouncementStatus.isNotBlank()) {
+            SenshinCallUi.emergencyAnnouncementStatus = if (audioState.isMuted) {
+                "Microphone coupé par Android. Active-le avant de parler au 17."
+            } else if (SenshinCallUi.emergencyAnnouncementStatus.contains("Microphone coupé")) {
+                "Microphone ouvert. Tu peux parler au 17."
+            } else {
+                SenshinCallUi.emergencyAnnouncementStatus
+            }
+        }
         SenshinCallUi.currentCall?.let(::refreshOngoingCallNotification)
     }
 
