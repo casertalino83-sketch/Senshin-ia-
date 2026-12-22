@@ -184,7 +184,7 @@ class HeadsetButtonService : Service() {
                 emergencyHoldTriggered = true
                 cancelPendingSingleTap()
                 Log.w(TAG, "Maintien du bouton pause des écouteurs pendant cinq secondes détecté.")
-                EmergencySupport.triggerSilentEmergency(this, "maintien du bouton pause des écouteurs")
+                Log.i(TAG, "Maintien long du bouton média ignoré : aucun déclenchement d'urgence sur les écouteurs.")
             }
         }
         pendingEmergencyHold = trigger
@@ -197,7 +197,7 @@ class HeadsetButtonService : Service() {
         if (heldFor >= 5_000L && !wasAlreadyTriggered) {
             emergencyHoldTriggered = true
             cancelPendingSingleTap()
-            EmergencySupport.triggerSilentEmergency(this, "maintien du bouton pause des écouteurs")
+            Log.i(TAG, "Maintien long du bouton média ignoré : aucun déclenchement d'urgence sur les écouteurs.")
         } else if (!wasAlreadyTriggered) {
             // A short tap is forwarded only on release. Two releases within 500 ms
             // still open Senshin, while a long hold is consumed by emergency mode.
