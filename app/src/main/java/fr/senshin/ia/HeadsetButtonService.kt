@@ -16,6 +16,7 @@ import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
 import android.util.Log
+import android.view.InputDevice
 import android.view.KeyEvent
 import androidx.core.app.NotificationCompat
 import androidx.core.app.ServiceCompat
@@ -32,7 +33,7 @@ class HeadsetButtonService : Service() {
         private const val CHANNEL_ID = "senshin_headset_controls"
         private const val NOTIFICATION_ID = 2711
         private const val DOUBLE_TAP_WINDOW_MS = 500L
-        private const val HEADSET_EMERGENCY_HOLD_MS = 3_000L
+        private const val HEADSET_EMERGENCY_HOLD_MS = 2_000L
 
         fun start(context: Context) {
             ContextCompat.startForegroundService(
@@ -83,6 +84,10 @@ class HeadsetButtonService : Service() {
         )
         val session = MediaSession(this, "SenshiniaHeadsetButtons")
         session.setSessionActivity(openApp)
+        session.setFlags(
+            MediaSession.FLAG_HANDLES_MEDIA_BUTTONS or
+                MediaSession.FLAG_HANDLES_TRANSPORT_CONTROLS
+        )
         session.setCallback(object : MediaSession.Callback() {
             override fun onMediaButtonEvent(mediaButtonIntent: Intent): Boolean {
                 if (mediaButtonIntent.action != Intent.ACTION_MEDIA_BUTTON) {
@@ -94,6 +99,18 @@ class HeadsetButtonService : Service() {
                     @Suppress("DEPRECATION")
                     mediaButtonIntent.getParcelableExtra(Intent.EXTRA_KEY_EVENT) as? KeyEvent
                 } ?: return super.onMediaButtonEvent(mediaButtonIntent)
+
+                val device = InputDevice.getDevice(event.deviceId)
+                val actionLabel = if (event.action == KeyEvent.ACTION_DOWN) "DOWN" else if (event.action == KeyEvent.ACTION_UP) "UP" else event.action.toString()
+                val eventHoldMs = (event.eventTime - event.downTime).coerceAtLeast(0L)
+                EmergencySupport.recordHeadsetEvent(
+                    this@HeadsetButtonService,
+                    "KeyEvent " + KeyEvent.keyCodeToString(event.keyCode) +
+                        " " + actionLabel + " ; durée visible=" + eventHoldMs +
+                        " ms ; répétition=" + event.repeatCount +
+                        " ; périphérique=" + (device?.name ?: "inconnu") +
+                        " ; ID=" + event.deviceId
+                )
 
                 val handledKey = event.keyCode == KeyEvent.KEYCODE_VOICE_ASSIST ||
                     event.keyCode == KeyEvent.KEYCODE_MEDIA_NEXT ||
@@ -141,15 +158,18 @@ class HeadsetButtonService : Service() {
             }
 
             override fun onPlay() {
+                EmergencySupport.recordHeadsetEvent(this@HeadsetButtonService, "Callback MediaSession onPlay() reçu ; aucun temps de maintien disponible.")
                 // Some headset/Android combinations deliver callbacks instead of raw key events.
                 if (headsetHoldDownTime == 0L) registerPlayPauseTap(KeyEvent.KEYCODE_MEDIA_PLAY)
             }
 
             override fun onPause() {
+                EmergencySupport.recordHeadsetEvent(this@HeadsetButtonService, "Callback MediaSession onPause() reçu ; aucun temps de maintien disponible.")
                 if (headsetHoldDownTime == 0L) registerPlayPauseTap(KeyEvent.KEYCODE_MEDIA_PAUSE)
             }
 
             override fun onSkipToNext() {
+                EmergencySupport.recordHeadsetEvent(this@HeadsetButtonService, "Callback MediaSession onSkipToNext() reçu ; aucun temps de maintien disponible.")
                 cancelPendingSingleTap()
                 if (headsetHoldDownTime == 0L) {
                     openSenshin("double appui Bluetooth")
@@ -198,10 +218,10 @@ class HeadsetButtonService : Service() {
                 emergencyHoldTriggered = true
                 cancelPendingSingleTap()
                 lastEmergencyHandledDownTime = downTime
-                Log.w(TAG, "Maintien de trois secondes du bouton pause/piste des écouteurs détecté.")
+                Log.w(TAG, "Maintien de deux secondes du bouton pause/piste des écouteurs détecté.")
                 EmergencySupport.triggerSilentEmergency(
                     this@HeadsetButtonService,
-                    "maintien trois secondes du bouton pause des écouteurs"
+                    "maintien deux secondes du bouton pause des écouteurs"
                 )
                 // Some earbuds disconnect before Android sends ACTION_UP.
                 // Clear the stuck hold after a short grace period, while keeping
@@ -225,10 +245,10 @@ class HeadsetButtonService : Service() {
             emergencyHoldTriggered = true
             lastEmergencyHandledDownTime = event.downTime
             cancelPendingSingleTap()
-            Log.w(TAG, "Maintien de trois secondes détecté à la libération du bouton écouteur.")
+            Log.w(TAG, "Maintien de deux secondes détecté à la libération du bouton écouteur.")
             EmergencySupport.triggerSilentEmergency(
                 this,
-                "maintien trois secondes du bouton pause des écouteurs"
+                "maintien deux secondes du bouton pause des écouteurs"
             )
         } else if (!wasAlreadyTriggered) {
             // A normal short press keeps media control; a single next-track key
