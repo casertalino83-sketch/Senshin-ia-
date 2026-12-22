@@ -10,8 +10,8 @@ Dernière mise à jour : 22 décembre 2026
 - Après chaque changement : lancer le workflow Android, lire les journaux, corriger tout échec, vérifier l'APK et actualiser ce fichier ainsi que le README.
 
 ## Dernière version livrée
-- Version : **1.5.8**
-- `versionCode` : **34**
+- Version : **1.5.9**
+- `versionCode` : **35**
 - Variante de test : `fr.senshin.ia.preview`
 - CI : workflow `.github/workflows/android.yml`, déclenché sur chaque push à `android-native`.
 
@@ -318,3 +318,10 @@ Dernière mise à jour : 22 décembre 2026
 - L'application lit aussi `Settings.Secure.ENABLED_ACCESSIBILITY_SERVICES` pour afficher l'état du service Volume + ; un bouton permet de rafraîchir ce contrôle après retour des réglages.
 - **Limite matérielle :** aucune validation réelle n'a été effectuée sur Samsung/POCO. Le lancement direct de la fiche du service peut varier selon le logiciel constructeur ; le repli général affiche le chemin exact. Le geste Volume + et le maintien pause doivent être testés sur les écouteurs et sur le POCO X7 Pro.
 - Aucun vrai appel au 17/114 ni SMS personnel n'a été effectué pendant le développement. Aucun test matériel POCO/écouteurs n'a été exécuté.
+
+
+## Correctif 1.5.9 — test d'appel d'urgence à la voix
+- La commande « test appel d'urgence » doit ouvrir immédiatement le choix du destinataire et demander « Quel numéro veux-tu appeler pour le test ? ».
+- Nom de contact du répertoire, contacts configurés et numéro dicté sont acceptés ; le numéro personnel du téléphone n'est pas exclu.
+- Après choix, le prochain maintien physique de 5 secondes réalise un seul appel/SMS de test vers ce numéro, jamais vers les secours. Le test reste armé en mémoire jusqu'au maintien, à l'annulation ou à l'arrêt du processus ; aucun délai automatique d'une minute et aucune persistance après redémarrage/mise à jour.
+- Build 1.5.9 / versionCode 35 à compiler et vérifier ; le fonctionnement du geste doit encore être testé sur l'appareil réel.
