@@ -72,7 +72,8 @@
             android:name=".SenshinCallActivity"
             android:exported="false"
             android:showWhenLocked="true"
-            android:turnScreenOn="true" />
+            android:turnScreenOn="true"
+            android:launchMode="singleTop" />
         <service android:name=".SenshinVoiceInteractionService" android:permission="android.permission.BIND_VOICE_INTERACTION" android:exported="true">
             <intent-filter><action android:name="android.service.voice.VoiceInteractionService" /></intent-filter>
             <meta-data android:name="android.voice_interaction_service" android:resource="@xml/voice_interaction_service" />
@@ -107,6 +108,9 @@
                 <action android:name="android.service.notification.NotificationListenerService" />
             </intent-filter>
         </service>
+        <receiver
+            android:name=".SenshinCallNotificationReceiver"
+            android:exported="false" />
         <service
             android:name=".SenshinInCallService"
             android:permission="android.permission.BIND_INCALL_SERVICE"
