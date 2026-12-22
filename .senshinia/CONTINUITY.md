@@ -331,3 +331,12 @@ Cette directive vaut pour toutes les futures conversations et sessions de dével
 - Geste écouteurs : le service HeadsetButtonService surveille désormais un maintien de trois secondes sur les codes Bluetooth pause/play/multifonction et MEDIA_NEXT si les événements bruts sont transmis. Les appuis courts gardent leur fonction et la touche d'alimentation n'est pas utilisée. Volume + du téléphone reste surveillé cinq secondes par le service Accessibilité.
 - Limite : si le firmware ne transmet pas ACTION_DOWN/ACTION_UP avec une durée fiable (par exemple s'il émet seulement un callback piste suivante ponctuel), le maintien ne peut pas être détecté. Vérifier avec le modèle réel.
 - Pour un essai physique, armer d'abord « test appel d'urgence » avec un numéro personnel ; ne jamais tester sans test armé car le geste déclenche sinon le vrai scénario d'urgence vers le 17.
+
+
+## État de reprise — version 1.7.3
+- Version cible 1.7.3 / versionCode 41 ; branche android-native.
+- Message d'urgence : demande maintenant de dépêcher immédiatement une équipe de secours sur place sans attendre un nouvel échange.
+- Audio pendant l'appel : TTS sur haut-parleur, micro de l'appel explicitement démuté pendant et après la lecture. L'écran/notification affiche l'état TTS. La transmission réelle des sons ambiants dépend de l'anti-écho, du microphone, du casque, de l'opérateur et du réseau ; ne jamais promettre qu'elle est garantie.
+- Geste écouteurs : maintien pause/multifonction ramené à 2 secondes. HeadsetButtonService enregistre le dernier KeyEvent (code, DOWN/UP, durée visible, device) ou callback onPlay/onPause/onSkipToNext.
+- Paramètres > Urgences permet d'actualiser « Diagnostic Bluetooth ». Si le résultat montre uniquement un callback sans durée, le firmware n'expose pas le temps de maintien et il faut une autre combinaison (par exemple séquence multi-pressions) ou un geste spécifique au modèle. Ne pas déclencher le vrai SOS pour tester.
+- Pour un test, armer le mode test ponctuel vers un numéro personnel avant de maintenir pause 2 secondes ou Volume + 5 secondes. Sans test armé, l'appui lance le vrai scénario d'urgence.
