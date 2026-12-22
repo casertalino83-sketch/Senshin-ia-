@@ -127,7 +127,7 @@ class HeadsetButtonService : Service() {
                     KeyEvent.KEYCODE_HEADSETHOOK,
                     KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE,
                     KeyEvent.KEYCODE_MEDIA_PAUSE -> {
-                        // Defer short-click handling until ACTION_UP so a five-second
+                        // Defer short-click handling until ACTION_UP so a three-second
                         // hold cannot also send an early Spotify play/pause command.
                         return true
                     }
