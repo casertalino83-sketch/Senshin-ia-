@@ -544,3 +544,31 @@ Le dépôt GitHub est public. Ce journal n'est pas secret et ne doit contenir au
 - Vérifier l'arrêt TTS par bouton et par désactivation du micro.
 - Le seuil Bluetooth de 2 secondes était déjà dans le code. Il ne fonctionne que si Android expose un appui temporisé (événements DOWN/UP). Un callback onPause() isolé ne donne aucune durée exploitable et ne peut pas déclencher sûrement un maintien long. Essai sur les écouteurs réels toujours nécessaire.
 - Aucun appel au 17/114, aucun SMS personnel et aucun essai physique POCO/écouteurs ne sont effectués pendant le développement.
+
+## Version 1.7.7 — audio et diagnostic des écouteurs
+
+**État du code :** version 1.7.7 / versionCode 45. Build preview CI #324 réussi pour le commit de code `2d3eebd26d7f95c5e274d5e40e306997b907e0e7`. Les essais physiques restent à distinguer du résultat CI.
+
+### Modifications déjà présentes dans le code
+- `MainActivity.kt` : identifiants TTS uniques pour ignorer les callbacks anciens ; pause média à la fin/interruption de la parole, avec nouvelles tentatives différées ; les commandes explicites de lecture annulent ces pauses différées.
+- `SenshinDeviceActions.kt` : pause idempotente des lecteurs externes ; évite d'envoyer une touche pause globale lorsque les sessions sont déjà en pause ; contrôle Spotify précis si l'accès aux notifications est accordé.
+- `HeadsetButtonService.kt` : surveillance des sessions média et du propriétaire des touches, tentative de reprise de priorité de la session Senshinia, transfert des appuis simples au lecteur externe, protection contre les callbacks issus des commandes média programmatiques.
+- Paramètres : état de l'accès aux notifications et raccourci vers le réglage Android correspondant.
+- Version Android : `1.7.7`, `versionCode 45`.
+
+### Résultats matériels communiqués le 22 décembre 2026
+- Double-clic des écouteurs : **fonctionne**.
+- Maintien de deux secondes pour déclencher le test d'urgence : **ne fonctionne toujours pas**.
+- Mot de réveil « Senshin » : **retour utilisateur négatif ; reconnaissance à reprendre**.
+- Aucun test matériel n'est simulé par la CI ; ne pas présenter ces points comme validés.
+
+### Diagnostic technique du maintien
+- `HeadsetButtonService.onMediaButtonEvent()` enregistre les KeyEvent bruts (`keyCode`, `ACTION_DOWN/ACTION_UP`, durée visible, répétition, appareil).
+- Le maintien peut être détecté à partir d'un DOWN puis du timer de deux secondes, ou à la libération si l'UP contient une durée fiable.
+- Les callbacks `onPlay()`, `onPause()` et `onSkipToNext()` sont également enregistrés, mais **ne contiennent aucun temps de maintien**. Le double-clic peut donc fonctionner via `onSkipToNext()` sans prouver que le maintien long est détectable.
+- La prochaine action est de demander le texte exact du dernier événement Bluetooth, consultable dans Paramètres > Urgences, après un essai de test correctement armé. Si seuls les callbacks sans durée arrivent, il faudra une autre voie de réception compatible Android/HyperOS plutôt que de déplacer arbitrairement le seuil.
+
+### Sécurité du test physique
+- Le mode test ponctuel doit être armé vers un numéro personnel et son état confirmé avant le geste. Sans test armé, `triggerSilentEmergency()` lance le scénario réel d'urgence.
+- Ne jamais essayer le geste sans vérification de l'armement ; ne pas utiliser le 17 ou le 114 pour tester.
+
