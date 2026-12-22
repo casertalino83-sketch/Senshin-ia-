@@ -2,7 +2,7 @@
 
 ## Version
 
-- Version de travail : **1.7.2**
+- Version de travail : **1.7.3**
 - Application de test : `fr.senshin.ia.preview`
 - Nom affiché sous l'icône : **Senshinia**
 - Application de diffusion : `fr.senshin.ia`
@@ -28,9 +28,9 @@ La variante de test conserve le même identifiant et la même clé de signature 
 - Service d'appel entrant/en cours et pavé numérique.
 - Partage volontaire de la position uniquement à la demande.
 - Mode urgence vocal « active le mode urgence » avec tentative d'appel direct au 17 via TelecomManager, sans confirmation vocale.
-- Déclenchement silencieux par maintien de 3 secondes sur le bouton pause des écouteurs via la session Bluetooth Senshinia, ou de 5 secondes sur Volume + du téléphone via Accessibilité. Le bouton d'alimentation des écouteurs n'est jamais utilisé. Le geste écouteurs dépend des événements que le firmware transmet à Android.
+- Déclenchement silencieux par maintien de 2 secondes sur le bouton pause/multifonction des écouteurs via la session Bluetooth Senshinia, ou de 5 secondes sur Volume + du téléphone via Accessibilité. Le bouton d'alimentation des écouteurs n'est jamais utilisé. Un diagnostic en paramètres affiche le dernier événement Bluetooth effectivement reçu ; la compatibilité dépend toujours du firmware.
 - Trois contacts d'urgence et un contact de test configurables dans les paramètres ; numéros chiffrés localement. Le mode silencieux envoie aussi un SMS au 114.
-- Mode test physique : « test appel d'urgence » ouvre le choix du destinataire. Le prochain maintien de 3 secondes sur pause écouteurs ou de 5 secondes sur Volume + du téléphone consomme le test et appelle uniquement le numéro personnel choisi avec un SMS marqué TEST. Le bouton d'alimentation n'est pas utilisé ; l'état test reste en mémoire seulement.
+- Mode test physique : « test appel d'urgence » ouvre le choix du destinataire. Le prochain maintien de 2 secondes sur pause écouteurs ou de 5 secondes sur Volume + du téléphone consomme le test et appelle uniquement le numéro personnel choisi avec un SMS marqué TEST. Le bouton d'alimentation n'est pas utilisé ; l'état test reste en mémoire seulement.
 
 - Appels 1.6.1 : notification d'appel persistante avec nom et durée, raccourci direct vers l'écran d'appel, micro / haut-parleur / raccrocher, et réponse / refus à l'arrivée. La notification est republiée si Android la retire pendant l'appel ; haut-parleur Bluetooth proposé lorsque la route est disponible. L'affichage détaillé sur écran verrouillé dépend des réglages de confidentialité Android.
 - Interface 1.7.0 : écran d'appel réorganisé et défilant, durée mise en valeur, commandes mieux espacées et pavé numérique accessible.
@@ -361,3 +361,8 @@ Voir `.senshinia/ROADMAP.md` pour les fonctions proposées (Spotify, GPS, agenda
 
 - Présentation / urgence 1.7.2 : « Qui est ton créateur ? » répond « Mon créateur est Caserta Lino ». Les formulations « fais-moi écouter le message du 17 », « qu'est-ce que tu dis aux forces de l'ordre ? » ou « lis le message d'urgence » font lire le texte d'annonce prévu, sans passer d'appel ni envoyer de SMS. Pour demander la version vocale, préciser « message vocal ».
 - Geste écouteurs 1.7.2 : maintien de 3 secondes sur Pause/Multifonction via HeadsetButtonService. Un appui court garde son comportement musique ; le seuil est inférieur à l'arrêt automatique observé à 5 secondes. À tester sur le casque réel, car la transmission Bluetooth reste dépendante du firmware.
+
+
+- Mode urgence 1.7.3 : le message demande explicitement de dépêcher immédiatement une équipe sur place. L'annonce est suivie d'un état indiquant que le micro de l'appel reste ouvert ; le service tente de confirmer le micro démuté et le haut-parleur activé après la lecture. Les sons ambiants ne sont transmis que par le micro normal de l'appel, selon l'appareil et le réseau ; aucune écoute/garantie indépendante n'est ajoutée.
+- Micro 1.7.3 : le micro de l'appel n'est pas coupé pendant l'annonce et reste ouvert après. L'écran d'appel et la notification affichent l'état de l'annonce et invitent à parler au 17 après le message.
+- Diagnostic écouteurs 1.7.3 : le dernier KeyEvent/callback Bluetooth, son code, son action et la durée visible sont affichés dans les paramètres. Cela permet de déterminer si le casque transmet une durée exploitable ou seulement une action ponctuelle sans temps de maintien.
