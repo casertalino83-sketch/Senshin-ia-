@@ -48,6 +48,7 @@ class HeadsetButtonService : Service() {
     private var lastWakeAt = 0L
     private var headsetHoldDownTime = 0L
     private var emergencyHoldTriggered = false
+    private var lastEmergencyHandledDownTime = 0L
     private var pendingEmergencyHold: Runnable? = null
     @Volatile private var serviceDestroyed = false
 
@@ -101,7 +102,13 @@ class HeadsetButtonService : Service() {
                     event.keyCode == KeyEvent.KEYCODE_MEDIA_PLAY ||
                     event.keyCode == KeyEvent.KEYCODE_MEDIA_PAUSE
                 if (event.action == KeyEvent.ACTION_UP) {
-                    if (isEmergencyHoldKey(event.keyCode)) finishEmergencyHold(event)
+                    if (isEmergencyHoldKey(event.keyCode)) {
+                        if (event.downTime == lastEmergencyHandledDownTime) {
+                            cancelEmergencyHold()
+                        } else {
+                            finishEmergencyHold(event)
+                        }
+                    }
                     return handledKey
                 }
                 if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount != 0) return handledKey
@@ -190,11 +197,20 @@ class HeadsetButtonService : Service() {
             if (headsetHoldDownTime == downTime && !emergencyHoldTriggered) {
                 emergencyHoldTriggered = true
                 cancelPendingSingleTap()
+                lastEmergencyHandledDownTime = downTime
                 Log.w(TAG, "Maintien de trois secondes du bouton pause/piste des écouteurs détecté.")
                 EmergencySupport.triggerSilentEmergency(
                     this@HeadsetButtonService,
                     "maintien trois secondes du bouton pause des écouteurs"
                 )
+                // Some earbuds disconnect before Android sends ACTION_UP.
+                // Clear the stuck hold after a short grace period, while keeping
+                // its downTime guarded so a late ACTION_UP cannot trigger twice.
+                handler.postDelayed({
+                    if (headsetHoldDownTime == downTime && emergencyHoldTriggered) {
+                        cancelEmergencyHold()
+                    }
+                }, 10_000L)
             }
         }
         pendingEmergencyHold = trigger
@@ -207,6 +223,7 @@ class HeadsetButtonService : Service() {
         val wasAlreadyTriggered = emergencyHoldTriggered
         if (heldFor >= HEADSET_EMERGENCY_HOLD_MS && !wasAlreadyTriggered) {
             emergencyHoldTriggered = true
+            lastEmergencyHandledDownTime = event.downTime
             cancelPendingSingleTap()
             Log.w(TAG, "Maintien de trois secondes détecté à la libération du bouton écouteur.")
             EmergencySupport.triggerSilentEmergency(
