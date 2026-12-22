@@ -68,6 +68,7 @@ internal object EmergencySupport {
     private const val CONFIG_KEY = "emergency_contacts_gcm"
     private const val NORMAL_PREFS = "senshin_local_data"
     private const val LAST_TRIGGER_AT = "emergency_last_trigger_at"
+    private const val LAST_HEADSET_EVENT = "headset_last_key_event"
     private const val PENDING_CALL_NUMBER = "emergency_pending_call_number"
     private const val PENDING_ANNOUNCEMENT = "emergency_pending_announcement"
     private const val PENDING_ANNOUNCEMENT_AT = "emergency_pending_announcement_at"
@@ -137,7 +138,7 @@ internal object EmergencySupport {
         notify(
             context,
             "TEST PHYSIQUE ARMÉ — UNE FOIS",
-            "Le prochain maintien de trois secondes sur le bouton pause des écouteurs, ou de cinq secondes sur Volume + du téléphone, appellera uniquement $label et enverra un SMS de test. Le bouton d’alimentation n'est jamais utilisé. Aucun secours ne sera contacté. Le test se désarme après ce geste."
+            "Le prochain maintien de deux secondes sur le bouton pause des écouteurs, ou de cinq secondes sur Volume + du téléphone, appellera uniquement $label et enverra un SMS de test. Le bouton d’alimentation n'est jamais utilisé. Aucun secours ne sera contacté. Le test se désarme après ce geste."
         )
         return true
     }
@@ -249,11 +250,23 @@ internal object EmergencySupport {
         trigger(context, silent = true, source = source)
     }
 
+    fun recordHeadsetEvent(context: Context, description: String) {
+        context.getSharedPreferences(NORMAL_PREFS, Context.MODE_PRIVATE)
+            .edit()
+            .putString(LAST_HEADSET_EVENT, description.take(240))
+            .apply()
+    }
+
+    fun headsetEventSummary(context: Context): String =
+        context.getSharedPreferences(NORMAL_PREFS, Context.MODE_PRIVATE)
+            .getString(LAST_HEADSET_EVENT, null)
+            ?: "Aucun événement Bluetooth reçu depuis cette installation."
+
     fun emergencyAnnouncementPreview(silent: Boolean): String =
         if (silent) {
-            "Bonjour. Ceci est un message automatique de Senshinia. Une alerte d'urgence silencieuse vient d'être déclenchée par un maintien prolongé du bouton. La personne utilisant ce téléphone ne peut actuellement pas parler ni utiliser son téléphone. Je n'ai pas d'autres informations fiables sur la situation. Merci de vérifier cette alerte et d'envoyer une équipe si nécessaire. Je reste en ligne."
+            "Bonjour. Ceci est un message automatique de Senshinia. Une véritable alerte d'urgence vient d'être déclenchée. La personne utilisant ce téléphone est susceptible d'être en danger et ne peut pas communiquer oralement. Je vous demande d'engager immédiatement une équipe de secours et de l'envoyer sur place. Le téléphone reste en ligne ; les bruits environnants peuvent être audibles. Je ne dispose pas d'autres informations fiables à cet instant."
         } else {
-            "Bonjour. Ceci est un message automatique de Senshinia. Une alerte d'urgence vient d'être déclenchée par commande vocale. La personne pourra vous expliquer ce qui se passe si elle est en mesure de parler. Je n'ai pas d'autres informations fiables. Merci de lui poser les questions nécessaires. Je reste en ligne."
+            "Bonjour. Ceci est un message automatique de Senshinia. Une véritable alerte d'urgence vient d'être déclenchée par commande vocale. Je vous demande d'engager immédiatement une équipe de secours et de l'envoyer sur place. La personne pourra vous expliquer ce qui se passe si elle est en mesure de parler. Le téléphone reste en ligne ; les bruits environnants peuvent être audibles. Je ne dispose pas d'autres informations fiables à cet instant."
         }
 
     private fun trigger(context: Context, silent: Boolean, source: String) {
