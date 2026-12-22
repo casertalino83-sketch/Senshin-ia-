@@ -606,7 +606,7 @@ private fun SenshinScreen(context: Context) {
             "qui t a concu", "qui t a developpe", "ton createur", "ton developpeur"
         ).any { normalizedQuestion.contains(it) }
         if (asksCreator) {
-            status = "Mon créateur est Cesar Talino. Je suis Senshinia, son assistant vocal personnel."
+            status = "Mon créateur est Cesar Talino, également connu sous le nom de Lino Caserta. Je suis Senshinia, son assistante vocale personnelle."
             chat.add(ChatMessage(false, status))
             speak(status)
             return
@@ -615,11 +615,12 @@ private fun SenshinScreen(context: Context) {
         val asksIntroduction = listOf(
             "presente toi", "presente senshinia", "fais ta presentation", "parle de toi",
             "qui es tu", "qu est ce que tu es", "c est quoi senshinia", "a quoi tu sers",
-            "que fais tu", "explique senshinia", "explique ton fonctionnement",
+            "que fais tu", "c est quoi ton role", "quel est ton role", "comment ca marche", "comment tu marches",
+            "explique senshinia", "explique ton fonctionnement",
             "comment tu fonctionnes", "comment fonctionne senshinia"
         ).any { normalizedQuestion.contains(it) }
         if (asksIntroduction) {
-            status = "Je suis Senshinia, l'assistante vocale personnelle conçue par Cesar Talino. Je suis là pour aider à organiser le service : je peux programmer les rondes sur une plage horaire et arrêter les rappels à l'heure de fin, prendre des notes pour la main courante, créer des rappels et gérer une liste de tâches. Avec les autorisations nécessaires, je peux aussi consulter l'agenda, passer des appels après confirmation, ouvrir un itinéraire et contrôler la musique. Je peux répondre à des questions grâce au modèle d'intelligence artificielle local du téléphone lorsqu'il est disponible. Certaines fonctions dépendent des réglages, des autorisations et de la compatibilité Android. Je suis un outil d'assistance : je ne remplace ni les consignes du site ni les services de secours."
+            status = "Je suis Senshinia, l'assistante vocale personnelle conçue par Cesar Talino, également connu sous le nom de Lino Caserta. Je suis là pour aider à organiser le service : je peux programmer les rondes sur une plage horaire et arrêter les rappels à l'heure de fin, prendre des notes pour la main courante, créer des rappels et gérer une liste de tâches. Avec les autorisations nécessaires, je peux aussi consulter l'agenda, passer des appels après confirmation, ouvrir un itinéraire et contrôler la musique. Je peux répondre à des questions grâce au modèle d'intelligence artificielle local du téléphone lorsqu'il est disponible. Certaines fonctions dépendent des réglages, des autorisations et de la compatibilité Android. Je suis un outil d'assistance : je ne remplace ni les consignes du site ni les services de secours."
             chat.add(ChatMessage(false, status))
             speak(status)
             return
