@@ -644,9 +644,9 @@ private fun SenshinScreen(context: Context) {
             val silentPreview = !normalizedQuestion.contains("vocal")
             val announcement = EmergencySupport.emergencyAnnouncementPreview(silentPreview)
             status = if (silentPreview) {
-                "Préécoute du message prévu pour le 17 en cas de déclenchement physique silencieux. Aucun appel ni SMS ne sera lancé. $announcement"
+                "Préécoute locale du texte préparé pour une alerte physique silencieuse. Aucun appel ni SMS ne sera lancé. Android utilise son composeur système pour le 17 ; Senshinia ne peut pas garantir que ce texte sera diffusé au correspondant. $announcement"
             } else {
-                "Préécoute du message prévu pour le 17 en cas de déclenchement vocal. Aucun appel ni SMS ne sera lancé. $announcement"
+                "Préécoute locale du texte préparé pour une alerte vocale. Aucun appel ni SMS ne sera lancé. Android utilise son composeur système pour le 17 ; Senshinia ne peut pas garantir que ce texte sera diffusé au correspondant. $announcement"
             }
             chat.add(ChatMessage(false, status))
             speak(status)
