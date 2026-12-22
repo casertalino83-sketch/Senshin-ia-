@@ -354,3 +354,13 @@ Dernière mise à jour : 22 décembre 2026
 - HeadsetButtonService.kt : maintien de 3 secondes sur les événements Bluetooth pause/play et MEDIA_NEXT compatibles ; déclenchement silencieux normal ou test one-shot si armé. Les appuis courts conservent l'ouverture Senshinia/la commande média. EmergencyKeyAccessibilityService.kt reste dédié à Volume + du téléphone (5 secondes).
 - Le bouton d'alimentation des écouteurs n'est jamais utilisé.
 - Essai matériel POCO X7 Pro/écouteurs encore requis. Aucun test physique d'appel/SMS n'a été exécuté par la CI.
+
+
+## Version 1.7.3 — message d'intervention, microphone et écouteurs
+- Version cible : **1.7.3**, versionCode 41, branche android-native.
+- EmergencySupport.kt : le script d'urgence demande désormais de dépêcher immédiatement une équipe de secours sur place, sans attendre un nouvel échange. Le SMS 114 reprend aussi la demande d'intervention immédiate.
+- PhoneCallSupport.kt : haut-parleur activé et micro explicitement démuté au démarrage de l'annonce. Le micro est explicitement laissé démuté après la fin TTS ; l'écran d'appel et la notification affichent que la personne peut parler.
+- Les bruits environnants ne sont captés que par le microphone normal de l'appel, en fonction de l'appareil, du routage, de l'annulation d'écho et du réseau. Aucune garantie d'audibilité à distance n'est possible.
+- HeadsetButtonService.kt : seuil du bouton pause/multifonction ramené à 2 secondes. Ajout du diagnostic des KeyEvent (code/action/durée/device) et des callbacks MediaSession. Le bouton d'alimentation reste exclu.
+- EmergencySettingsCard : bouton pour afficher le dernier signal écouteurs reçu, afin d'identifier si le casque transmet un DOWN/UP avec durée ou uniquement un callback sans durée.
+- Build CI et essai réel du casque requis ; sans événement Bluetooth temporisé, aucun seuil plus court ne peut être reconnu fiablement par Android.
