@@ -37,12 +37,12 @@ class SenshiniaApplication : Application() {
             try {
                 val report = buildString {
                     appendLine("Senshinia crash report")
-                    appendLine("Date: \${SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.FRANCE).format(Date())}")
-                    appendLine("Version: \${BuildConfig.VERSION_NAME} (\${BuildConfig.VERSION_CODE})")
-                    appendLine("Android API: \${Build.VERSION.SDK_INT}")
-                    appendLine("Manufacturer: \${Build.MANUFACTURER}")
-                    appendLine("Model: \${Build.MODEL}")
-                    appendLine("Thread: \${thread.name}")
+                    appendLine("Date: " + SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.FRANCE).format(Date()))
+                    appendLine("Version: " + BuildConfig.VERSION_NAME + " (" + BuildConfig.VERSION_CODE + ")")
+                    appendLine("Android API: " + Build.VERSION.SDK_INT)
+                    appendLine("Manufacturer: " + Build.MANUFACTURER)
+                    appendLine("Model: " + Build.MODEL)
+                    appendLine("Thread: " + thread.name)
                     appendLine()
                     append(error.stackTraceToString())
                 }.replace(
