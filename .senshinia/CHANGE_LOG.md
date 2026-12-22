@@ -16,6 +16,32 @@ Ce journal est la trace de référence des modifications techniques. Après chaq
 
 Le dépôt GitHub est public. Ce journal n'est pas secret et ne doit contenir aucune clé, mot de passe, numéro personnel, note opérationnelle réelle ni donnée sensible. Il est hors du source-set Android et n'est pas embarqué dans l'APK.
 
+
+## Version 1.8.3 — déclaration complète de l'assistant Android et son Notifications (22 décembre 2026)
+
+### Demande et diagnostic
+- Retour matériel : le mot « Senshin » était reconnu, mais Android refusait l'ouverture de la conversation en indiquant que Senshinia n'était pas l'assistant Android actif, alors que la capture des réglages affichait Senshinia comme assistant numérique.
+- Cause repérée dans \`res/xml/voice_interaction_service.xml\` : l'attribut obligatoire \`android:recognitionService\` était absent. La documentation AOSP précise qu'il doit être renseigné et que son absence peut amener le système à réinitialiser l'assistant courant.
+- Demande audio : les notifications Senshinia audibles doivent utiliser le curseur Android « Notifications » (icône cloche), pas le volume des médias.
+
+### Modifications
+- \`voice_interaction_service.xml\` : déclaration de \`fr.senshin.ia.SenshinRecognitionService\`.
+- \`SenshinRecognitionService.kt\` : nouveau \`RecognitionService\` relais vers le moteur de reconnaissance vocal externe configuré ; il exclut son propre composant pour empêcher une boucle. Le service est déclaré avec \`BIND_SPEECH_RECOGNITION\` et \`@xml/senshin_recognition_service\`.
+- \`SenshinVoiceInteractionService.kt\` : publication de l'instance dès \`onCreate\`, état prêt uniquement après \`onReady\`, et attente/réessai jusqu'à huit secondes lors du rattachement du service Assistant Android.
+- \`WakeWordService.kt\` : le réveil passe le contexte au service Assistant et n'annonce plus immédiatement « Senshinia n'est pas l'assistant » quand Android n'a pas encore rappelé \`onReady\`.
+- \`SenshinNotificationAudio.kt\` : création de canaux audio avec \`RingtoneManager.TYPE_NOTIFICATION\` et \`AudioAttributes.USAGE_NOTIFICATION\`.
+- \`MainActivity.kt\` : nouveaux canaux \`senshin_one_shot_v2\` pour les rappels ponctuels ; le canal de ronde existant utilise déjà \`USAGE_NOTIFICATION\`.
+- \`HeadsetButtonService.kt\` : sépare le canal persistant silencieux du canal d'alerte ponctuelle sonore ; celui-ci suit le curseur Notifications.
+- \`EmergencySupport.kt\` : le canal d'urgence utilisait déjà \`USAGE_NOTIFICATION\`. Les notifications persistantes du réveil et des appels restent silencieuses pour ne pas générer de bips lors des mises à jour d'état.
+- \`app/build.gradle.kts\` : version 1.8.3 / versionCode 51.
+- README, PROJECT_STATUS, SENSHINIA_START_HERE, CONTINUITY et ROADMAP mis à jour.
+
+### Vérifications et limites
+- CI 1.8.3 : en attente au moment de ce commit ; ne déclarer la compilation réussie qu'après lecture du workflow et vérification de l'APK.
+- Essai matériel POCO X7 Pro obligatoire : installer l'APK, prononcer « Senshin », vérifier l'ouverture de \`MainActivity\`, puis \`SpeechRecognizer.onReadyForSpeech\` et la notification « Conversation Senshin ouverte ».
+- Vérifier le son d'un rappel ponctuel et d'une alerte ronde avec le curseur « Notifications » élevé et le curseur Média abaissé ; les réglages Android/HyperOS, le mode silencieux et les canaux restent prioritaires.
+- Aucun test matériel n'est revendiqué à ce stade.
+
 ## Version 1.6.1 — fiabilisation des appels en arrière-plan
 
 ### Demande et diagnostic
