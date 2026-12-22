@@ -10,7 +10,10 @@ Dernière mise à jour : 22 décembre 2026 — chantier 1.8.3
 - Après chaque changement : lancer le workflow Android, lire les journaux, corriger tout échec, vérifier l'APK et actualiser ce fichier ainsi que le README.
 
 ## Dernière version livrée
-- Version de travail : **1.8.3** (versionCode 51) ; correction de la déclaration du service de reconnaissance vocal Android et routage des notifications vers le flux Notifications. CI en attente de vérification.
+- Version de travail : **1.8.3** (versionCode 51) ; métadonnées Assistant Android corrigées et alertes audibles routées sur le flux Notifications.
+- Build preview 1.8.3 : CI #50976233735 réussie ; commit de code `c13d6ace0e4bf8f764129c5b923bd0f4f4f5088d` ; APK 53 970 914 octets ; SHA-256 `4f98a104761dfb00e61c06d2fad71136231e67d94af77748d5a25f453fcad2e9`.
+- Artefact ZIP `17512584221`, 26 535 054 octets ; SHA-256 `9e012aaeca388c4921fddfa9c39da143ab2beea64e06ac16de21621efc203378`.
+- Run CI : https://github.com/casertalino83-sketch/Senshin-ia-/actions/runs/50976233735
 - Dernière version preview compilée et vérifiée : **1.8.2** ; workflow CI #347 réussi le 22 décembre 2026.
 - APK preview : 53 970 385 octets ; SHA-256 `cb2c6b77d1390c578ff1c034342844c68f609aec38efdf6e6b20ad846899092e` ; archive et manifeste vérifiés.
 - Artefact ZIP CI : 26 527 574 octets ; SHA-256 `81f64c47a6d09314e56645b6f84509ba6f9143e3a895b10ee0772d88ec78986b` ; ID `17510201986`.
@@ -24,7 +27,7 @@ Dernière mise à jour : 22 décembre 2026 — chantier 1.8.3
 - `SenshinRecognitionService` relaie les requêtes vers le moteur vocal système externe configuré, sans boucle vers lui-même.
 - `SenshinVoiceInteractionService` est publié dès `onCreate`, marque l'état opérationnel uniquement après `onReady`, puis le mot de réveil attend jusqu'à huit secondes le rattachement système au lieu de déclarer immédiatement Senshinia inactive.
 - `SenshinNotificationAudio` utilise `AudioAttributes.USAGE_NOTIFICATION` avec le son système des notifications. Le canal des rappels ponctuels est migré vers `senshin_one_shot_v2` ; les alertes ponctuelles liées aux écouteurs utilisent un canal sonore distinct. Les canaux de ronde et d'urgence utilisaient déjà `USAGE_NOTIFICATION`. Les notifications persistantes du réveil et des appels restent silencieuses.
-- CI 1.8.3 et essai physique POCO X7 Pro à confirmer ; aucun fonctionnement matériel n'est annoncé avant le test.
+- CI 1.8.3 : réussite vérifiée ; APK extraite, archive ZIP valide, manifeste présent et classes `SenshinRecognitionService` / `SenshinNotificationAudio` retrouvées dans le DEX. Essai matériel POCO X7 Pro encore requis.
 
 ## Derniers retours matériels — 22 décembre 2026
 
