@@ -10,14 +10,16 @@ Dernière mise à jour : 22 décembre 2026
 - Après chaque changement : lancer le workflow Android, lire les journaux, corriger tout échec, vérifier l'APK et actualiser ce fichier ainsi que le README.
 
 ## Dernière version livrée
-- Version : **1.6.1**
-- `versionCode` : **37**
+- Version : **1.7.0**
+- `versionCode` : **38**
 - Variante de test : `fr.senshin.ia.preview`
 - CI : workflow `.github/workflows/android.yml`, déclenché sur chaque push à `android-native`.
 
 ## Téléphone
 - `SenshinDialerActivity` est le composeur natif Android et accepte ACTION_DIAL avec ou sans numéro initial.
 - `SenshinInCallService` et `SenshinCallActivity` gèrent l'interface d'appel entrant/en cours : répondre, refuser, raccrocher, muet, haut-parleur, Bluetooth lorsqu'il est disponible, pause, durée et DTMF. Une notification persistante affiche le contact et le chronomètre, ouvre directement l'écran d'appel, et propose haut-parleur / micro / raccrocher. Elle est republiée lorsqu'elle est supprimée pendant un appel actif.
+- Onglet `Rondes` : état actif/arrêté, horaires enregistrés, fréquence, prochaine alerte, activation et arrêt manuels. Valeurs initiales sur une nouvelle installation : 08:00–20:00, toutes les 60 minutes. Le planning ne redémarre pas seul le lendemain.
+- Le maintien long du bouton média des écouteurs ne déclenche plus l'urgence. Volume + du téléphone reste le geste physique de test.
 - Le nom du correspondant est résolu via ContactsContract PhoneLookup ; le numéro s'affiche dessous.
 - Le composeur donne accès à la recherche et la sélection de contacts par nom et numéro.
 - L'utilisateur doit accorder le rôle Android ROLE_DIALER pour que Senshinia remplace l'écran Téléphone système.
