@@ -405,3 +405,20 @@ Le dépôt GitHub est public. Ce journal n'est pas secret et ne doit contenir au
 ### Vérifications
 - La compilation CI et le contrôle de l'APK restent à effectuer après ce commit.
 - Le test réel sur le POCO X7 Pro / HyperOS et les écouteurs reste à effectuer par l'utilisateur. Aucun appel vers le 17 ou le 114 ne doit servir aux essais.
+
+ 
+## Version 1.6.0 — notification persistante et contrôles d'appel
+
+### Demande
+- Pouvoir quitter l'écran Senshinia pendant un appel sans perdre l'accès à la conversation.
+- Afficher le contact, la durée et des raccourcis d'appel dans une notification persistante ; toucher celle-ci ramène à l'écran d'appel.
+- Améliorer les actions rapides disponibles pendant l'appel.
+
+### Changements
+- `PhoneCallSupport.kt` : notification de catégorie CALL avec CallStyle AndroidX, persistante/non effaçable via le comportement ongoing, mise à jour lors des changements d'état et de route audio. Chronomètre système ancré sur `Call.Details.connectTimeMillis`. Ouverture de `SenshinCallActivity` au toucher. Actions pour micro, haut-parleur, raccrocher et, en appel entrant, répondre/refuser.
+- `AndroidManifest.xml` : activité d'appel singleTop et receiver privé pour les actions de notification.
+- `app/build.gradle.kts` : version 1.6.0 / versionCode 36.
+
+### Limites et validation
+- Android/HyperOS décide de l'affichage final de la notification et peut limiter les actions visibles ; l'autorisation POST_NOTIFICATIONS doit être accordée.
+- Compilation CI et essai réel sur POCO X7 Pro/HyperOS requis. L'intégration Telecom et les contrôles ne sont pas déclarés validés avant essai matériel.
