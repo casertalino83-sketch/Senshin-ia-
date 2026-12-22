@@ -340,7 +340,7 @@ Dernière mise à jour : 22 décembre 2026
 ## Version 1.7.1 — identité vocale, planning et raccourcis physiques
 - Version cible : **1.7.1**, `versionCode 39`, branche `android-native`.
 - `MainActivity.kt` : correction de l'affichage des heures des rondes ; la plage est rendue sous la forme `20:00 → 08:00` et garde son arrêt automatique à l'heure de fin.
-- `MainActivity.kt` : réponses déterministes pour « qui est ton créateur ? » (Cesar Talino) et les demandes de présentation (« présente-toi », « qui es-tu ? », « à quoi tu sers ? », etc.). L'introduction expose les capacités présentes et leurs limites.
+- `MainActivity.kt` : réponses déterministes pour « qui est ton créateur ? » (Cesar Talino, également connu sous le nom de Lino Caserta) et les demandes de présentation (« présente-toi », « qui es-tu ? », « à quoi tu sers ? », etc.). L'introduction expose les capacités présentes et leurs limites.
 - `EmergencyKeyAccessibilityService.kt` : surveille cinq secondes sur Volume + et sur les touches Piste suivante/précédente d'un périphérique externe si Android les transmet. Les touches pause et alimentation restent exclues ; les événements ne sont pas consommés.
 - La compatibilité du geste écouteurs dépend du modèle et du routage matériel Android/HyperOS. Un maintien qui est converti par le firmware en action ponctuelle de changement de piste ne peut pas être détecté comme un maintien de cinq secondes.
 - Tests matériels POCO X7 Pro et écouteurs réels encore nécessaires. Aucun appel ni SMS réel n'a été exécuté pendant le développement.
