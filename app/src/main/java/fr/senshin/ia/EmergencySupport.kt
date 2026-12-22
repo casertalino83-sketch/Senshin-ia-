@@ -137,7 +137,7 @@ internal object EmergencySupport {
         notify(
             context,
             "TEST PHYSIQUE ARMÉ — UNE FOIS",
-            "Le prochain maintien de cinq secondes appellera uniquement $label. Aucun secours ne sera contacté. Le test se désarme après ce geste."
+            "Le prochain maintien de cinq secondes sur Volume + ou sur Piste suivante/précédente d’écouteurs compatibles appellera uniquement $label. Le bouton pause et le bouton d’alimentation ne sont pas utilisés. Aucun secours ne sera contacté. Le test se désarme après ce geste."
         )
         return true
     }
@@ -638,9 +638,9 @@ internal fun EmergencySettingsCard(context: Context) {
 
             Text(
                 if (EmergencySupport.isEmergencyKeyServiceEnabled(context))
-                    "Bouton Volume + : service d'accessibilité activé."
+                    "Raccourcis physiques : service d'accessibilité activé."
                 else
-                    "Bouton Volume + : service d'accessibilité à activer manuellement dans Android.",
+                    "Raccourcis physiques : service d'accessibilité à activer manuellement dans Android.",
                 color = if (EmergencySupport.isEmergencyKeyServiceEnabled(context)) Color(0xFF42C982) else Color(0xFFFFC46B),
                 style = MaterialTheme.typography.bodySmall
             )
@@ -649,23 +649,23 @@ internal fun EmergencySettingsCard(context: Context) {
                 onClick = {
                     val openedDirectly = EmergencySupport.openEmergencyKeyAccessibilitySettings(context)
                     status = if (openedDirectly) {
-                        "Écran Senshinia — bouton d'urgence ouvert. Active « Utiliser le service », puis confirme. Android exige cette validation manuelle."
+                        "Écran Senshinia — raccourcis d'urgence ouvert. Active « Utiliser le service », puis confirme. Android exige cette validation manuelle."
                     } else {
                         "Dans Accessibilité > Applications installées, ouvre « Senshinia — bouton d'urgence », active « Utiliser le service », puis confirme. Reviens ici et vérifie l'activation."
                     }
                 },
                 modifier = Modifier.fillMaxWidth()
-            ) { Text(if (EmergencySupport.isEmergencyKeyServiceEnabled(context)) "Modifier le service Volume +" else "Activer Volume + — Senshinia") }
+            ) { Text(if (EmergencySupport.isEmergencyKeyServiceEnabled(context)) "Modifier les raccourcis physiques" else "Activer les raccourcis — Senshinia") }
 
             OutlinedButton(
                 onClick = {
                     status = if (EmergencySupport.isEmergencyKeyServiceEnabled(context))
-                        "Le service Volume + est actif. Le maintien de cinq secondes est configuré."
+                        "Le service est actif. Volume + et les touches de piste externes compatibles sont surveillés pendant cinq secondes."
                     else
-                        "Le service Volume + n'est pas activé. Ouvre Accessibilité > Applications installées > Senshinia — bouton d'urgence, puis active « Utiliser le service »."
+                        "Le service n’est pas activé. Ouvre Accessibilité > Applications installées > Senshinia — bouton d’urgence, puis active « Utiliser le service »."
                 },
                 modifier = Modifier.fillMaxWidth()
-            ) { Text("Vérifier l'activation de Volume +") }
+            ) { Text("Vérifier les raccourcis physiques") }
 
             OutlinedButton(
                 onClick = {
@@ -683,7 +683,7 @@ internal fun EmergencySettingsCard(context: Context) {
             ) { Text("Vérifier l'autorisation de localisation en arrière-plan") }
 
             if (EmergencySupport.isOneShotPhysicalTestArmed()) {
-                Text("UN SEUL TEST PHYSIQUE EST ARMÉ. Le prochain maintien de cinq secondes appelle uniquement le contact choisi ; le test s'efface ensuite automatiquement.", color = Color(0xFFFFC46B), style = MaterialTheme.typography.bodySmall)
+                Text("UN SEUL TEST PHYSIQUE EST ARMÉ. Volume + ou une touche de piste externe compatible peut déclencher le test après cinq secondes ; pause et alimentation sont exclues. Le test s’efface ensuite automatiquement.", color = Color(0xFFFFC46B), style = MaterialTheme.typography.bodySmall)
                 TextButton(onClick = {
                     EmergencySupport.disarmOneShotPhysicalTest()
                     status = "Test physique annulé. Le prochain maintien déclenchera le vrai mode urgence."
