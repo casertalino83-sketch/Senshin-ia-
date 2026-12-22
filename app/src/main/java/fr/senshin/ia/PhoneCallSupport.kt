@@ -101,6 +101,7 @@ internal object SenshinCallUi {
     var speaker: Boolean by mutableStateOf(false)
     var bluetooth: Boolean by mutableStateOf(false)
     var bluetoothAvailable: Boolean by mutableStateOf(false)
+    var emergencyAnnouncementStatus: String by mutableStateOf("")
     var service: SenshinInCallService? = null
 }
 
@@ -169,7 +170,7 @@ class SenshinInCallService : InCallService() {
         val builder = NotificationCompat.Builder(this, CALL_NOTIFICATION_CHANNEL)
             .setSmallIcon(android.R.drawable.sym_action_call)
             .setContentTitle(SenshinCallUi.callerLabel.ifBlank { "Appel" })
-            .setContentText(status)
+            .setContentText(if (call.state == Call.STATE_ACTIVE && SenshinCallUi.emergencyAnnouncementStatus.isNotBlank()) SenshinCallUi.emergencyAnnouncementStatus else status)
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setPriority(NotificationCompat.PRIORITY_LOW)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
@@ -349,6 +350,7 @@ class SenshinInCallService : InCallService() {
             SenshinCallUi.speaker = false
             SenshinCallUi.bluetooth = false
             SenshinCallUi.bluetoothAvailable = false
+            SenshinCallUi.emergencyAnnouncementStatus = ""
             removeOngoingCallNotification()
         }
         if (SenshinCallUi.currentCall == null) {
@@ -391,11 +393,21 @@ class SenshinInCallService : InCallService() {
     private fun announceEmergencyOnSpeaker(call: Call, script: String) {
         refreshOngoingCallNotification(call)
         if (call.state != Call.STATE_ACTIVE) return
+
+        // Keep the normal phone-call microphone open while the announcement is
+        // played through the loudspeaker, then explicitly leave it unmuted.
         try {
+            setMuted(false)
             setAudioRoute(android.telecom.CallAudioState.ROUTE_SPEAKER)
+            SenshinCallUi.muted = false
+            SenshinCallUi.speaker = true
+            SenshinCallUi.emergencyAnnouncementStatus = "Annonce d'urgence en cours — microphone ouvert."
         } catch (error: Exception) {
-            android.util.Log.e("SenshinEmergency", "Impossible d'activer le haut-parleur pour l'annonce.", error)
+            android.util.Log.e("SenshinEmergency", "Impossible de préparer le micro et le haut-parleur.", error)
+            SenshinCallUi.emergencyAnnouncementStatus = "Annonce en cours ; vérification du micro nécessaire."
         }
+        refreshOngoingCallNotification(call)
+
         emergencyTts?.stop()
         emergencyTts?.shutdown()
         val engineRef = java.util.concurrent.atomic.AtomicReference<android.speech.tts.TextToSpeech?>()
@@ -411,15 +423,57 @@ class SenshinInCallService : InCallService() {
                             .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
                             .build()
                     )
+                    tts.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
+                        override fun onStart(utteranceId: String?) {
+                            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                SenshinCallUi.emergencyAnnouncementStatus = "Annonce d'urgence en cours — microphone non coupé."
+                                refreshOngoingCallNotification(call)
+                            }
+                        }
+
+                        override fun onDone(utteranceId: String?) {
+                            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                if (call.state != Call.STATE_ACTIVE) return@post
+                                try {
+                                    setMuted(false)
+                                    setAudioRoute(android.telecom.CallAudioState.ROUTE_SPEAKER)
+                                    SenshinCallUi.muted = false
+                                    SenshinCallUi.speaker = true
+                                    SenshinCallUi.emergencyAnnouncementStatus = "Annonce terminée — microphone laissé ouvert. Tu peux parler au 17."
+                                } catch (error: Exception) {
+                                    android.util.Log.e("SenshinEmergency", "Impossible de confirmer le micro après l'annonce.", error)
+                                    SenshinCallUi.emergencyAnnouncementStatus = "Annonce terminée — vérifie que le micro n'est pas coupé."
+                                }
+                                refreshOngoingCallNotification(call)
+                            }
+                        }
+
+                        override fun onError(utteranceId: String?) {
+                            android.os.Handler(android.os.Looper.getMainLooper()).post {
+                                SenshinCallUi.emergencyAnnouncementStatus = "Échec de lecture du message — micro non coupé, parle directement au 17."
+                                try {
+                                    setMuted(false)
+                                    SenshinCallUi.muted = false
+                                } catch (_: Exception) {}
+                                refreshOngoingCallNotification(call)
+                            }
+                        }
+                    })
                     val queued = tts.speak(script, android.speech.tts.TextToSpeech.QUEUE_FLUSH, null, "senshin-emergency-announcement")
                     if (queued == android.speech.tts.TextToSpeech.ERROR) {
+                        SenshinCallUi.emergencyAnnouncementStatus = "Le message vocal n'a pas démarré — micro non coupé, parle directement au 17."
                         android.util.Log.e("SenshinEmergency", "Le moteur TTS a refusé le message d'urgence.")
+                        refreshOngoingCallNotification(call)
                     }
                 } catch (error: Exception) {
+                    SenshinCallUi.emergencyAnnouncementStatus = "Erreur de lecture — micro non coupé, parle directement au 17."
                     android.util.Log.e("SenshinEmergency", "Lecture de l'annonce d'urgence impossible.", error)
+                    refreshOngoingCallNotification(call)
                 }
             } else {
+                SenshinCallUi.emergencyAnnouncementStatus = "Moteur vocal indisponible — micro non coupé, parle directement au 17."
                 android.util.Log.e("SenshinEmergency", "Le moteur vocal français n'est pas prêt pour l'annonce.")
+                refreshOngoingCallNotification(call)
             }
         }
         engineRef.set(engine)
@@ -774,6 +828,14 @@ class SenshinCallActivity : ComponentActivity() {
                             }
                         } else if (call != null && state != Call.STATE_DISCONNECTED) {
                             Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(18.dp)) {
+                                if (SenshinCallUi.emergencyAnnouncementStatus.isNotBlank()) {
+                                    Text(
+                                        SenshinCallUi.emergencyAnnouncementStatus,
+                                        color = PhoneGreen,
+                                        fontSize = 13.sp,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
                                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                                     CallAction(if (SenshinCallUi.muted) "Micro actif" else "Muet", "♩", if (SenshinCallUi.muted) PhoneGreen else PhonePanel) { service?.toggleMute() }
                                     CallAction(if (SenshinCallUi.speaker) "Écouteur" else "HP", "◖", if (SenshinCallUi.speaker) PhoneGreen else PhonePanel) { service?.toggleSpeaker() }
