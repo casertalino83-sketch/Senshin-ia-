@@ -209,7 +209,7 @@ internal object EmergencySupport {
             notify(context, "Contact de test manquant", "Enregistre un numéro de test personnel, différent des numéros de secours.")
             return false
         }
-        queueAnnouncement(context, number, "TEST TECHNIQUE SENSHINIA. Ceci est un appel de vérification du message vocal automatique. Aucune urgence réelle. Merci de confirmer à l'utilisateur que vous avez bien entendu ce message.")
+        queueAnnouncement(context, number, "TEST TECHNIQUE SENSHINIA. Ceci est un appel de vérification du message vocal automatique. Aucune urgence réelle. Ce message est une annonce automatique à sens unique ; aucune réponse vocale n'est attendue.")
         return placeCall(context, number)
     }
 
@@ -231,7 +231,7 @@ internal object EmergencySupport {
             queueAnnouncement(
                 context,
                 test.number,
-                "TEST TECHNIQUE SENSHINIA. Le maintien physique de cinq secondes a été détecté sur $source. Ceci est uniquement un test. Aucun secours n'est contacté. Merci de confirmer que vous entendez ce message."
+                "TEST TECHNIQUE SENSHINIA. Le maintien de cinq secondes sur $source a été détecté. Ceci est uniquement un test. Aucun secours n'est contacté. Ce message est une annonce automatique à sens unique ; aucune réponse vocale n'est attendue."
             )
             val callStarted = placeCall(context, test.number)
             notify(
