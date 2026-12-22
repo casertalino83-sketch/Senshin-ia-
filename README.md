@@ -1,5 +1,7 @@
 # Senshinia — application Android native
 
+> **Développement / reprise entre conversations :** commencer par [`SENSHINIA_START_HERE.md`](SENSHINIA_START_HERE.md), puis consulter `PROJECT_STATUS.md` et `.senshinia/CONTINUITY.md`.
+
 ## Version
 
 - Version de travail : **1.7.7**
