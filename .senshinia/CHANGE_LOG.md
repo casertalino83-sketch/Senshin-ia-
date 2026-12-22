@@ -463,7 +463,7 @@ Le dépôt GitHub est public. Ce journal n'est pas secret et ne doit contenir au
 - Étudier un geste écouteurs distinct de Pause/Alimentation pour un maintien d'urgence de cinq secondes.
 
 ### Changements
-- `MainActivity.kt` : réponse fixe « Mon créateur est Cesar Talino, également connu sous le nom de Lino Caserta » et texte de présentation couvrant rondes, notes/main courante, rappels, tâches, agenda, appels après confirmation, navigation, musique et IA locale disponible. Les exigences de permissions et les limites sont indiquées.
+- `MainActivity.kt` : réponse fixe « Mon créateur est Caserta Lino » et texte de présentation couvrant rondes, notes/main courante, rappels, tâches, agenda, appels après confirmation, navigation, musique et IA locale disponible. Les exigences de permissions et les limites sont indiquées.
 - `MainActivity.kt` : correction de l'interpolation Kotlin des horaires ; l'écran affiche maintenant l'heure réelle de début et de fin au lieu du code source. Le planning reste limité à la plage enregistrée et s'arrête à sa fin.
 - `EmergencyKeyAccessibilityService.kt` : détection du maintien cinq secondes sur Volume + du téléphone et, sur périphérique externe, sur Piste suivante/précédente si l'événement est routé vers le service d'accessibilité. Le service ne consomme aucun événement.
 - Pause/lecture et bouton d'alimentation exclus pour éviter de provoquer l'arrêt des écouteurs.
@@ -474,3 +474,24 @@ Le dépôt GitHub est public. Ce journal n'est pas secret et ne doit contenir au
 - Vérification requise sur POCO X7 Pro et sur le modèle exact des écouteurs ; aucun test matériel n'est effectué par la CI.
 - Toute validation du mode test doit utiliser un numéro personnel et la commande « test appel d'urgence ». Ne jamais utiliser un numéro de secours pour les essais.
 - Version cible : 1.7.1 / versionCode 39. Compilation CI et APK à vérifier.
+
+
+## Version 1.7.2 — message d'urgence écoutable et déclenchement écouteurs
+
+### Demandes
+- Corriger définitivement le nom du créateur : Caserta Lino.
+- Permettre d'écouter le texte destiné au 17 sans passer d'appel de test.
+- Utiliser le bouton pause des écouteurs pendant trois secondes comme geste d'urgence.
+
+### Changements
+- EmergencySupport.kt : extraction des deux scripts d'annonce (urgence physique silencieuse et urgence vocale) dans une fonction réutilisable par le déclencheur réel et la préécoute.
+- MainActivity.kt : commandes de préécoute (« fais-moi écouter le message du 17 », « qu'est-ce que tu dis aux forces de l'ordre ? », « lis le message d'urgence »). La préécoute annonce explicitement qu'aucun appel ni SMS ne sera lancé. Ajouter « vocal » pour entendre l'annonce associée à un déclenchement vocal.
+- HeadsetButtonService.kt : seuil de 3 000 ms dans la MediaSession pour les codes pause/play/multifonction et MEDIA_NEXT. La durée est calculée depuis le downTime et le déclenchement peut intervenir avant l'arrêt automatique du casque observé à cinq secondes. Les appuis courts restent séparés ; la touche d'alimentation est exclue.
+- EmergencyKeyAccessibilityService.kt : revient à sa fonction Volume + du téléphone, maintenu cinq secondes.
+- Le test physique ponctuel est mis à jour : pause trois secondes ou Volume + cinq secondes ; appel/SMS uniquement vers le destinataire personnel sélectionné.
+
+### Limites et validation
+- Android et le firmware du casque doivent transmettre l'appui Bluetooth sous forme d'événement avec ACTION_DOWN/ACTION_UP ou un temps d'appui exploitable. Si le casque émet uniquement un onSkipToNext() instantané sans durée, Senshinia ne peut pas mesurer trois secondes par ce chemin.
+- Build CI et APK à vérifier. Essai matériel nécessaire sur POCO X7 Pro et modèle exact des écouteurs.
+- Pour toute vérification physique, armer au préalable le test ponctuel avec un numéro personnel. Sans test armé, trois secondes sur pause déclenchent le vrai mode urgence vers le 17 et le SMS prévu.
+- Aucune mise en relation avec les secours ni SMS réel n'a été effectué par le développement.
