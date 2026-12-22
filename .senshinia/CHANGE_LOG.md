@@ -37,8 +37,10 @@ Le dépôt GitHub est public. Ce journal n'est pas secret et ne doit contenir au
 - app/build.gradle.kts : versionCode 53, versionName 1.8.5.
 
 ### Vérifications et limites
-- Commit code : 664df40bcc02dc6adaa9501bba13d823e2981276 ; CI push déclenchée / en attente au moment de ce journal.
-- Aucun APK 1.8.5 n'est déclaré vérifié avant succès CI, extraction, contrôle du manifeste et inspection du DEX.
+- Commit code : `664df40bcc02dc6adaa9501bba13d823e2981276` ; CI #50990204544 réussie.
+- APK preview : 54 003 734 octets ; SHA-256 `06eb1aecbf6aa59cf0ec0244d37924757be9d59879034dcbfdfdfcd71ffe5202` ; ZIP artifact `17518536233`, SHA-256 `aef9a6dfce3b240b11b00ac6761a23e956f6596af84aa759f4d67f515540b513`.
+- Validation archive : `unzip -t` sans erreur ; manifeste Android présent ; classes de service assistant, appel, urgence, rondes, rappel ponctuel et notifications présentes dans les DEX.
+- APK 1.8.5 vérifiée après succès CI, extraction, contrôle de l'archive, présence du manifeste et inspection des classes DEX.
 - Le rôle ROLE_DIALER est géré par Android ; re-vérifier Paramètres > Applications par défaut > Téléphone après installation preview. La présence de l'écran Téléphone dans Senshinia ne suffit pas à prouver que le rôle est accordé.
 - InCallService expose le routage audio vers speaker/Bluetooth/earpiece et l'état mute. Il ne donne pas aux applications ordinaires une API d'injection de voix numérique directe dans l'uplink cellulaire. La TTS est lue localement sur le haut-parleur ; l'audibilité distante dépend de la captation acoustique par le micro et de la suppression d'écho. Test personnel obligatoire. En urgence réelle, parler directement au correspondant.
 - Un test physique ne doit être armé que vers un numéro personnel correct, jamais 15/17/18/112/114. Sans test armé, Volume + cinq secondes lance le vrai scénario d'urgence. Le geste n'est pas testé par CI.

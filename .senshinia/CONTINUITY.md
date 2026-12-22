@@ -7,8 +7,8 @@ Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. I
 ## Reprise
 - Dépôt : https://github.com/casertalino83-sketch/Senshin-ia-
 - Branche : `android-native` uniquement ; ne jamais modifier `main`.
-- Version de travail : **1.8.5 / versionCode 53** ; commit de code `664df40bcc02dc6adaa9501bba13d823e2981276` ; CI en attente, APK non vérifiée.
-- Code source : `664df40bcc02dc6adaa9501bba13d823e2981276` ; CI en attente.
+- Version de travail : **1.8.5 / versionCode 53** ; CI #50990204544 réussie ; commit de code `664df40bcc02dc6adaa9501bba13d823e2981276`. APK 54 003 734 octets, SHA-256 `06eb1aecbf6aa59cf0ec0244d37924757be9d59879034dcbfdfdfcd71ffe5202` ; ZIP artifact `17518536233`, SHA-256 `aef9a6dfce3b240b11b00ac6761a23e956f6596af84aa759f4d67f515540b513`.
+- Code source : `664df40bcc02dc6adaa9501bba13d823e2981276` ; run #50990204544 : https://github.com/casertalino83-sketch/Senshin-ia-/actions/runs/50990204544
 - **Entrée unique de reprise :** `SENSHINIA_START_HERE.md` ; état : `PROJECT_STATUS.md` ; journal détaillé : `.senshinia/CHANGE_LOG.md` ; feuille de route : `.senshinia/ROADMAP.md`.
 - **Réveil 1.8.3 :** le XML de `VoiceInteractionService` manquait `android:recognitionService`, attribut obligatoire ; l'AOSP indique que son absence peut réinitialiser l'assistant système. Ajout d'un service de reconnaissance relais vers le moteur vocal externe, d'un délai d'attente du signal `onReady()` et de diagnostics distincts. Essai POCO X7 Pro en attente.
 - **Notifications 1.8.3 :** les alertes/rappels audibles sont configurés `AudioAttributes.USAGE_NOTIFICATION` et suivent le curseur cloche Notifications. Les notifications persistantes de service restent silencieuses.
@@ -20,9 +20,9 @@ Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. I
 - **SMS 114 :** en mode silencieux, texte explicite danger / impossibilité d'utiliser le téléphone ou de répondre / appel 17 tenté / position si disponible. Notification d'envoi n'est qu'une acceptation par Android, pas une preuve de livraison ou d'intervention. Le 114 cible notamment sourds, malentendants et aphasiques et peut poser des questions.
 - **Appel 17 :** tentative indépendante via composeur d'urgence Android ; pas de détection fiable du décroché ni d'injection TTS ; aucun délai arbitraire.
 - **Réveil 1.8.1/1.8.2 :** 512 graphies phonétiques générées ; phrases exactes des captures acceptées sans score, autres alias soumis à score N-best >=0,38 ; deux lectures partielles identiques peuvent déclencher le réveil. Conversation confirmée seulement après `SpeechRecognizer.onReadyForSpeech`, sinon reprise de la veille.
-- **Prochaine action obligatoire :** attendre la CI 1.8.5 puis installer l'APK preview. Vérifier/re-sélectionner Senshinia comme téléphone par défaut et activer son service Accessibilité. Tester un appel entrant personnel ; armer le test Volume + vers Mamie uniquement après confirmation visible, puis vérifier un seul appel/SMS TEST. Tester les rondes 45 min / préavis 5 min et le rappel unique de 2 min. Le TTS doit être vérifié par le contact : la lecture locale n'atteste pas sa réception distante. Si Senshinia plante, partager le rapport depuis Paramètres > Stabilité ; pour ChatGPT, utiliser son propre rapport de crash Android.
+- **Prochaine action obligatoire :** installer l'APK preview 1.8.5. Vérifier/re-sélectionner Senshinia comme téléphone par défaut et activer son service Accessibilité. Tester un appel entrant personnel ; armer le test Volume + vers Mamie uniquement après confirmation visible, puis vérifier un seul appel/SMS TEST. Tester les rondes 45 min / préavis 5 min et le rappel unique de 2 min. Le TTS doit être vérifié par le contact : la lecture locale n'atteste pas sa réception distante. Si Senshinia plante, partager le rapport depuis Paramètres > Stabilité ; pour ChatGPT, utiliser son propre rapport de crash Android.
 - **Sécurité :** sans test ponctuel armé et vérifié, le maintien Volume + déclenche le vrai scénario. Ne jamais tester sur 15/17/18/112/114.
-- **Historique CI :** 1.8.1 run #346 ; 1.8.2 run #347 ; 1.8.3 run #50976233735 ; 1.8.4 run #50986397056. CI 1.8.5 en attente. La CI ne remplace pas les essais physiques.
+- **Historique CI :** 1.8.1 run #346 ; 1.8.2 run #347 ; 1.8.3 run #50976233735 ; 1.8.4 run #50986397056 ; 1.8.5 run #50990204544, tous réussis. La CI ne remplace pas les essais physiques.
 ## Fonctionnalités ciblées
 - Mot de réveil « Senshin » via Vosk et service micro en premier plan.
 - Préférence d'écoute persistante entre les lancements.

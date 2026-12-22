@@ -11,7 +11,10 @@ Dernière mise à jour : 22 décembre 2026 — chantier 1.8.5
 
 ## Dernière version livrée
 - Version de travail : **1.8.5** (versionCode 53) ; préavis maximum 30 min, conservation des contacts chiffrés au démarrage, démarrage plus robuste, préparation directe du test physique vers Mamie et libellés TTS honnêtes sur la lecture locale.
-- Commit code : '664df40bcc02dc6adaa9501bba13d823e2981276' ; CI en attente de vérification. Aucun essai matériel POCO revendiqué.
+- Build preview 1.8.5 : CI #50990204544 réussie ; commit de code `664df40bcc02dc6adaa9501bba13d823e2981276` ; APK 54 003 734 octets ; SHA-256 `06eb1aecbf6aa59cf0ec0244d37924757be9d59879034dcbfdfdfcd71ffe5202`.
+- Artefact ZIP `17518536233`, 26 556 777 octets ; SHA-256 `aef9a6dfce3b240b11b00ac6761a23e956f6596af84aa759f4d67f515540b513`.
+- Run CI : https://github.com/casertalino83-sketch/Senshin-ia-/actions/runs/50990204544
+- APK extraite, archive ZIP valide, manifeste Android présent ; classes SenshinRecognitionService, SenshinInCallService, SenshinCallActivity, SenshiniaApplication, SenshinCrashDiagnosticsCard, RoundAlarmReceiver, OneShotReminderReceiver et SenshinNotificationAudio retrouvées dans les DEX. Aucun essai matériel POCO revendiqué.
 - Build preview 1.8.4 : CI #50986397056 réussie ; commit de code `fd949ee0b3e99e8e16f6198193733b4a51cfbb57` ; APK 53 987 350 octets ; SHA-256 `e227935ac8c5fc216d766d39517c84629b0e0821fa4e78672f189e3c831e4ff3`.
 - Artefact ZIP `17516777148`, 26 556 894 octets ; SHA-256 `ba8119054c1a87f3aaf26361711363afdf1db8cf618ac8a70a60bcbb7147e046`.
 - Run CI : https://github.com/casertalino83-sketch/Senshin-ia-/actions/runs/50986397056
@@ -25,7 +28,7 @@ Dernière mise à jour : 22 décembre 2026 — chantier 1.8.5
 - Variante de test : `fr.senshin.ia.preview`
 - CI : workflow `.github/workflows/android.yml`, déclenché sur chaque push à `android-native`.
 
-## Correctifs 1.8.5 — code poussé, CI et essais matériels en attente
+## Correctifs 1.8.5 — CI réussie, essais matériels en attente
 
 - **Préavis de ronde :** presets 0/5/10/15/20/25/30 minutes uniquement ; toujours inférieur à l'intervalle réel. La cadence ne bouge pas. Les anciennes valeurs 45/60 de la 1.8.4 sont migrées vers le preset valide le plus haut (30 si intervalle ≥31) lors de la reprise du planning.
 - **Contacts :** retrait du nettoyage `LaunchedEffect(Unit)` qui supprimait `contacts_gcm`, `personal_contacts_gcm` et les anciennes préférences trust à chaque ouverture. Les données sauvegardées ne sont plus supprimées à chaque démarrage.
@@ -34,7 +37,7 @@ Dernière mise à jour : 22 décembre 2026 — chantier 1.8.5
 - **Téléphone par défaut :** si Senshinia a perdu `ROLE_DIALER`, le panneau propose de redemander ce rôle via Android. Après installation de l'APK preview, vérifier/réactiver explicitement ce rôle si nécessaire ; le rôle n'est pas garanti par la compilation.
 - **Annonce TTS :** libellés corrigés : la lecture est locale sur le haut-parleur ; le système ne confirme pas que la personne distante l'entend. Les APIs publiques `InCallService` contrôlent la route audio et le mute, pas l'injection audio numérique directe dans le flux montant.
 - **ChatGPT :** ouverture native avec repli navigateur si l'application n'est pas lançable. Les plantages de ChatGPT restent hors de portée du rapport de crash Senshinia ; les plantages Senshinia non interceptés sont partageables depuis Paramètres > Stabilité.
-- CI #50986397056 de 1.8.4 reste la dernière CI vérifiée ; CI 1.8.5 à lancer et APK à vérifier.
+- CI #50990204544 de 1.8.5 réussie ; preview APK extraite et vérifiée. Les essais POCO X7 Pro/HyperOS restent obligatoires.
 
 ## Correctifs 1.8.3 — à vérifier sur POCO X7 Pro
 ## Correctifs 1.8.4 — compilation réussie, validations POCO encore requises

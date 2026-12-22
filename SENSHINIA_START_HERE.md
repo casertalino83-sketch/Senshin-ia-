@@ -32,7 +32,9 @@ Au début de chaque fichier source important modifié, conserver un court commen
 
 - Dépôt : `casertalino83-sketch/Senshin-ia-`.
 - Branche : `android-native` uniquement ; ne jamais modifier `main`.
-- Version actuelle : **1.8.5**, `versionCode 53` ; commit code `664df40bcc02dc6adaa9501bba13d823e2981276` ; CI en attente.
+- Version actuelle : **1.8.5**, `versionCode 53` ; commit code `664df40bcc02dc6adaa9501bba13d823e2981276` ; CI #50990204544 réussie.
+- APK preview : 54 003 734 octets ; SHA-256 `06eb1aecbf6aa59cf0ec0244d37924757be9d59879034dcbfdfdfcd71ffe5202` ; ZIP artifact `17518536233`, 26 556 777 octets ; SHA-256 `aef9a6dfce3b240b11b00ac6761a23e956f6596af84aa759f4d67f515540b513`.
+- Run CI : https://github.com/casertalino83-sketch/Senshin-ia-/actions/runs/50990204544
 - APK preview : 53 987 350 octets ; SHA-256 `e227935ac8c5fc216d766d39517c84629b0e0821fa4e78672f189e3c831e4ff3` ; ZIP artifact `17516777148`, 26 556 894 octets ; SHA-256 `ba8119054c1a87f3aaf26361711363afdf1db8cf618ac8a70a60bcbb7147e046`.
 - Run CI : https://github.com/casertalino83-sketch/Senshin-ia-/actions/runs/50986397056
 
@@ -45,7 +47,7 @@ Au début de chaque fichier source important modifié, conserver un court commen
 - Réactivation de ROLE_DIALER proposée dans le panneau Urgences si Android/HyperOS a remplacé le téléphone par défaut.
 - Les statuts d'annonce précisent que la voix est lue localement sur le haut-parleur. L'audibilité distante n'est pas garantie par les API publiques Android.
 - ChatGPT reste une application tierce : le rapport de crash Senshinia ne peut pas diagnostiquer ses fermetures. L'ouverture de ChatGPT dispose d'un repli navigateur.
-- CI 1.8.5 et APK preview en attente ; test POCO X7 Pro obligatoire.
+- CI 1.8.5 réussie, APK preview extraite et vérifiée ; test POCO X7 Pro obligatoire.
 
 ### Correctifs 1.8.4 — à tester sur POCO X7 Pro
 - L'écran Rondes propose les avances 0/5/10/15/20/25/30/45/60 min ; le préavis doit rester inférieur à l'intervalle et la vraie cadence reste inchangée. À 45 minutes d'intervalle, le préavis maximal possible est 30 minutes.
