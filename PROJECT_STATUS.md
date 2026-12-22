@@ -10,11 +10,11 @@ Dernière mise à jour : 22 décembre 2026 — chantier 1.7.8
 - Après chaque changement : lancer le workflow Android, lire les journaux, corriger tout échec, vérifier l'APK et actualiser ce fichier ainsi que le README.
 
 ## Dernière version livrée
-- Version de travail : **1.7.9** (versionCode 47) ; correctifs réveil, raccourci Assistant casque et consigne d'appel ajoutés sur `android-native`.
-- Dernière version preview compilée et vérifiée : **1.7.9** ; workflow CI #341 réussi le 22 décembre 2026.
-- APK preview : 53 970 385 octets ; SHA-256 `0fb3f283bcb48a9283404fb52d103380333da65eddd56e7a3d25fb5e6c4493c4` ; archive et manifeste vérifiés.
-- Artefact ZIP CI : 26 524 460 octets ; SHA-256 `d1df4ebdfb621d3b9170336112cef6ea30f84457456064be228fe87f5f39bb40` ; ID `17506429629`.
-- `versionCode` : **47**
+- Version de travail : **1.8.0** (versionCode 48) ; correction de la chaîne de démarrage du réveil et de son accusé de réception sur `android-native`.
+- Dernière version preview compilée et vérifiée : **1.8.0** ; workflow CI #344 réussi le 22 décembre 2026.
+- APK preview : 53 970 385 octets ; SHA-256 `84217ed87495d1ee5ebb67a9fa719ba003fbb951c6e81bd334b28fcfb562cc63` ; archive et manifeste vérifiés.
+- Artefact ZIP CI : 26 523 957 octets ; SHA-256 `b7024331d778793b555b39bbbad6cd21b9f708c5474c377910434cf1b3b5470a` ; ID `17509096368`.
+- `versionCode` : **48**
 - Variante de test : `fr.senshin.ia.preview`
 - CI : workflow `.github/workflows/android.yml`, déclenché sur chaque push à `android-native`.
 
@@ -24,9 +24,10 @@ Dernière mise à jour : 22 décembre 2026 — chantier 1.7.8
 - Correctif 1.7.9 : le maintien surveille aussi `KEYCODE_VOICE_ASSIST`, diffère l'action courte jusqu'à la libération, et ajoute le callback Assistant Android depuis l'écran verrouillé comme deuxième voie système. Les chemins MediaSession et Accessibilité restent présents ; résultat matériel encore inconnu.
 - Le service d'accessibilité Senshinia doit être activé manuellement pour la voie KeyEvent. Le callback Assistant écran verrouillé dépend du routage Android du casque ; aucun des deux chemins n'est validé physiquement en CI.
 - Paramètres > Urgences conserve maintenant un historique horodaté des 12 derniers événements, pour distinguer les événements vus par `HeadsetButtonService` de ceux vus par `AccessibilityService`.
-- Mot de réveil « Senshin » : la 1.7.9 prend aussi en compte les transcriptions exactes observées sur le POCO (« sunshine », « la sunshine », « scène chine », « une Chine ») sans score Vosk minimal, sur un énoncé court et isolé. Faux réveils à surveiller ; test micro réel encore obligatoire.
+- Mot de réveil « Senshin » : la reconnaissance Vosk et les alias de transcriptions 1.7.9 sont conservés. Le correctif 1.8.0 sépare le réveil d'un double-appui : il force le démarrage de la conversation, attribue un identifiant unique, attend l'accusé de réception de MainActivity et tente un lancement de secours après 900 ms. Échec annoncé après 5 s et reprise du détecteur si aucune ouverture n'est confirmée. Validation réelle sur le POCO encore obligatoire ; la reconnaissance Vosk peut rester variable.
 - Le double-clic et le maintien long restent deux parcours distincts ; le double-clic confirmé ne valide pas le maintien.
 - **Appel au 17 :** aucun délai fixe de 10/15 secondes ni TTS automatique. Android utilise son composeur d'urgence préinstallé ; Senshinia ne peut pas observer son décroché ou entendre le « bonjour » distant. Les appels normaux suivis par `SenshinInCallService` attendent `Call.STATE_ACTIVE`.
+- **Réveil 1.8.0 :** le premier run #343 a échoué à la compilation sur une référence d'état inaccessible depuis la fonction Compose (`forceVoiceStartRequest`). La correction expose une méthode `consumeForceVoiceStartRequest()` et le run #344 compile avec succès. Ne pas considérer le problème de démarrage réglé sur l'appareil avant confirmation utilisateur.
 - **Sécurité :** avant un essai physique, armer le test ponctuel vers un numéro personnel et vérifier vocalement qu'il est actif. Sans test armé, le geste lance le scénario d'urgence réel. Ne jamais tester avec le 17 ou le 114.
 
 ## Téléphone
@@ -46,7 +47,7 @@ Dernière mise à jour : 22 décembre 2026 — chantier 1.7.8
 - Le mot de réveil local reste distinct du bouton de parole et du raccourci assistant Android. Tester sur POCO/HyperOS.
 
 ## Vérifications après compilation
-1. **CI 1.7.9 vérifiée :** workflow #341 réussi, APK `senshin-ia-preview-debug-apk` produite, extraite et vérifiée. Release signée ignorée faute de secrets privés.
+1. **CI 1.8.0 vérifiée :** workflow #344 réussi, APK `senshin-ia-preview-debug-apk` produite, extraite et vérifiée. Le premier run #343 a échoué puis a été corrigé. Release signée ignorée faute de secrets privés.
 2. Sur le POCO, définir Senshinia comme application Téléphone par défaut depuis le composeur.
 3. Autoriser Contacts, puis appeler un contact enregistré par nom et vérifier le nom sur le composeur et l'écran d'appel.
 4. Tester « appelle [contact] », attendre la confirmation et répondre uniquement « oui ».

@@ -3,11 +3,17 @@
 Statut : feuille de route vivante ; distinguer les fonctions codées, compilées, testées et validées sur appareil.
 Date : 22 décembre 2026.
 Branche Android native : `android-native`.
-Version de travail : 1.7.9 / versionCode 47 ; CI #341 réussie, APK preview vérifiée. Tests matériels encore requis.
+Version de travail : 1.8.0 / versionCode 48 ; CI #344 réussie, APK preview vérifiée. Tests matériels encore requis.
 
 Cette feuille de route privilégie l'assistant mains libres, une interface minimaliste et des fonctions qui apportent une utilité quotidienne réelle. Elle n'autorise pas à elle seule l'implémentation des nouvelles fonctions : discuter et valider le périmètre avec l'utilisateur d'abord.
 
 
+
+## Urgences confirmées — version 1.8.0
+1. **Réveil et ouverture directe :** requête Vosk identifiée par un ID unique ; MainActivity doit confirmer son ouverture ; si la session Assistant tarde, lancement de secours après 900 ms ; après 5 s sans confirmation, notification d'échec et reprise de la veille. Le réveil est START forcé et ne doit jamais arrêter une conversation déjà ouverte.
+2. **Reconnaissance « Senshin » :** les alias observés (« sunshine », « la sunshine », « scène chine », « une Chine ») de 1.7.9 restent en place. La variabilité du modèle Vosk et l'ouverture réelle de la conversation nécessitent un test sur POCO/HyperOS.
+3. **Maintien de deux secondes :** `KEYCODE_VOICE_ASSIST`, MediaSession et Accessibilité restent des pistes code ; toujours non validés physiquement. Tester uniquement avec le mode test ponctuel personnel armé.
+4. **Appel au 17 :** ne jamais utiliser une minuterie 10/15 s ni parler avant la réponse réelle. Android utilise le composeur d'urgence préinstallé ; Senshinia ne peut pas observer son `Call.STATE_ACTIVE` ni entendre le « bonjour » distant. Les SMS 114/contacts restent séparés de l'appel.
 
 ## Urgences confirmées — version 1.7.9
 1. **Réveil « Senshin » :** transcriptions réelles « sunshine », « la sunshine », « scène chine », « une Chine » reconnues comme correspondances complètes et courtes, même sans score Vosk exploitable ; surveiller les faux positifs.

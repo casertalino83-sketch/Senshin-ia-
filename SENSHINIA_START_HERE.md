@@ -32,35 +32,37 @@ Au début de chaque fichier source important modifié, conserver un court commen
 
 - Dépôt : `casertalino83-sketch/Senshin-ia-`.
 - Branche de travail : `android-native` uniquement ; ne jamais modifier `main`.
-- Version de travail : **1.7.9**, `versionCode 47`, code au commit `195778e01a2639d125a8d6116d2c338555025385`. Documentation et dernier HEAD à relire avant la prochaine modification.
-- Version précédente : **1.7.8**, workflow #337 réussi.
-- Retour matériel : le mot « Senshin » a été transcrit par Vosk comme « sunshine », « la sunshine », « scène chine » et « une Chine » ; aucun réveil après de nombreux essais. Le maintien de deux secondes sur pause reste non fonctionnel.
+- Version de travail et preview compilée : **1.8.0**, `versionCode 48`.
+- Commit code : `e2daf3342c6333114c21802ea768b3576fa76f85`. CI #344 réussie ; SHA-256 APK `84217ed87495d1ee5ebb67a9fa719ba003fbb951c6e81bd334b28fcfb562cc63`.
+- CI #343 sur le commit précédent `05d7ba0056cd16ed52350e86f639ed902c2b7149` a échoué sur une référence Compose non résolue ; correction faite dans `e2daf3342c6333114c21802ea768b3576fa76f85` via `consumeForceVoiceStartRequest()` ; #344 est verte.
+- Retour matériel à valider : « Senshin » est parfois transcrit comme « sunshine » et parfois accepté, mais l'ouverture de la conversation n'est pas encore confirmée sur le POCO. Le maintien de deux secondes sur pause reste à tester séparément.
 
-### Correctifs 1.7.9
-- `WakeWordService.kt` : ajout exact des transcriptions Vosk constatées ; variantes acceptées sur une fenêtre audio courte et isolée même si le score Vosk est bas/absent. Affichage de la durée audio dans la notification pour les diagnostics. Faux réveils à surveiller.
-- `HeadsetButtonService.kt` : `KEYCODE_VOICE_ASSIST` participe désormais au maintien de deux secondes ; l'appui court reste l'ouverture de Senshin après libération.
-- `EmergencyKeyAccessibilityService.kt` : tentative de capture de `KEYCODE_VOICE_ASSIST` en plus des autres touches média.
-- `SenshinVoiceInteractionService.kt` : le callback Android `onLaunchVoiceAssistFromKeyguard()` est traité comme le raccourci système du maintien long depuis l'écran verrouillé. Cette voie dépend du routage Android/HyperOS et doit être testée matériellement.
-- `EmergencySupport.kt` : aucune minuterie fixe de 10/15 secondes ni annonce TTS automatique sur l'appel au 17 ; la notification explique la limite Android.
+### Correctif 1.8.0 — réveil et ouverture directe
+- `MainActivity.kt` : chemin distinct `ACTION_WAKE_WORD` avec identifiant de requête ; les doubles livraisons du même identifiant sont ignorées ; le réveil Vosk est une commande START forcée, jamais un toggle qui arrêterait la conversation.
+- `SenshinVoiceInteractionService.kt` : chaque réveil reçoit un identifiant unique ; la session Assistant est demandée ; un lancement direct de secours est tenté après 900 ms ; l'ouverture doit être accusée par MainActivity ; après 5 s sans accusé, le détecteur reçoit un échec et reprend la veille.
+- `SenshinVoiceInteractionSessionService.kt` : transmet l'identifiant au lancement de MainActivity et distingue le réveil Vosk du déclenchement écouteurs.
+- `WakeWordService.kt` : affiche l'ouverture confirmée ou l'échec ; reprend la veille quand aucun lancement n'est confirmé.
+- Les alias Vosk de 1.7.9 sont conservés. La reconnaissance reste à tester sur le POCO ; une compilation ne valide pas la qualité du micro.
 
-### Appel au 17 : comportement réel
+### Appel au 17 — limite confirmée
 - Android utilise toujours le composeur d'urgence préinstallé, même si Senshinia est l'application Téléphone par défaut. Senshinia ne reçoit donc pas nécessairement les événements Telecom `Call.STATE_ACTIVE` du 17.
-- Les appels ordinaires réellement gérés par Senshinia attendent `Call.STATE_ACTIVE` avant leur annonce. Ne pas présenter cette capacité comme active sur le 17.
-- Aucun délai fixe ne garantit qu'un opérateur a décroché ; ne pas lancer de message après 10/15 secondes. Senshinia ne peut pas entendre le « bonjour » distant à travers le composeur d'urgence préinstallé.
-- En mode silencieux, l'appel au 17 et les SMS/localisation vers les contacts sont tentés séparément, ainsi que le SMS au 114. En cas d'appel vocal, parler directement à l'opérateur dès qu'il répond.
+- Les appels ordinaires réellement gérés par Senshinia attendent `Call.STATE_ACTIVE` avant leur annonce. Ce mécanisme n'est pas garanti sur l'appel au 17.
+- Aucun délai fixe de 10/15 s ne prouve qu'un opérateur a décroché ; Senshinia ne peut pas entendre le « bonjour » distant via le composeur préinstallé. Aucune annonce TTS automatique n'est envoyée sur le 17.
+- En mode silencieux, l'appel au 17, les SMS/localisation des contacts et le SMS au 114 restent des opérations séparées.
 
-### Livraison 1.7.9
-- CI #341 terminée avec succès : https://github.com/casertalino83-sketch/Senshin-ia-/actions/runs/50963978668
-- APK : 53 970 385 octets ; SHA-256 `0fb3f283bcb48a9283404fb52d103380333da65eddd56e7a3d25fb5e6c4493c4`.
-- Artefact ZIP : ID `17506429629`, SHA-256 `d1df4ebdfb621d3b9170336112cef6ea30f84457456064be228fe87f5f39bb40`, taille 26 524 460 octets.
+### Livraison 1.8.0
+- CI #344 : succès ; https://github.com/casertalino83-sketch/Senshin-ia-/actions/runs/50966254841
+- APK : 53 970 385 octets ; SHA-256 `84217ed87495d1ee5ebb67a9fa719ba003fbb951c6e81bd334b28fcfb562cc63`.
+- Artefact ZIP : ID `17509096368`, 26 523 957 octets ; SHA-256 `b7024331d778793b555b39bbbad6cd21b9f708c5474c377910434cf1b3b5470a`.
 - Release signée ignorée faute de secrets privés.
+- Les tests du microphone, du démarrage sur le POCO/HyperOS et du bouton de deux secondes restent à faire physiquement.
 
 ### Essais impératifs sur POCO X7 Pro
-1. Installer la preview 1.7.9 après compilation réussie.
-2. Pour le casque, armer le test ponctuel uniquement vers un numéro personnel (jamais 15/17/18/112/114) et vérifier vocalement qu'il est armé.
-3. Écran allumé puis verrouillé : effectuer un seul maintien de deux secondes sur le bouton pause. Lire ensuite Paramètres > Urgences > Historique des signaux physiques.
-4. Repérer si l'historique affiche `KEYCODE_MEDIA_PLAY_PAUSE`, `KEYCODE_VOICE_ASSIST` ou l'événement `VoiceInteractionService ... écran verrouillé`. Si aucun événement brut ou callback système ne remonte, le firmware ne transmet pas le maintien.
-5. Pour le réveil, prononcer « Senshin » seul au calme puis dans un environnement normal ; vérifier que la notification ne reste plus en veille avec « sunshine » ou « scène chine ». Noter tout faux réveil.
+1. Installer la preview 1.8.0 après CI réussie.
+2. Tester « Senshin » au calme : la conversation doit apparaître et le micro de commande doit démarrer directement ; la notification doit signaler « conversation ouverte ».
+3. Vérifier un seul réveil (pas deux demandes ni arrêt immédiat), puis parler à Senshin.
+4. Si ça échoue, relever le texte exact de la notification : « Ouverture bloquée », « Conversation Senshin ouverte » ou « reconnu, ouverture… » ; cet état localise maintenant l'étape qui bloque.
+5. Pour le casque, armer le test ponctuel uniquement vers un numéro personnel (jamais 15/17/18/112/114), vérifier qu'il est armé, puis faire un seul maintien de deux secondes et lire l'historique des signaux physiques.
 6. Ne jamais tester le maintien sans test ponctuel personnel armé et vérifié : sans ce mode, le geste lance le véritable flux d'urgence.
 
 Dernière mise à jour : 22 décembre 2026.

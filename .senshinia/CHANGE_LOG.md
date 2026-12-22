@@ -661,3 +661,49 @@ Le dépôt GitHub est public. Ce journal n'est pas secret et ne doit contenir au
 - POCO/HyperOS : réveil avec les transcriptions réelles ; maintien brut `KEYCODE_MEDIA_PLAY_PAUSE` ; raccourci `KEYCODE_VOICE_ASSIST` ; callback `onLaunchVoiceAssistFromKeyguard` ; comportement du double-clic non régressé.
 - Test long press : armer uniquement le mode test ponctuel vers un numéro personnel et vérifier à voix haute qu'il est armé avant toute pression. Sans ce mode, le geste contacte le véritable flux d'urgence. Ne jamais utiliser un numéro d'urgence comme destinataire de test.
 - CI valide uniquement la compilation et l'archive APK, pas le microphone ni le geste physique.
+
+
+## Version 1.8.0 — fiabilisation du réveil jusqu'à l'ouverture de la conversation (22 décembre 2026)
+
+### Retour utilisateur
+- Le mot « Senshin » était parfois accepté sous la transcription « sunshine », mais l'interface de conversation ne s'ouvrait pas systématiquement ; l'utilisateur demandait une ouverture directe.
+- Le comportement du maintien casque est suivi séparément et n'est pas déclaré résolu.
+
+### Diagnostic code
+- Avant 1.8.0, le réveil local demandait seulement `showSession()`. Cette demande pouvait ne pas se traduire par une activité conversation confirmée ; le retour booléen ne prouvait pas que MainActivity avait été ouverte.
+- Le déclencheur de réveil partageait le même token que les commandes de démarrage/arrêt venant d'un double-appui, ce qui ne séparait pas assez clairement « réveiller » de « basculer ».
+
+### Modifications code
+1. `MainActivity.kt`
+   - Ajout de `ACTION_WAKE_WORD` et de `EXTRA_WAKE_REQUEST_ID`.
+   - À l'arrivée d'un identifiant de réveil, MainActivity accuse réception auprès du service Assistant, écarte les doublons du même identifiant et marque une demande de démarrage forcé.
+   - Le composable consomme ce signal via `consumeForceVoiceStartRequest()`. Le réveil Vosk devient une commande START : il ne déclenche jamais le comportement toggle du double-appui.
+2. `SenshinVoiceInteractionService.kt`
+   - Génère un identifiant par réveil avec l'horloge monotone.
+   - Appelle `showSession()`, puis programme un lancement direct de secours après 900 ms si MainActivity n'a pas accusé réception.
+   - Après 5 secondes sans confirmation, journalise l'échec et demande au détecteur de reprendre la veille.
+   - Annule les tâches de secours et de timeout lorsque MainActivity confirme l'ouverture.
+3. `SenshinVoiceInteractionSessionService.kt`
+   - Reçoit l'identifiant de la requête depuis les arguments de session et le transmet à MainActivity.
+   - Distingue l'action réveil Vosk de l'action casque.
+4. `WakeWordService.kt`
+   - Affiche l'état « conversation ouverte » lorsque l'activité accuse réception.
+   - Si aucun lancement n'est confirmé, affiche l'échec et reprend l'écoute locale.
+
+### Erreur de compilation et correction
+- Premier commit de travail : `05d7ba0056cd16ed52350e86f639ed902c2b7149`, workflow #343 en échec.
+- Erreur Kotlin : références non résolues à `forceVoiceStartRequest` depuis le scope Compose de `MainActivity.kt`.
+- Correction : méthode `consumeForceVoiceStartRequest()` exposée par MainActivity et appelée par le composable ; commit validé `e2daf3342c6333114c21802ea768b3576fa76f85`.
+- Workflow #344 : **succès** ; Build preview APK et Upload artifact terminés avec succès.
+
+### Validation de livraison
+- Version : **1.8.0 / versionCode 48**.
+- Artefact ZIP ID `17509096368`, taille 26 523 957 octets, SHA-256 `b7024331d778793b555b39bbbad6cd21b9f708c5474c377910434cf1b3b5470a`.
+- APK extraite : `Senshinia-1.8.0-preview.apk`, 53 970 385 octets, SHA-256 `84217ed87495d1ee5ebb67a9fa719ba003fbb951c6e81bd334b28fcfb562cc63`. Contrôle ZIP sans erreur ; `AndroidManifest.xml` présent.
+- Release signée ignorée faute de secrets de signature privés.
+- Workflow : https://github.com/casertalino83-sketch/Senshin-ia-/actions/runs/50966254841
+
+### Limites et essais restants
+- La correction fiabilise le parcours logiciel entre reconnaissance et ouverture de conversation ; elle ne rend pas le modèle Vosk infaillible et ne prouve pas la sensibilité du micro.
+- Essai POCO X7 Pro : dire « Senshin » au calme, vérifier ouverture de l'activité, démarrage du microphone de commande et notification « Conversation Senshin ouverte ». En cas d'échec, relever l'état exact de la notification : attente, ouverture bloquée, ouverture confirmée ou timeout.
+- Le maintien physique casque et le double-clic doivent être testés séparément ; le test long press exige le mode test ponctuel armé vers un numéro personnel, jamais un numéro d'urgence.

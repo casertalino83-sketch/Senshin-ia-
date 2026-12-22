@@ -7,15 +7,16 @@ Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. I
 ## Reprise
 - Dépôt : https://github.com/casertalino83-sketch/Senshin-ia-
 - Branche : `android-native`
-- Version de travail : **1.7.9 / versionCode 47** ; CI #341 réussie ; APK preview vérifiée. SHA-256 APK : `0fb3f283bcb48a9283404fb52d103380333da65eddd56e7a3d25fb5e6c4493c4`.
+- Version de travail : **1.8.0 / versionCode 48** ; CI #344 réussie ; APK preview vérifiée. SHA-256 APK : `84217ed87495d1ee5ebb67a9fa719ba003fbb951c6e81bd334b28fcfb562cc63`.
 - Objectif prioritaire : fiabiliser le mot de réveil « Senshin » et le maintien de deux secondes sur le bouton pause Bluetooth.
 - **Entrée unique de reprise :** `SENSHINIA_START_HERE.md` ; journal détaillé : `.senshinia/CHANGE_LOG.md` ; état courant : `PROJECT_STATUS.md` ; feuille de route : `.senshinia/ROADMAP.md`
 - Android : toujours modifier `android-native`, jamais `main`.
-- Dernière version connue avec CI vérifiée : **1.7.9, run #341, succès** (https://github.com/casertalino83-sketch/Senshin-ia-/actions/runs/50963978668). APK extraite et vérifiée ; release signée ignorée faute de secrets privés.
-- **Retour matériel initial :** double-clic écouteurs OK ; maintien 2 secondes pour test urgence KO ; reconnaissance « Senshin » mauvaise (« une Chine », « une scène »).
-- **Correctif 1.7.9 :** transcriptions réelles Vosk « sunshine », « la sunshine », « scène chine », « une Chine » acceptées comme énoncés courts exacts ; maintien casque étendu à `KEYCODE_VOICE_ASSIST` et callback Assistant de l'écran verrouillé ; consigne d'appel au 17 sans minuterie ni TTS automatique.
-- **Prochaine action :** installer la 1.7.9 ; armer le test personnel et tester une fois le maintien écran allumé puis verrouillé ; lire l'historique ; tester « Senshin » avec les variantes qui échouaient.
+- Dernière version connue avec CI vérifiée : **1.8.0, run #344, succès** (https://github.com/casertalino83-sketch/Senshin-ia-/actions/runs/50966254841). APK extraite et vérifiée ; release signée ignorée faute de secrets privés.
+- **Retour matériel utilisateur :** la reconnaissance de « Senshin » est variable (« sunshine » parfois accepté), et l'ouverture de la conversation ne se déclenche pas systématiquement. Le maintien de deux secondes sur pause reste à valider séparément.
+- **Correctif 1.8.0 :** identifiant unique de requête réveil, accusé de réception MainActivity, lancement direct de secours après 900 ms, échec explicite après 5 s ; réveil Vosk forcé START et séparé du toggle double-appui. Les alias Vosk 1.7.9 sont conservés.
+- **Prochaine action :** installer la 1.8.0 et tester « Senshin » jusqu'à l'ouverture réelle de la conversation ; noter le texte de notification si l'ouverture échoue. Tester séparément le maintien casque seulement avec le test personnel armé.
 - **Appel au 17 :** aucun délai fixe 10/15 secondes ni TTS automatique ; Android utilise le composeur d'urgence préinstallé, que Senshinia ne peut pas surveiller pour le décroché ou le « bonjour ». Les appels non urgents gérés par Senshinia attendent `Call.STATE_ACTIVE`.
+- **Historique des builds :** run #343 a échoué sur `forceVoiceStartRequest` inaccessible dans le composable ; correction `consumeForceVoiceStartRequest()` committée dans la 1.8.0, run #344 réussi.
 - **Limite matérielle :** aucune CI ne valide les écouteurs ni le micro physiques. Si HyperOS ne transmet ni KeyEvent brut ni callback Assistant au service, le maintien ne peut pas être détecté par le logiciel.
 - **Sécurité :** sans test ponctuel armé et vérifié, le maintien déclenche le scénario réel pouvant contacter le 17. Ne jamais tester sur un numéro de secours.
 
