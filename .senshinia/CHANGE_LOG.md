@@ -453,3 +453,24 @@ Le dépôt GitHub est public. Ce journal n'est pas secret et ne doit contenir au
 ### Limites et validation
 - Android/HyperOS décide de l'affichage final de la notification et peut limiter les actions visibles ; l'autorisation POST_NOTIFICATIONS doit être accordée.
 - Compilation CI et essai réel sur POCO X7 Pro/HyperOS requis. L'intégration Telecom et les contrôles ne sont pas déclarés validés avant essai matériel.
+
+
+## Version 1.7.1 — présentation de Senshinia, planning et gestes écouteurs
+
+### Demandes
+- Faire reconnaître les questions « qui est ton créateur ? », « qui es-tu ? », « présente-toi » et « à quoi tu sers ? », afin de présenter Senshinia à un collègue ou à un responsable sans ouvrir ChatGPT.
+- Corriger le texte littéral `formatDayMinute(...)` affiché dans l'état du planning et montrer les horaires sous forme simple.
+- Étudier un geste écouteurs distinct de Pause/Alimentation pour un maintien d'urgence de cinq secondes.
+
+### Changements
+- `MainActivity.kt` : réponse fixe « Mon créateur est Cesar Talino » et texte de présentation couvrant rondes, notes/main courante, rappels, tâches, agenda, appels après confirmation, navigation, musique et IA locale disponible. Les exigences de permissions et les limites sont indiquées.
+- `MainActivity.kt` : correction de l'interpolation Kotlin des horaires ; l'écran affiche maintenant l'heure réelle de début et de fin au lieu du code source. Le planning reste limité à la plage enregistrée et s'arrête à sa fin.
+- `EmergencyKeyAccessibilityService.kt` : détection du maintien cinq secondes sur Volume + du téléphone et, sur périphérique externe, sur Piste suivante/précédente si l'événement est routé vers le service d'accessibilité. Le service ne consomme aucun événement.
+- Pause/lecture et bouton d'alimentation exclus pour éviter de provoquer l'arrêt des écouteurs.
+- Paramètres, notification de test, chaînes Android et README mis à jour pour décrire les gestes pris en charge.
+
+### Limites et essais
+- Un événement MEDIA_NEXT/MEDIA_PREVIOUS ne permet de détecter un maintien que si Android expose réellement la durée entre ACTION_DOWN et ACTION_UP. Si le firmware transforme une pression longue en événement ponctuel au bout de deux secondes, Senshinia ne peut pas déduire que le doigt reste appuyé.
+- Vérification requise sur POCO X7 Pro et sur le modèle exact des écouteurs ; aucun test matériel n'est effectué par la CI.
+- Toute validation du mode test doit utiliser un numéro personnel et la commande « test appel d'urgence ». Ne jamais utiliser un numéro de secours pour les essais.
+- Version cible : 1.7.1 / versionCode 39. Compilation CI et APK à vérifier.
