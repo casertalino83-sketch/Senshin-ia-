@@ -4,7 +4,7 @@
 
 ## Version
 
-- Version de travail : **1.8.2**
+- Version de travail : **1.8.3**
 - Application de test : `fr.senshin.ia.preview`
 - Nom affiché sous l'icône : **Senshinia**
 - Application de diffusion : `fr.senshin.ia`
@@ -16,6 +16,7 @@ La variante de test conserve le même identifiant et la même clé de signature 
 ## Fonctions
 
 - Accueil conservé avec bouton vocal central et affichage de la dernière réponse. Le réveil « Senshin » déclenche un START forcé distinct du double-appui. La conversation n'est confirmée qu'après `SpeechRecognizer.onReadyForSpeech`, quand le micro de commande est réellement prêt ; sinon l'échec est signalé et la veille reprend.
+- `voice_interaction_service.xml` déclare le service `SenshinRecognitionService` requis par Android ; celui-ci relaie les requêtes vers le moteur vocal externe configuré sans se rappeler lui-même. Le lancement du mot de réveil attend le vrai signal `VoiceInteractionService.onReady()` au lieu d'échouer immédiatement si Android est encore en train de rattacher le service.
 - Icône Android adaptative Senshinia : œil rouge minimal sur fond gris anthracite, comme l'icône de référence.
 - Navigation Accueil, Rondes, Notes, Paramètres et Téléphone ; le planning de rondes peut être réglé à l'écran ou à la voix.
 - Rappels de ronde vocaux, limités à une seule plage de service : début/fin, intervalle, plages traversant minuit, dernière alerte garantie à l'heure de fin, arrêt automatique et avance facultative de 5 ou 10 minutes ; aucune relance le lendemain.
@@ -35,7 +36,7 @@ La variante de test conserve le même identifiant et la même clé de signature 
 - Mode test physique : « test appel d'urgence » ouvre le choix du destinataire. Les commandes vocales permettent de vérifier si ce test ponctuel est armé et de le désarmer (« est-ce que le mode urgence test est activé ? », « désactive le mode urgence test »). Le prochain maintien de 5 secondes sur Volume + du téléphone consomme le test et appelle uniquement le numéro personnel choisi avec un SMS marqué TEST. Le double-appui écouteurs continue d'ouvrir Senshin ; il ne déclenche jamais le mode urgence. L'état test reste en mémoire seulement.
 - Dès que Senshinia commence une écoute, et lors d'un déclenchement d'urgence/test physique, les sessions musicales externes sont mises en pause. Aucune reprise automatique : demander « reprends la musique ».
 - La voix de Senshinia dispose d'un bouton de pause sur l'accueil ; couper le micro arrête aussi immédiatement la synthèse vocale.
-- Les nouveaux canaux d'alerte sonore reprennent le son personnalisé de l'ancien canal Android lorsqu'il existe ; sinon ils utilisent une sonnerie de notification par défaut.
+- Les alertes et rappels audibles utilisent `AudioAttributes.USAGE_NOTIFICATION` et la sonnerie système des notifications : ils suivent le curseur « Notifications » (cloche), pas le volume des médias. Les notifications permanentes de veille et d'appel restent silencieuses pour éviter les bips répétés.
 
 - Appels 1.6.1 : notification d'appel persistante avec nom et durée, raccourci direct vers l'écran d'appel, micro / haut-parleur / raccrocher, et réponse / refus à l'arrivée. La notification est republiée si Android la retire pendant l'appel ; haut-parleur Bluetooth proposé lorsque la route est disponible. L'affichage détaillé sur écran verrouillé dépend des réglages de confidentialité Android.
 - Interface 1.7.0 : écran d'appel réorganisé et défilant, durée mise en valeur, commandes mieux espacées et pavé numérique accessible.
