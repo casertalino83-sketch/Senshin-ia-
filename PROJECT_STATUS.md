@@ -10,9 +10,9 @@ Dernière mise à jour : 22 décembre 2026
 - Après chaque changement : lancer le workflow Android, lire les journaux, corriger tout échec, vérifier l'APK et actualiser ce fichier ainsi que le README.
 
 ## Dernière version livrée
-- Version de travail : **1.7.5** (versionCode 43) ; build CI à vérifier.
-- Dernière version livrée précédemment : **1.7.0**
-- `versionCode` de la version livrée : **38**
+- Version de travail : **1.7.6** (versionCode 44) ; build preview CI #322 réussi le 22 décembre 2026.
+- Dernière version preview compilée et vérifiée : **1.7.6** (APK de test ; essais matériels encore requis)
+- `versionCode` de la version preview : **44**
 - Variante de test : `fr.senshin.ia.preview`
 - CI : workflow `.github/workflows/android.yml`, déclenché sur chaque push à `android-native`.
 
@@ -383,3 +383,18 @@ Dernière mise à jour : 22 décembre 2026
 - Les canaux de notification sont migrés pour récupérer la sonnerie Android précédente si disponible, avec un son de notification par défaut sinon.
 - Le seuil casque est déjà fixé à 2 secondes dans le code. Si le casque n'émet qu'un callback sans événement DOWN/UP, la durée de maintien est indétectable. Validation POCO X7 Pro/HyperOS/écouteurs toujours indispensable.
 - Build CI et tests sur appareil à effectuer ; aucune validation physique n'est revendiquée.
+
+## Version 1.7.6 — son des alertes et réception Bluetooth renforcée
+- Version : **1.7.6**, versionCode **44**, branche android-native.
+- Commit de code et correction d'import : a6b11f75e38af2288d1c4f3d83ee4cc258ebbf65.
+- Fichiers modifiés pour cette livraison : EmergencySupport.kt, HeadsetButtonService.kt, MainActivity.kt et app/build.gradle.kts.
+- Mode test : les commandes vocales de statut et de désarmement continuent à lire/modifier l'état réel du test ponctuel conservé en mémoire. Le désarmement ne lance pas et n'arrête pas une véritable alerte SOS.
+- Notifications : nouveau canal Android senshin_emergency_status_v3, reprise de l'URI sonore précédente si elle existe, son Android par défaut en repli, test sonore et raccourci vers les réglages du canal. Le réglage final appartient à Android ; une notification interdite, un canal désactivé ou un volume système nul peut encore empêcher le son.
+- Écouteurs : surveillance des sessions média autorisées pour remettre Senshinia en priorité après le démarrage d'un lecteur externe, tout en conservant le transfert de l'appui court. Seuil de maintien : **2 000 ms**.
+- Spotify et autres lecteurs : la mise en pause au démarrage de l'écoute ou au déclenchement test/SOS reste sans reprise automatique ; la reprise est manuelle.
+- Pause vocale : le bouton d'arrêt de la parole reste disponible pendant la synthèse vocale ; la désactivation du micro arrête aussi le TTS.
+- GitHub Actions : run **#322**, ID **50954493961**, conclusion **success**, commit a6b11f75e38af2288d1c4f3d83ee4cc258ebbf65.
+- Étapes Build preview APK et Upload artifact : succès. La construction de la release signée a été ignorée faute de secrets privés de signature.
+- Artefact : senshin-ia-preview-debug-apk, ID **17504246215**, archive ZIP de **26 511 347 octets**, empreinte SHA-256 a5dcc55eebc63b0cd8d8d00eeb33031c4d76fc43ed7bde4fd8b983c0727e6241.
+- APK extrait : app-debug.apk, **53 954 001 octets**, paquet Android reconnu ; unzip -t de l'archive sans erreur. SHA-256 APK : 98a1a02c1cf13764186ce7ea29d8ddbee4b1a74e003e27e9838356a16bc3e229.
+- Validation matérielle restante sur POCO X7 Pro/HyperOS et écouteurs réels : son du nouveau canal avec sonnerie personnalisée, maintien pause ≥ 2 secondes avec le lecteur actif et écran verrouillé, appui court transmis au lecteur, pause de la musique à chaque démarrage d'écoute, et absence de reprise automatique.

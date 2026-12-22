@@ -2,7 +2,7 @@
 
 ## Version
 
-- Version de travail : **1.7.5**
+- Version de travail : **1.7.6**
 - Application de test : `fr.senshin.ia.preview`
 - Nom affiché sous l'icône : **Senshinia**
 - Application de diffusion : `fr.senshin.ia`
@@ -373,3 +373,13 @@ Voir `.senshinia/ROADMAP.md` pour les fonctions proposées (Spotify, GPS, agenda
 
 - Limite critique des appels 17 (1.7.4) : Android utilise toujours son composeur Téléphone système pour les appels d'urgence. Senshinia ne peut donc pas garantir la lecture TTS dans le flux du 17 ni piloter le micro de ce composeur. La phrase préparée reste consultable et écoutable localement ; la préécoute ne lance aucun appel. En appel au 17, parle directement à l'opérateur si tu peux. Les sons ambiants dépendent du micro géré par Android, de l'appareil et du réseau.
 - Appels personnels de test : si Senshinia est le téléphone par défaut et reçoit l'InCallService, l'annonce TTS peut être testée vers un numéro personnel ; le micro reste explicitement démuté pendant/après l'annonce et l'écran indique l'état audio reçu d'Android.
+
+## Version 1.7.6 — son des alertes et réception Bluetooth renforcée
+
+- Version de travail : **1.7.6** (versionCode 44), variante de test fr.senshin.ia.preview.
+- Le statut vocal du mode test physique reste lié à l'état réel du test ponctuel en mémoire. Les demandes de désarmement sont séparées des questions d'état et ne déclenchent pas le SOS réel.
+- Le canal Android des alertes d'urgence passe à senshin_emergency_status_v3 pour que les réglages de son puissent être recréés. Lors de la migration, l'application reprend la sonnerie du canal précédent lorsqu'elle existe ; si l'ancien canal était silencieux, elle sélectionne la sonnerie de notification Android par défaut.
+- Paramètres > Mode urgence : ajout d'un test de notification sonore et d'un accès direct aux réglages Android du canal, où l'utilisateur peut choisir sa propre sonnerie. Android garde le contrôle final du volume, du mode silencieux, de l'autorisation de notification et de la sonnerie du canal.
+- Le service écouteurs surveille les sessions média Android et tente de remettre la session Senshinia en priorité lorsqu'un lecteur externe démarre. Les appuis courts restent transmis au lecteur. Le maintien d'urgence reste à **2 secondes**.
+- Limite Bluetooth : cette amélioration ne peut pas fabriquer un événement de maintien si les écouteurs/leur firmware ne transmettent qu'un callback onPause() ou onPlay() sans durée. Le diagnostic Bluetooth doit être consulté sur le téléphone réel.
+- Le son de notification, le comportement Bluetooth et l'arrêt/reprise manuelle de la musique doivent être confirmés sur le POCO et les écouteurs utilisés. La compilation CI ne remplace pas ces essais matériels.
