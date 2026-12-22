@@ -3,9 +3,12 @@ package fr.senshin.ia
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
+import android.os.SystemClock
+import android.view.KeyEvent
 import android.net.Uri
 import android.provider.AlarmClock
 import android.provider.CalendarContract
@@ -56,6 +59,53 @@ object SenshinDeviceActions {
     }
 
     fun openSpotify(context: Context): String = launchPackage(context, SPOTIFY_PACKAGE, "Spotify")
+
+    /**
+     * Pause every active media session when Senshinia starts listening.
+     * Notification access gives exact session control; the global media key is
+     * used as a fallback on devices where that permission is unavailable.
+     * Playback is never resumed automatically.
+     */
+    fun pauseAllActiveMedia(context: Context): Int {
+        var pausedSessions = 0
+        if (hasMediaAccess(context)) {
+            try {
+                val manager = context.getSystemService(MediaSessionManager::class.java)
+                val listener = ComponentName(context, SenshinMediaNotificationListener::class.java)
+                val sessions = manager?.getActiveSessions(listener).orEmpty()
+                sessions.forEach { controller ->
+                    val playback = controller.playbackState?.state
+                    if (playback == PlaybackState.STATE_PLAYING ||
+                        playback == PlaybackState.STATE_BUFFERING
+                    ) {
+                        controller.transportControls.pause()
+                        pausedSessions++
+                    }
+                }
+            } catch (error: Exception) {
+                android.util.Log.w("SenshinMedia", "Pause des sessions actives impossible ; tentative de la touche média globale.", error)
+            }
+        }
+
+        if (pausedSessions == 0) {
+            try {
+                val audioManager = context.getSystemService(AudioManager::class.java)
+                if (audioManager != null) {
+                    val downTime = SystemClock.uptimeMillis()
+                    audioManager.dispatchMediaKeyEvent(
+                        KeyEvent(downTime, downTime, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PAUSE, 0)
+                    )
+                    audioManager.dispatchMediaKeyEvent(
+                        KeyEvent(downTime, downTime + 40L, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PAUSE, 0)
+                    )
+                    pausedSessions = 1
+                }
+            } catch (error: Exception) {
+                android.util.Log.w("SenshinMedia", "Touche média pause non transmise.", error)
+            }
+        }
+        return pausedSessions
+    }
 
     fun controlSpotify(context: Context, command: SenshinMediaCommand): String {
         if (!hasMediaAccess(context)) {
