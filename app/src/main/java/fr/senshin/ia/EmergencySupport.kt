@@ -264,7 +264,7 @@ internal object EmergencySupport {
 
     fun emergencyAnnouncementPreview(silent: Boolean): String =
         if (silent) {
-            "Bonjour. Ceci est un message automatique de Senshinia. Une véritable alerte d'urgence vient d'être déclenchée. La personne utilisant ce téléphone est susceptible d'être en danger et ne peut pas communiquer oralement. Je vous demande de dépêcher immédiatement une équipe de secours sur place, sans attendre un nouvel échange avec la personne. Le microphone du téléphone reste ouvert pendant et après ce message. Vous pouvez entendre les sons et les paroles à proximité, selon la qualité de la liaison. Je reste en ligne."
+            "Bonjour. Ceci est un message automatique de Senshinia. Une véritable alerte d'urgence vient d'être déclenchée. La personne utilisant ce téléphone est susceptible d'être en danger et ne peut pas communiquer oralement. Je vous demande de dépêcher immédiatement une équipe de secours sur place, sans attendre un nouvel échange avec la personne. Le téléphone reste en ligne. Si le microphone est actif, vous pourrez entendre les sons et les paroles à proximité, selon la qualité de la liaison. Je reste en ligne."
         } else {
             "Bonjour. Ceci est un message automatique de Senshinia. Une véritable alerte d'urgence vient d'être déclenchée par commande vocale. Je vous demande de dépêcher immédiatement une équipe de secours sur place, sans attendre un nouvel échange avec la personne. La personne pourra vous expliquer ce qui se passe si elle est en mesure de parler. Le microphone du téléphone reste ouvert pendant et après ce message. Vous pouvez entendre les sons et les paroles à proximité, selon la qualité de la liaison. Je reste en ligne."
         }
@@ -661,6 +661,12 @@ internal fun EmergencySettingsCard(context: Context) {
                 enabled = testPhone.filter { it.isDigit() }.length >= 6,
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Tester l'appel et le message vocal") }
+
+            Text(
+                "Important : pour un appel au 17, Android utilise son application Téléphone système. Senshinia ne peut pas garantir la diffusion de son message vocal ni contrôler le micro de cet appel. Si tu peux parler, adresse-toi directement à l'opérateur.",
+                color = Color(0xFFFFC46B),
+                style = MaterialTheme.typography.bodySmall
+            )
 
             Text(
                 if (EmergencySupport.isEmergencyKeyServiceEnabled(context))
