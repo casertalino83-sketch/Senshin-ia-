@@ -1,5 +1,15 @@
 # Senshinia — application Android native
 
+## Senshinia 1.8.8 — intégrations vocales et agenda (22 décembre 2026)
+
+- **Spotify :** « lance ma playlist [nom] » ouvre directement les résultats Spotify pour ce nom. Un lien ou URI exact de playlist ouvre cette playlist. La lecture automatique par simple nom parlé n'est pas revendiquée : elle demande une résolution authentifiée du catalogue et Spotify App Remote.
+- **Waze :** « navigue sur Waze vers [lieu] », « ouvre Waze vers [lieu] » ou « navigue vers [lieu] avec Waze » transmet la destination via les liens profonds officiels Waze. Les commandes sans choix Waze conservent Google Maps.
+- **Agenda :** création directe via Calendar Provider Android dans un calendrier visible et modifiable, avec alertes multiples (10/15/30/45 min, 1 h, 1 jour ou durées dites à voix haute). Par défaut : 15 minutes avant ; « sans rappel » désactive l'alerte. Nécessite READ_CALENDAR et WRITE_CALENDAR. Respect du nombre maximal d'alertes autorisé par le calendrier.
+- **Repli :** si les permissions, le calendrier ou le fournisseur refusent l'écriture, Senshinia ouvre le formulaire d'agenda et dit clairement que l'enregistrement automatique n'a pas été effectué.
+- **Téléphone :** aucune interface d'appel personnalisée réintroduite ; Android garde la gestion des appels.
+- **Version :** 1.8.8 / versionCode 56. Build CI et vérification sur POCO X7 Pro à effectuer après push.
+
+
 > **Développement / reprise entre conversations :** commencer par [SENSHINIA_START_HERE.md](SENSHINIA_START_HERE.md), puis consulter PROJECT_STATUS.md et .senshinia/CONTINUITY.md.
 
 ## Version

@@ -1,5 +1,14 @@
 # Senshinia — journal détaillé des développements
 
+## Senshinia 1.8.8 — intégrations vocales et agenda (22 décembre 2026)
+
+- Spotify : commande vocale par nom ouvre les résultats Spotify ; lien/URI exact ouvre la playlist. La lecture automatique par simple nom reste dépendante d'une intégration Spotify App Remote authentifiée.
+- Waze : commandes explicites Waze transmettent directement la destination avec les liens profonds Waze ; Google Maps reste le défaut si Waze n'est pas demandé.
+- Agenda : insertion directe d'événements dans le calendrier Android modifiable et ajout de plusieurs alertes, dont 10/15/30/45 minutes, 1 heure et 1 jour avant. Défaut : 15 minutes ; « sans rappel » retire l'alerte.
+- Autorisations : READ_CALENDAR et WRITE_CALENDAR ; fallback vers le formulaire Android si l'accès direct est refusé ou impossible. Aucun succès d'écriture n'est annoncé sans confirmation du fournisseur.
+- Version 1.8.8 / versionCode 56. Build CI et test POCO X7 Pro en attente.
+
+
 ## Version 1.8.7 — retrait de l'interface Téléphone Senshinia (22 décembre 2026)
 
 ### Demande utilisateur

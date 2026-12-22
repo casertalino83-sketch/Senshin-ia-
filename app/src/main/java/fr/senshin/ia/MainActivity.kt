@@ -327,6 +327,7 @@ private fun SenshinScreen(context: Context) {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED)
     }
     var pendingContactCommand by remember { mutableStateOf("") }
+    var pendingCalendarDraft by remember { mutableStateOf<SenshinCalendarDraft?>(null) }
     var awaitingEmergencyTestRecipient by remember { mutableStateOf(false) }
     var pendingEmergencyTestRecipientCommand by remember { mutableStateOf("") }
     val notes = remember { mutableStateListOf<QuickNote>().apply { addAll(loadNotes(context)) } }
@@ -564,11 +565,40 @@ private fun SenshinScreen(context: Context) {
             speak(status)
         }
     }
-    val calendarPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        status = if (granted) SenshinDeviceActions.todayAgenda(context)
-        else "Accès à l'agenda refusé. Aucun événement n'a été lu."
+    val calendarWritePermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val draft = pendingCalendarDraft
+        pendingCalendarDraft = null
+        status = when {
+            granted && draft != null -> SenshinDeviceActions.insertCalendarEventDirect(context, draft)
+            draft != null -> SenshinDeviceActions.insertCalendarEvent(context, draft) +
+                " L'accès en écriture a été refusé : enregistre l'événement dans le formulaire et règle ses alertes manuellement."
+            else -> "Aucun rendez-vous n'est en attente."
+        }
         chat.add(ChatMessage(false, status))
         speak(status)
+    }
+    val calendarPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val draft = pendingCalendarDraft
+        if (draft != null) {
+            if (granted) {
+                status = "Lecture de l'agenda autorisée. Je demande maintenant l'accès en écriture pour enregistrer le rendez-vous et ses alertes."
+                chat.add(ChatMessage(false, status))
+                speakThen(status) {
+                    calendarWritePermissionLauncher.launch(Manifest.permission.WRITE_CALENDAR)
+                }
+            } else {
+                pendingCalendarDraft = null
+                status = SenshinDeviceActions.insertCalendarEvent(context, draft) +
+                    " L'accès direct a été refusé ; vérifie et règle les alertes dans le formulaire."
+                chat.add(ChatMessage(false, status))
+                speak(status)
+            }
+        } else {
+            status = if (granted) SenshinDeviceActions.todayAgenda(context)
+            else "Accès à l'agenda refusé. Aucun événement n'a été lu."
+            chat.add(ChatMessage(false, status))
+            speak(status)
+        }
     }
 
     fun confirmPendingCall() {
@@ -1097,22 +1127,43 @@ private fun SenshinScreen(context: Context) {
             return
         }
 
-        val isCalendarCreateRequest = command.startsWith("ajoute un événement") ||
-            command.startsWith("ajoute un evenement") ||
-            command.startsWith("ajoute un rendez-vous") ||
-            command.startsWith("ajoute un rendez vous") ||
-            command.startsWith("ajoute rendez-vous") ||
-            command.startsWith("ajoute rdv") ||
-            command.startsWith("planifie un rendez-vous") ||
-            command.startsWith("planifie un rendez vous") ||
-            command.startsWith("mets dans mon agenda") ||
-            command.startsWith("inscris dans mon agenda")
+        val isCalendarCreateRequest = listOf(
+            "ajoute un événement", "ajoute un evenement",
+            "ajoute un rendez-vous", "ajoute un rendez vous", "ajoute rendez-vous", "ajoute rdv",
+            "crée un événement", "cree un evenement", "crée un rendez-vous", "cree un rendez vous",
+            "planifie un rendez-vous", "planifie un rendez vous", "planifie un événement", "planifie un evenement",
+            "programme un rendez-vous", "programme un rendez vous",
+            "mets dans mon agenda", "inscris dans mon agenda"
+        ).any { command.startsWith(it) }
         if (isCalendarCreateRequest) {
             val draft = parseCalendarEventRequest(message)
             if (draft != null) {
-                status = "J'ouvre ton agenda pour enregistrer ${draft.title}."
+                val reminderDescription = if (draft.reminderMinutes.isEmpty()) "sans alerte"
+                else draft.reminderMinutes.joinToString(", ") { minutes ->
+                    when (minutes) {
+                        1_440 -> "1 jour avant"
+                        60 -> "1 heure avant"
+                        else -> "$minutes minutes avant"
+                    }
+                }
+                pendingCalendarDraft = draft
+                status = "Je prépare « ${draft.title} » dans ton agenda, avec le rappel ${reminderDescription}."
                 chat.add(ChatMessage(false, status))
-                speakThen(status) { SenshinDeviceActions.insertCalendarEvent(context, draft) }
+                speakThen(status) {
+                    when {
+                        ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED ->
+                            calendarPermissionLauncher.launch(Manifest.permission.READ_CALENDAR)
+                        ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_CALENDAR) != PackageManager.PERMISSION_GRANTED ->
+                            calendarWritePermissionLauncher.launch(Manifest.permission.WRITE_CALENDAR)
+                        else -> {
+                            pendingCalendarDraft = null
+                            val result = SenshinDeviceActions.insertCalendarEventDirect(context, draft)
+                            status = result
+                            chat.add(ChatMessage(false, result))
+                            speak(result)
+                        }
+                    }
+                }
             } else {
                 status = "Pour ajouter un rendez-vous, dis-moi le jour et l'heure, par exemple : demain à 14 heures."
                 chat.add(ChatMessage(false, status))
@@ -1122,19 +1173,57 @@ private fun SenshinScreen(context: Context) {
         }
 
         val isNavigationRequest = command.startsWith("navigue vers ") ||
+            command.startsWith("navigue sur waze vers ") ||
             command.startsWith("emmène-moi à ") || command.startsWith("emmene-moi a ") ||
             command.startsWith("conduis-moi à ") || command.startsWith("conduis-moi a ") ||
             command.startsWith("itinéraire pour ") || command.startsWith("itineraire pour ") ||
-            command.startsWith("ouvre maps vers ") || command.startsWith("ouvre google maps vers ")
+            command.startsWith("itinéraire waze pour ") || command.startsWith("itineraire waze pour ") ||
+            command.startsWith("ouvre maps vers ") || command.startsWith("ouvre google maps vers ") ||
+            command.startsWith("ouvre waze vers ")
         if (isNavigationRequest) {
+            val preferWaze = command.startsWith("navigue sur waze vers ") ||
+                command.startsWith("itineraire waze pour ") ||
+                command.startsWith("itinéraire waze pour ") ||
+                command.startsWith("ouvre waze vers ") ||
+                command.endsWith(" avec waze")
             val destination = message.replace(
-                Regex("(?i)^(?:navigue vers|emmène-moi à|emmene-moi a|conduis-moi à|conduis-moi a|itinéraire pour|itineraire pour|ouvre maps vers|ouvre google maps vers)\\s*"),
+                Regex("(?i)^(?:navigue sur waze vers|navigue vers|emmène-moi à|emmene-moi a|conduis-moi à|conduis-moi a|itinéraire waze pour|itineraire waze pour|itinéraire pour|itineraire pour|ouvre maps vers|ouvre google maps vers|ouvre waze vers)\\s*"),
                 ""
-            ).replace(Regex("(?i)\\s+(?:s'il te plaît|s il te plait|stp|svp)$"), "")
+            ).replace(Regex("(?i)\\s+(?:avec|sur)\\s+waze$"), "")
+                .replace(Regex("(?i)\\s+(?:s'il te plaît|s il te plait|stp|svp)$"), "")
                 .trim()
-            status = "Je prépare l'itinéraire vers $destination."
+            status = if (preferWaze) "Je prépare l'itinéraire dans Waze vers $destination."
+                else "Je prépare l'itinéraire vers $destination."
             chat.add(ChatMessage(false, status))
-            speakThen(status) { SenshinDeviceActions.openNavigation(context, destination) }
+            speakThen(status) {
+                val result = SenshinDeviceActions.openNavigation(context, destination, preferWaze)
+                status = result
+                chat.add(ChatMessage(false, result))
+                speak(result)
+            }
+            return
+        }
+
+        val playlistMatch = Regex("""^(?:lance|mets|joue|cherche|recherche)\s+(?:(?:ma|la|une)\s+)?playlist(?:\s+spotify)?\s+(.+)$""")
+            .find(command)
+        val spokenPlaylistUri = Regex("""^(?:lance|ouvre|joue)\s+(spotify:playlist:[A-Za-z0-9]+|https?://open\.spotify\.com/playlist/[A-Za-z0-9]+.*)$""")
+            .find(command)
+        val playlistQuery = (playlistMatch?.groupValues?.get(1) ?: spokenPlaylistUri?.groupValues?.get(1))
+            ?.replace(Regex("""\s+(?:sur|dans|de)\s+spotify$"""), "")
+            ?.trim()
+        if (!playlistQuery.isNullOrBlank()) {
+            status = if (playlistQuery.startsWith("spotify:playlist:") || playlistQuery.contains("/playlist/")) {
+                "J'ouvre ta playlist dans Spotify."
+            } else {
+                "Je recherche « $playlistQuery » dans Spotify."
+            }
+            chat.add(ChatMessage(false, status))
+            speakThen(status) {
+                val result = SenshinDeviceActions.openSpotifyPlaylistOrSearch(context, playlistQuery)
+                status = result
+                chat.add(ChatMessage(false, result))
+                speak(result)
+            }
             return
         }
 

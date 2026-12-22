@@ -1,6 +1,7 @@
 package fr.senshin.ia
 
 import android.content.ComponentName
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.media.AudioManager
@@ -30,7 +31,8 @@ enum class SenshinMediaCommand { TOGGLE, PLAY, PAUSE, NEXT, PREVIOUS, NOW }
 data class SenshinCalendarDraft(
     val title: String,
     val startMillis: Long,
-    val endMillis: Long
+    val endMillis: Long,
+    val reminderMinutes: List<Int> = listOf(15)
 )
 
 object SenshinDeviceActions {
@@ -61,6 +63,33 @@ object SenshinDeviceActions {
     }
 
     fun openSpotify(context: Context): String = launchPackage(context, SPOTIFY_PACKAGE, "Spotify")
+
+    /**
+     * Opens an exact playlist URI, or Spotify search for a spoken playlist name.
+     * Spoken names are not auto-played: they need an exact playlist URI or an
+     * authenticated Spotify App Remote integration to choose and start a match.
+     */
+    fun openSpotifyPlaylistOrSearch(context: Context, query: String): String {
+        val value = query.trim()
+        if (value.isBlank()) return "Dis-moi le nom de la playlist à lancer."
+        val exactPlaylist = value.startsWith("spotify:playlist:") ||
+            Regex("""^https?://open\.spotify\.com/playlist/[A-Za-z0-9]+""", RegexOption.IGNORE_CASE)
+                .containsMatchIn(value)
+        val uri = if (exactPlaylist) Uri.parse(value)
+            else Uri.parse("https://open.spotify.com/search/" + Uri.encode(value))
+        return try {
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW, uri)
+                    .setPackage(SPOTIFY_PACKAGE)
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+            if (exactPlaylist) "J'ouvre cette playlist dans Spotify."
+            else "J'ouvre Spotify sur les résultats pour « $value ». Choisis la bonne playlist si plusieurs correspondent."
+        } catch (error: Exception) {
+            android.util.Log.e("SenshinMedia", "Ouverture de playlist Spotify impossible.", error)
+            "Je n'arrive pas à ouvrir cette playlist dans Spotify. Vérifie que Spotify est installé."
+        }
+    }
 
     private val mediaHandler = Handler(Looper.getMainLooper())
     private var speechPauseRevision = 0L
@@ -249,7 +278,43 @@ object SenshinDeviceActions {
         }
     }
 
-    fun openNavigation(context: Context, destination: String?): String {
+    fun openWazeNavigation(context: Context, destination: String?): String {
+        val query = destination?.trim().orEmpty()
+        val deepLink = Uri.parse("https://waze.com/ul").buildUpon().apply {
+            when (query.lowercase(Locale.FRANCE)) {
+                "maison", "chez moi", "domicile" -> appendQueryParameter("favorite", "home")
+                "travail", "bureau" -> appendQueryParameter("favorite", "work")
+                else -> if (query.isNotBlank()) appendQueryParameter("q", query)
+            }
+            if (query.isNotBlank()) appendQueryParameter("navigate", "yes")
+            appendQueryParameter("utm_source", "senshinia")
+        }.build()
+        return try {
+            context.startActivity(
+                Intent(Intent.ACTION_VIEW, deepLink)
+                    .setPackage("com.waze")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+            if (query.isBlank()) "J'ouvre Waze."
+            else "J'envoie l'itinéraire vers $query à Waze."
+        } catch (appError: Exception) {
+            try {
+                context.startActivity(Intent(Intent.ACTION_VIEW, deepLink).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                if (query.isBlank()) "J'ouvre Waze ou sa version web."
+                else "J'ouvre la destination $query avec le lien Waze disponible."
+            } catch (error: Exception) {
+                android.util.Log.e("SenshinWaze", "Navigation Waze impossible.", error)
+                "Je ne trouve pas Waze ni d'application compatible pour cet itinéraire."
+            }
+        }
+    }
+
+    fun openNavigation(
+        context: Context,
+        destination: String?,
+        preferWaze: Boolean = false
+    ): String {
+        if (preferWaze) return openWazeNavigation(context, destination)
         val query = destination?.trim().orEmpty()
         if (query.isBlank()) {
             return try {
@@ -320,6 +385,137 @@ object SenshinDeviceActions {
         } catch (error: Exception) {
             android.util.Log.e("SenshinCalendar", "Impossible d'ouvrir le formulaire d'événement.", error)
             "Je n'arrive pas à ouvrir ton agenda. Vérifie qu'une application d'agenda est installée."
+        }
+    }
+
+    /**
+     * Creates an event and its requested alerts directly in the primary writable
+     * calendar. The caller must first obtain READ_CALENDAR and WRITE_CALENDAR.
+     */
+    fun insertCalendarEventDirect(context: Context, draft: SenshinCalendarDraft): String {
+        data class CalendarTarget(
+            val id: Long,
+            val name: String,
+            val primary: Boolean,
+            val maxReminders: Int,
+            val allowedReminderMethods: Set<Int>
+        )
+
+        return try {
+            val projection = arrayOf(
+                CalendarContract.Calendars._ID,
+                CalendarContract.Calendars.CALENDAR_DISPLAY_NAME,
+                CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL,
+                CalendarContract.Calendars.VISIBLE,
+                CalendarContract.Calendars.IS_PRIMARY,
+                CalendarContract.Calendars.MAX_REMINDERS,
+                CalendarContract.Calendars.ALLOWED_REMINDERS
+            )
+            val candidates = mutableListOf<CalendarTarget>()
+            context.contentResolver.query(
+                CalendarContract.Calendars.CONTENT_URI,
+                projection,
+                null,
+                null,
+                CalendarContract.Calendars.IS_PRIMARY + " DESC"
+            )?.use { cursor ->
+                val idColumn = cursor.getColumnIndexOrThrow(CalendarContract.Calendars._ID)
+                val nameColumn = cursor.getColumnIndexOrThrow(CalendarContract.Calendars.CALENDAR_DISPLAY_NAME)
+                val accessColumn = cursor.getColumnIndexOrThrow(CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL)
+                val visibleColumn = cursor.getColumnIndexOrThrow(CalendarContract.Calendars.VISIBLE)
+                val primaryColumn = cursor.getColumnIndexOrThrow(CalendarContract.Calendars.IS_PRIMARY)
+                val maxColumn = cursor.getColumnIndexOrThrow(CalendarContract.Calendars.MAX_REMINDERS)
+                val methodsColumn = cursor.getColumnIndexOrThrow(CalendarContract.Calendars.ALLOWED_REMINDERS)
+                while (cursor.moveToNext()) {
+                    val access = cursor.getInt(accessColumn)
+                    if (access < CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR ||
+                        cursor.getInt(visibleColumn) == 0
+                    ) continue
+                    val methods = cursor.getString(methodsColumn).orEmpty()
+                        .split(',')
+                        .mapNotNull { it.trim().toIntOrNull() }
+                        .toSet()
+                    candidates += CalendarTarget(
+                        id = cursor.getLong(idColumn),
+                        name = cursor.getString(nameColumn).orEmpty().ifBlank { "agenda principal" },
+                        primary = cursor.getInt(primaryColumn) != 0,
+                        maxReminders = cursor.getInt(maxColumn).coerceAtLeast(0),
+                        allowedReminderMethods = methods
+                    )
+                }
+            }
+
+            val calendar = candidates.sortedByDescending { it.primary }.firstOrNull()
+                ?: return insertCalendarEvent(context, draft) +
+                    " Aucun calendrier modifiable n'a été trouvé pour l'enregistrement automatique."
+
+            val reminderMethod = when {
+                CalendarContract.Reminders.METHOD_ALERT in calendar.allowedReminderMethods ->
+                    CalendarContract.Reminders.METHOD_ALERT
+                CalendarContract.Reminders.METHOD_DEFAULT in calendar.allowedReminderMethods ->
+                    CalendarContract.Reminders.METHOD_DEFAULT
+                else -> null
+            }
+            val requestedReminders = draft.reminderMinutes.filter { it in 1..525_600 }.distinct()
+            val remindersToInsert = if (reminderMethod != null) {
+                requestedReminders.take(calendar.maxReminders)
+            } else emptyList()
+
+            val eventValues = ContentValues().apply {
+                put(CalendarContract.Events.CALENDAR_ID, calendar.id)
+                put(CalendarContract.Events.TITLE, draft.title)
+                put(CalendarContract.Events.DTSTART, draft.startMillis)
+                put(CalendarContract.Events.DTEND, draft.endMillis)
+                put(CalendarContract.Events.EVENT_TIMEZONE, ZoneId.systemDefault().id)
+                put(CalendarContract.Events.EVENT_END_TIMEZONE, ZoneId.systemDefault().id)
+                put(CalendarContract.Events.HAS_ALARM, if (remindersToInsert.isNotEmpty()) 1 else 0)
+            }
+            val eventUri = context.contentResolver.insert(CalendarContract.Events.CONTENT_URI, eventValues)
+                ?: return "Android n'a pas confirmé l'enregistrement de « " + draft.title + " ». Le rendez-vous n'est pas annoncé comme créé."
+            val eventId = eventUri.lastPathSegment?.toLongOrNull()
+                ?: return "L'agenda a reçu le rendez-vous, mais n'a pas renvoyé son identifiant. Vérifie qu'il apparaît dans ton agenda."
+
+            val insertedReminders = mutableListOf<Int>()
+            remindersToInsert.forEach { minutes ->
+                val reminderValues = ContentValues().apply {
+                    put(CalendarContract.Reminders.EVENT_ID, eventId)
+                    put(CalendarContract.Reminders.MINUTES, minutes)
+                    put(CalendarContract.Reminders.METHOD, reminderMethod!!)
+                }
+                try {
+                    if (context.contentResolver.insert(CalendarContract.Reminders.CONTENT_URI, reminderValues) != null) {
+                        insertedReminders += minutes
+                    }
+                } catch (error: Exception) {
+                    android.util.Log.e("SenshinCalendar", "Ajout d'un rappel impossible.", error)
+                }
+            }
+
+            val dateLabel = java.time.Instant.ofEpochMilli(draft.startMillis)
+                .atZone(ZoneId.systemDefault())
+                .format(DateTimeFormatter.ofPattern("EEEE d MMMM 'à' HH:mm", Locale.FRANCE))
+            val reminderLabels = insertedReminders.map { minutes ->
+                when (minutes) {
+                    1_440 -> "1 jour avant"
+                    60 -> "1 heure avant"
+                    else -> "$minutes minutes avant"
+                }
+            }
+            val reminderSummary = when {
+                requestedReminders.isEmpty() -> "Aucun rappel n'a été demandé."
+                insertedReminders.size == requestedReminders.size ->
+                    "Rappels enregistrés : " + reminderLabels.joinToString(", ") + "."
+                insertedReminders.isNotEmpty() ->
+                    "Rappels enregistrés : " + reminderLabels.joinToString(", ") + ". Ce calendrier limite le nombre d'alertes."
+                else -> "Le rendez-vous est enregistré, mais l'agenda n'a pas accepté les alertes demandées."
+            }
+            "Rendez-vous « " + draft.title + " » ajouté dans " + calendar.name + ", le " + dateLabel + ". " + reminderSummary
+        } catch (error: SecurityException) {
+            android.util.Log.e("SenshinCalendar", "Accès au calendrier refusé.", error)
+            "Android a refusé l'accès à ton agenda. L'enregistrement direct n'a pas été effectué."
+        } catch (error: Exception) {
+            android.util.Log.e("SenshinCalendar", "Création directe impossible.", error)
+            "Je n'ai pas pu enregistrer directement ce rendez-vous. Vérifie ton application d'agenda."
         }
     }
 
@@ -498,14 +694,56 @@ fun parseFrenchDateTimeMillis(text: String, now: LocalDateTime = LocalDateTime.n
     return requested.atZone(zone).toInstant().toEpochMilli()
 }
 
+private fun spokenReminderAmount(value: String): Int? =
+    value.toIntOrNull() ?: when (value.trim()) {
+        "un", "une" -> 1
+        "deux" -> 2
+        "trois" -> 3
+        "dix" -> 10
+        "quinze" -> 15
+        "vingt" -> 20
+        "trente" -> 30
+        "quarante cinq" -> 45
+        "soixante" -> 60
+        else -> null
+    }
+
+fun parseCalendarReminderOffsets(text: String): List<Int> {
+    val normalized = normalizeFrenchPhrase(text)
+    if (Regex("""\b(?:sans rappel|pas de rappel|aucun rappel)\b""").containsMatchIn(normalized)) {
+        return emptyList()
+    }
+    val start = Regex("""\b(?:rappelle(?: moi)?|previens(?: moi)?|rappel|alerte)\b""")
+        .findAll(normalized).lastOrNull()?.range?.last?.plus(1)
+        ?: return listOf(15)
+    val clause = normalized.substring(start)
+    val pattern = Regex("""\b(\d+|un|une|deux|trois|dix|quinze|vingt|trente|quarante cinq|soixante)\s*(minutes?|mins?|heures?|h|jours?)\b""")
+    val offsets = pattern.findAll(clause).mapNotNull { match ->
+        val amount = spokenReminderAmount(match.groupValues[1]) ?: return@mapNotNull null
+        val unit = match.groupValues[2]
+        val minutes = when {
+            unit.startsWith("jour") -> amount * 1_440
+            unit == "h" || unit.startsWith("heure") -> amount * 60
+            else -> amount
+        }
+        minutes.takeIf { it in 1..525_600 }
+    }.distinct().toList()
+    return offsets.ifEmpty { listOf(15) }
+}
+
 fun parseCalendarEventRequest(text: String): SenshinCalendarDraft? {
     val start = parseFrenchDateTimeMillis(text) ?: return null
+    val reminders = parseCalendarReminderOffsets(text)
     var title = text
         .replace(
             Regex("""(?i)^(?:ajoute|crée|cree|planifie|programme|inscris|mets)\s+(?:(?:moi|un|une)\s+)?(?:événement|evenement|rendez[- ]vous|rdv)?\s*"""),
             ""
         )
         .replace(Regex("""(?i)^(?:dans|à|a)\s+(?:mon|l')?\s*agenda\s*"""), "")
+        .replace(
+            Regex("""(?i)\b(?:et\s+)?(?:rappelle(?:[- ]moi)?|préviens(?:[- ]moi)?|previens(?:[- ]moi)?|rappel|alerte)\b.*$"""),
+            ""
+        )
     val dateTimePatterns = listOf(
         Regex("""(?i)\b(?:aujourd'hui|aujourd hui|demain|après-demain|apres-demain|apres demain|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\b"""),
         Regex("""(?i)\b(?:le )?\d{1,2}(?:er)?\s+(?:janvier|février|fevrier|mars|avril|mai|juin|juillet|août|aout|septembre|octobre|novembre|décembre|decembre)\b"""),
@@ -518,7 +756,7 @@ fun parseCalendarEventRequest(text: String): SenshinCalendarDraft? {
         .trim(' ', '-', ',', '.', ':')
         .replace(Regex("""\s+"""), " ")
     if (title.isBlank()) title = "Rendez-vous"
-    return SenshinCalendarDraft(title, start, start + 60L * 60L * 1000L)
+    return SenshinCalendarDraft(title, start, start + 60L * 60L * 1000L, reminders)
 }
 
 fun extractSpokenReminderLabel(text: String): String {
