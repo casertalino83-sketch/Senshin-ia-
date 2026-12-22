@@ -3,7 +3,7 @@
 Statut : feuille de route vivante ; distinguer les fonctions codées, compilées, testées et validées sur appareil.
 Date : 22 décembre 2026.
 Branche Android native : `android-native`.
-Version de travail : 1.8.3 / versionCode 51 ; correctif VoiceInteractionService et flux Notifications, CI en attente. Tests matériels encore requis.
+Version de travail : 1.8.3 / versionCode 51 ; correctif VoiceInteractionService et flux Notifications, CI #50976233735 réussie ; essais matériels encore requis.
 
 Cette feuille de route privilégie l'assistant mains libres, une interface minimaliste et des fonctions qui apportent une utilité quotidienne réelle. Elle n'autorise pas à elle seule l'implémentation des nouvelles fonctions : discuter et valider le périmètre avec l'utilisateur d'abord.
 
@@ -11,7 +11,7 @@ Cette feuille de route privilégie l'assistant mains libres, une interface minim
 
 ## Correctifs assistant et notifications — version 1.8.3
 1. `voice_interaction_service.xml` déclare maintenant `android:recognitionService` via `SenshinRecognitionService`, requis par Android. Le service relaie vers un recognizer externe configuré ; il ne s'auto-résout pas.
-2. Le réveil attend `VoiceInteractionService.onReady()` jusqu'à huit secondes au lieu de refuser immédiatement l'ouverture si le service est encore en cours de rattachement. Test matériel POCO obligatoire.
+2. Le réveil attend `VoiceInteractionService.onReady()` jusqu'à huit secondes au lieu de refuser immédiatement l'ouverture si le service est encore en cours de rattachement. Build #50976233735 réussi ; test matériel POCO obligatoire.
 3. Les alertes audibles utilisent `AudioAttributes.USAGE_NOTIFICATION` et le son système Notifications ; rappels ponctuels et alertes ponctuelles écouteurs possèdent des canaux neufs. Les notifications permanentes restent silencieuses.
 
 ## Urgences confirmées — version 1.8.2
