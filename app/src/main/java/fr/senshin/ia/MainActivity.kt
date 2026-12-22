@@ -74,7 +74,8 @@ private const val KEY_ROUND_END_MINUTE = "round_end_minute"
 private const val PREFS = "senshin_local_data"
 private const val KEY_INTERVAL = "interval_minutes"
 private const val KEY_ADVANCE = "advance_minutes"
-private val ROUND_ADVANCE_OPTIONS = listOf(0, 5, 10, 15, 20, 25, 30, 45, 60)
+private const val MAX_ROUND_ADVANCE_MINUTES = 30
+private val ROUND_ADVANCE_OPTIONS = listOf(0, 5, 10, 15, 20, 25, 30)
 private const val KEY_ADVANCE_EXPLICIT = "advance_explicit"
 private const val KEY_ACTIVE = "rounds_active"
 private const val KEY_NEXT_TARGET = "next_round_target"
@@ -156,8 +157,16 @@ class MainActivity : ComponentActivity() {
         // Preserve the user's hands-free wake-word preference between app launches.
         // SenshinScreen starts the foreground service only if the saved preference,
         // assistant role, model availability and microphone permission are all valid.
-        HeadsetButtonService.start(this)
-        restoreOneShotReminder(this)
+        try {
+            HeadsetButtonService.start(this)
+        } catch (error: Exception) {
+            android.util.Log.e("SenshinStartup", "Le service des commandes écouteurs n'a pas pu démarrer.", error)
+        }
+        try {
+            restoreOneShotReminder(this)
+        } catch (error: Exception) {
+            android.util.Log.e("SenshinStartup", "Le rappel ponctuel n'a pas pu être restauré.", error)
+        }
         if (intent?.action == Intent.ACTION_DIAL) {
             incomingDialNumber = intent.data?.schemeSpecificPart.orEmpty()
             dialerPageRequested = true
@@ -229,13 +238,6 @@ private fun SenshinScreen(context: Context) {
     val voiceRequestToken = (context as? MainActivity)?.voiceRequestToken ?: 0
     val resumeCounter = (context as? MainActivity)?.resumeCounter ?: 0
     val prefs = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
-    LaunchedEffect(Unit) {
-        context.getSharedPreferences(SECURE_PREFS, Context.MODE_PRIVATE).edit()
-            .remove(SECURE_CONTACTS)
-            .remove(SECURE_PERSONAL_CONTACTS)
-            .apply()
-        prefs.edit().remove("trust_contact_name").remove("trust_contact_phone").apply()
-    }
     var selectedTab by remember((context as? MainActivity)?.dialerPageRequested, (context as? MainActivity)?.incomingDialNumber) {
         mutableStateOf(if ((context as? MainActivity)?.dialerPageRequested == true) SenshinTab.TOOLS else SenshinTab.HOME)
     }
@@ -257,7 +259,21 @@ private fun SenshinScreen(context: Context) {
     var mediaControlAccessEnabled by remember { mutableStateOf(SenshinDeviceActions.hasMediaAccess(context)) }
     LaunchedEffect(resumeCounter) {
         mediaControlAccessEnabled = SenshinDeviceActions.hasMediaAccess(context)
-        restoreRoundAlarm(context)
+        val storedInterval = prefs.getInt(KEY_INTERVAL, 60).coerceIn(1, 1440)
+        val storedAdvance = prefs.getInt(KEY_ADVANCE, 0)
+        val storedMaximum = minOf(MAX_ROUND_ADVANCE_MINUTES, (storedInterval - 1).coerceAtLeast(0))
+        val normalizedAdvance = if (storedAdvance in ROUND_ADVANCE_OPTIONS && storedAdvance <= storedMaximum) {
+            storedAdvance
+        } else {
+            ROUND_ADVANCE_OPTIONS.lastOrNull { it <= storedMaximum } ?: 0
+        }
+        if (normalizedAdvance != storedAdvance) prefs.edit().putInt(KEY_ADVANCE, normalizedAdvance).apply()
+        try {
+            restoreRoundAlarm(context)
+        } catch (error: Exception) {
+            android.util.Log.e("SenshinRounds", "Restauration du planning impossible.", error)
+            status = "Le planning de ronde n'a pas pu être restauré. Ouvre l'onglet Rondes et vérifie les autorisations Alarmes et rappels."
+        }
         active = prefs.getBoolean(KEY_ACTIVE, false)
         interval = prefs.getInt(KEY_INTERVAL, 60)
         advance = prefs.getInt(KEY_ADVANCE, 0)
@@ -597,7 +613,7 @@ private fun SenshinScreen(context: Context) {
         speak(status)
     }
     fun updateRoundAdvance(minutes: Int) {
-        val maxAllowed = minOf(60, (interval - 1).coerceAtLeast(0))
+        val maxAllowed = minOf(MAX_ROUND_ADVANCE_MINUTES, (interval - 1).coerceAtLeast(0))
         advance = minutes.takeIf { it in ROUND_ADVANCE_OPTIONS && it <= maxAllowed } ?: 0
         prefs.edit().putInt(KEY_ADVANCE, advance).putBoolean(KEY_ADVANCE_EXPLICIT, true).apply()
         if (active) {
@@ -1335,7 +1351,7 @@ private fun SenshinScreen(context: Context) {
             val minutes = requestedDuration ?: return
             val maxAllowed = minOf(60, (interval - 1).coerceAtLeast(0))
             if (minutes !in ROUND_ADVANCE_OPTIONS) {
-                status = "Choisis un préavis de 0, 5, 10, 15, 20, 25, 30, 45 ou 60 minutes."
+                status = "Choisis un préavis de 0, 5, 10, 15, 20, 25 ou 30 minutes maximum."
             } else if (minutes > maxAllowed) {
                 status = "Avec un intervalle de $interval minutes, le préavis doit rester inférieur à l'intervalle et ne peut pas dépasser $maxAllowed minute(s)."
             } else {
@@ -2792,16 +2808,31 @@ private fun ToolsPage(
 }
 
 private fun openChatGpt(context: Context): Boolean {
-    return try {
-        val launchIntent = context.packageManager.getLaunchIntentForPackage("com.openai.chatgpt")
-        if (launchIntent != null) {
+    val launchIntent = try {
+        context.packageManager.getLaunchIntentForPackage("com.openai.chatgpt")
+    } catch (error: Exception) {
+        android.util.Log.w("SenshinChatGPT", "Recherche de l'application ChatGPT impossible.", error)
+        null
+    }
+    if (launchIntent != null) {
+        try {
             launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             context.startActivity(launchIntent)
-        } else {
-            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://chatgpt.com")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return true
+        } catch (error: Exception) {
+            android.util.Log.w("SenshinChatGPT", "Lancement de ChatGPT impossible ; ouverture du site en secours.", error)
         }
+    }
+    return try {
+        context.startActivity(
+            Intent(Intent.ACTION_VIEW, Uri.parse("https://chatgpt.com"))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        )
         true
-    } catch (_: Exception) { false }
+    } catch (error: Exception) {
+        android.util.Log.e("SenshinChatGPT", "L'application et le site ChatGPT sont indisponibles.", error)
+        false
+    }
 }
 
 private fun sharePromptToChatGPT(context: Context, prompt: String): Boolean {

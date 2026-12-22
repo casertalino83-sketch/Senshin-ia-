@@ -552,7 +552,7 @@ class SenshinInCallService : InCallService() {
             setMuted(false)
             SenshinCallUi.muted = false
             SenshinCallUi.speaker = true
-            SenshinCallUi.emergencyAnnouncementStatus = "Annonce vocale envoyée par le haut-parleur du téléphone ; le microphone reste ouvert."
+            SenshinCallUi.emergencyAnnouncementStatus = "Lecture locale sur le haut-parleur confirmée. Le correspondant doit confirmer qu'il l'entend."
         } catch (error: Exception) {
             android.util.Log.e("SenshinEmergency", "Impossible de préparer le micro et le haut-parleur.", error)
             SenshinCallUi.emergencyAnnouncementStatus = "Annonce en cours ; vérification du micro nécessaire."
@@ -577,7 +577,7 @@ class SenshinInCallService : InCallService() {
                     tts.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
                         override fun onStart(utteranceId: String?) {
                             android.os.Handler(android.os.Looper.getMainLooper()).post {
-                                SenshinCallUi.emergencyAnnouncementStatus = "Annonce d'urgence en cours — microphone non coupé."
+                                SenshinCallUi.emergencyAnnouncementStatus = "Lecture locale en cours sur le haut-parleur — micro ouvert."
                                 refreshOngoingCallNotification(call)
                             }
                         }
@@ -589,7 +589,7 @@ class SenshinInCallService : InCallService() {
                                     setMuted(false)
                                     SenshinCallUi.muted = false
                                     SenshinCallUi.speaker = true
-                                    SenshinCallUi.emergencyAnnouncementStatus = "Annonce terminée — microphone laissé ouvert. Tu peux parler au 17."
+                                    SenshinCallUi.emergencyAnnouncementStatus = "Lecture locale terminée. Vérifie que le correspondant a entendu ; sinon parle directement."
                                 } catch (error: Exception) {
                                     android.util.Log.e("SenshinEmergency", "Impossible de confirmer le micro après l'annonce.", error)
                                     SenshinCallUi.emergencyAnnouncementStatus = "Annonce terminée — vérifie que le micro n'est pas coupé."

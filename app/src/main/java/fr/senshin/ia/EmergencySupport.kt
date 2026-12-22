@@ -621,6 +621,17 @@ internal fun EmergencySettingsCard(context: Context) {
     var status by remember { mutableStateOf("Les numéros seront chiffrés et conservés uniquement sur ce téléphone.") }
     var headsetDiagnostics by remember { mutableStateOf(EmergencySupport.headsetEventSummary(context)) }
     var confirmTestCall by remember { mutableStateOf(false) }
+    var confirmGrandmotherPhysicalTest by remember { mutableStateOf(false) }
+    var dialerRoleHeld by remember { mutableStateOf(EmergencySupport.isDefaultDialerApp(context)) }
+    val dialerRoleManager = if (Build.VERSION.SDK_INT >= 29) context.getSystemService(RoleManager::class.java) else null
+    val dialerRoleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        dialerRoleHeld = EmergencySupport.isDefaultDialerApp(context)
+        status = if (dialerRoleHeld) {
+            "Senshinia est maintenant l'application Téléphone par défaut. Tu peux préparer le test de Mamie."
+        } else {
+            "Senshinia n'a pas obtenu le rôle Téléphone. Les appels entrants et tests peuvent être repris par l'application préinstallée."
+        }
+    }
     val smsPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         status = if (granted) "Autorisation SMS accordée. Enregistre les numéros puis teste l'envoi."
         else "Android n'a pas accordé l'envoi automatique de SMS. Les appels d'urgence restent séparés, mais les SMS ne partiront pas automatiquement."
@@ -678,7 +689,29 @@ internal fun EmergencySettingsCard(context: Context) {
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                 modifier = Modifier.fillMaxWidth()
             )
-            Text("Pour préparer un test physique : dis « Senshinia, test du bouton d'urgence », puis « Mamie » ou le nom d'un contact enregistré. Le test sera armé une seule fois pour Volume + maintenu cinq secondes. Les écouteurs ne déclenchent pas l'urgence.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            OutlinedButton(
+                onClick = { confirmGrandmotherPhysicalTest = true },
+                enabled = grandmotherPhone.filter(Char::isDigit).length >= 6 && dialerRoleHeld,
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Préparer un test physique vers Mamie") }
+            if (!dialerRoleHeld) {
+                OutlinedButton(
+                    onClick = {
+                        try {
+                            if (Build.VERSION.SDK_INT >= 29 && dialerRoleManager?.isRoleAvailable(RoleManager.ROLE_DIALER) == true) {
+                                dialerRoleLauncher.launch(dialerRoleManager.createRequestRoleIntent(RoleManager.ROLE_DIALER))
+                            } else {
+                                context.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                            }
+                        } catch (error: Exception) {
+                            Log.e("SenshinPhone", "Impossible de demander le rôle Téléphone.", error)
+                            status = "Ouvre Paramètres Android > Applications par défaut > Application téléphone et sélectionne Senshinia."
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Réactiver Senshinia comme téléphone par défaut") }
+            }
+            Text("Tu peux aussi préparer le test à la voix : « Senshinia, test du bouton d'urgence », puis « Mamie ». Le test sera armé une seule fois pour Volume + maintenu cinq secondes. Les écouteurs ne déclenchent pas l'urgence.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             OutlinedTextField(
                 value = testName, onValueChange = { testName = it },
                 label = { Text("Nom du contact de test") }, singleLine = true,
@@ -768,17 +801,17 @@ internal fun EmergencySettingsCard(context: Context) {
             ) { Text("Tester l'appel et le message vocal") }
 
             Text(
-                "Important : l'appel au 17 passe par l'application Téléphone d'Android. En urgence silencieuse, Senshinia tente aussi un SMS au 114, service d'urgence par écrit notamment destiné aux personnes sourdes, malentendantes ou aphasiques. Le SMS inclut la position si elle est disponible, mais sa réception n'est pas garantie et le 114 peut demander des précisions. Ne considère pas l'envoi du SMS comme une confirmation d'intervention.",
+                "Important : l'appel au 17 passe par Android. Le message vocal Senshinia est lu localement sur le haut-parleur du téléphone ; Android ne fournit pas aux applications ordinaires d'injection audio numérique directe dans le flux montant de l'appel. Le microphone peut le capter acoustiquement, mais le correspondant peut ne pas l'entendre. En situation réelle, parle directement au correspondant. En urgence silencieuse, Senshinia tente aussi un SMS au 114 ; la réception et l'intervention ne sont pas garanties.",
                 color = Color(0xFFFFC46B),
                 style = MaterialTheme.typography.bodySmall
             )
 
             Text(
-                if (EmergencySupport.isDefaultDialerApp(context))
+                if (dialerRoleHeld)
                     "Application Téléphone par défaut : Senshinia. Les tests d'appel et l'interface d'appel peuvent être gérés par Senshinia."
                 else
                     "Attention : Senshinia n'est pas l'application Téléphone par défaut. Les appels entrants et les tests vocaux peuvent être repris par le composeur Android. Réactive Senshinia dans les applications par défaut.",
-                color = if (EmergencySupport.isDefaultDialerApp(context)) Color(0xFF42C982) else Color(0xFFFFC46B),
+                color = if (dialerRoleHeld) Color(0xFF42C982) else Color(0xFFFFC46B),
                 style = MaterialTheme.typography.bodySmall
             )
 
@@ -849,15 +882,39 @@ internal fun EmergencySettingsCard(context: Context) {
         }
     }
 
+    if (confirmGrandmotherPhysicalTest) {
+        AlertDialog(
+            onDismissRequest = { confirmGrandmotherPhysicalTest = false },
+            title = { Text("Préparer le test physique de Mamie") },
+            text = { Text("Le prochain maintien de cinq secondes sur Volume + du téléphone appellera uniquement ${grandmotherName.ifBlank { "Mamie" }} et enverra un SMS marqué TEST. Le test se désarme après un seul geste. Aucun numéro d'urgence ne sera appelé. Vérifie que le numéro enregistré est bien celui de Mamie.") },
+            confirmButton = {
+                TextButton(onClick = {
+                    confirmGrandmotherPhysicalTest = false
+                    val armed = EmergencySupport.armOneShotPhysicalTest(
+                        context,
+                        grandmotherPhone,
+                        grandmotherName.ifBlank { "Mamie" }
+                    )
+                    status = if (armed) {
+                        "Test armé une seule fois vers ${grandmotherName.ifBlank { "Mamie" }}. Le prochain maintien Volume + de cinq secondes lancera uniquement ce test."
+                    } else {
+                        "Le test n'a pas été armé. Vérifie le numéro personnel de Mamie et le rôle Téléphone par défaut."
+                    }
+                }) { Text("Armer le test une fois") }
+            },
+            dismissButton = { TextButton(onClick = { confirmGrandmotherPhysicalTest = false }) { Text("Annuler") } }
+        )
+    }
+
     if (confirmTestCall) {
         AlertDialog(
             onDismissRequest = { confirmTestCall = false },
             title = { Text("Appel de test") },
-            text = { Text("Senshinia va appeler uniquement le numéro de test enregistré et lire un message indiquant qu'il s'agit d'un essai. Aucun appel au 17 et aucun SMS d'urgence ne seront envoyés.") },
+            text = { Text("Senshinia appelle uniquement le numéro personnel de test et lit l'annonce sur le haut-parleur du téléphone. Le son est émis localement : Android ne garantit pas que le correspondant l'entendra dans l'appel. Demande-lui de le confirmer. Aucun appel au 17 et aucun SMS d'urgence ne seront envoyés.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmTestCall = false
-                    status = if (EmergencySupport.testCall(context)) "Appel de test lancé. Demande au contact de confirmer qu'il entend le message vocal."
+                    status = if (EmergencySupport.testCall(context)) "Appel de test lancé. Le message est lu localement sur le haut-parleur ; demande au contact de confirmer qu'il l'entend."
                     else "Appel de test impossible."
                 }) { Text("Lancer le test") }
             },
