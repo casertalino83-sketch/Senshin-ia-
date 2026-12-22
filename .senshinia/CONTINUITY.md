@@ -340,3 +340,12 @@ Cette directive vaut pour toutes les futures conversations et sessions de dével
 - Geste écouteurs : maintien pause/multifonction ramené à 2 secondes. HeadsetButtonService enregistre le dernier KeyEvent (code, DOWN/UP, durée visible, device) ou callback onPlay/onPause/onSkipToNext.
 - Paramètres > Urgences permet d'actualiser « Diagnostic Bluetooth ». Si le résultat montre uniquement un callback sans durée, le firmware n'expose pas le temps de maintien et il faut une autre combinaison (par exemple séquence multi-pressions) ou un geste spécifique au modèle. Ne pas déclencher le vrai SOS pour tester.
 - Pour un test, armer le mode test ponctuel vers un numéro personnel avant de maintenir pause 2 secondes ou Volume + 5 secondes. Sans test armé, l'appui lance le vrai scénario d'urgence.
+
+
+## État de reprise — version 1.7.4
+- Version cible : 1.7.4 / versionCode 42 ; branche android-native.
+- Limite Android fondamentale : les appels d'urgence utilisent le composeur Téléphone préchargé même si Senshinia remplit ROLE_DIALER. Senshinia ne peut pas garantir que son InCallService reçoit le 17, ne peut pas injecter son TTS dans le flux d'urgence et ne peut pas imposer l'état du micro au composeur système.
+- En conséquence, EmergencySupport ne place plus d'annonce en attente pour le numéro 17 ; la notification prévient que l'annonce automatique et le contrôle du micro ne sont pas garantis. La personne doit parler directement à l'opérateur si elle le peut.
+- Le script d'urgence reste écoutable localement depuis la commande de préécoute. Cette préécoute ne contacte personne et ne signifie pas que le 17 entendra le texte.
+- L'InCallService de Senshinia et le TTS restent utiles pour les appels personnels de test, si Android transmet l'appel à Senshinia (rôle Téléphone par défaut). Ce test ne valide pas le chemin 17.
+- Le mode urgence demande de dépêcher immédiatement une équipe sur place ; l'envoi réel reste une décision des secours et ne peut être garanti par l'application.
