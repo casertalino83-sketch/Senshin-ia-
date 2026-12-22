@@ -10,6 +10,7 @@ import android.content.ContentUris
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.pm.ServiceInfo
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -87,6 +88,7 @@ private const val ACTION_CALL_REJECT = "fr.senshin.ia.action.CALL_REJECT"
 private const val ACTION_CALL_TOGGLE_MUTE = "fr.senshin.ia.action.CALL_TOGGLE_MUTE"
 private const val ACTION_CALL_TOGGLE_SPEAKER = "fr.senshin.ia.action.CALL_TOGGLE_SPEAKER"
 private const val ACTION_CALL_END = "fr.senshin.ia.action.CALL_END"
+private const val ACTION_CALL_RESTORE = "fr.senshin.ia.action.CALL_RESTORE"
 
 internal object SenshinCallUi {
     var currentCall: Call? by mutableStateOf(null)
@@ -96,11 +98,14 @@ internal object SenshinCallUi {
     var connectedAt: Long by mutableLongStateOf(0L)
     var muted: Boolean by mutableStateOf(false)
     var speaker: Boolean by mutableStateOf(false)
+    var bluetooth: Boolean by mutableStateOf(false)
+    var bluetoothAvailable: Boolean by mutableStateOf(false)
     var service: SenshinInCallService? = null
 }
 
 class SenshinInCallService : InCallService() {
     private val callbacks = mutableMapOf<Call, Call.Callback>()
+    private var callNotificationInForeground = false
 
     private fun ensureCallNotificationChannel() {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
@@ -130,10 +135,10 @@ class SenshinInCallService : InCallService() {
         )
     }
 
-    private fun refreshOngoingCallNotification(call: Call? = SenshinCallUi.currentCall) {
+    internal fun refreshOngoingCallNotification(call: Call? = SenshinCallUi.currentCall) {
         val manager = getSystemService(NotificationManager::class.java) ?: return
         if (call == null || call.state == Call.STATE_DISCONNECTED) {
-            manager.cancel(CALL_NOTIFICATION_ID)
+            removeOngoingCallNotification(manager)
             return
         }
         if (Build.VERSION.SDK_INT >= 33 &&
@@ -166,12 +171,13 @@ class SenshinInCallService : InCallService() {
             .setContentText(status)
             .setCategory(NotificationCompat.CATEGORY_CALL)
             .setPriority(NotificationCompat.PRIORITY_LOW)
-            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setAutoCancel(false)
             .setOnlyAlertOnce(true)
             .setLocalOnly(true)
             .setContentIntent(openPending)
+            .setDeleteIntent(callActionPendingIntent(ACTION_CALL_RESTORE, 4816))
 
         if (active && SenshinCallUi.connectedAt > 0L) {
             builder.setWhen(SenshinCallUi.connectedAt)
@@ -219,8 +225,57 @@ class SenshinInCallService : InCallService() {
                 callActionPendingIntent(ACTION_CALL_TOGGLE_SPEAKER, 4814)
             )
         }
-        manager.notify(CALL_NOTIFICATION_ID, builder.build())
+        val notification = builder.build()
+        if (call.state != Call.STATE_RINGING && canUsePhoneCallForegroundService()) {
+            try {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    startForeground(
+                        CALL_NOTIFICATION_ID,
+                        notification,
+                        ServiceInfo.FOREGROUND_SERVICE_TYPE_PHONE_CALL
+                    )
+                } else {
+                    startForeground(CALL_NOTIFICATION_ID, notification)
+                }
+                callNotificationInForeground = true
+            } catch (error: Exception) {
+                android.util.Log.w("SenshinPhone", "Le service d'appel de premier plan n'a pas démarré ; notification simple utilisée.", error)
+                manager.notify(CALL_NOTIFICATION_ID, notification)
+            }
+        } else {
+            if (callNotificationInForeground) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                callNotificationInForeground = false
+            }
+            manager.notify(CALL_NOTIFICATION_ID, notification)
+        }
     }
+
+    private fun canUsePhoneCallForegroundService(): Boolean {
+        return try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_DIALER) == true
+            } else {
+                getSystemService(TelecomManager::class.java)?.defaultDialerPackage == packageName
+            }
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun removeOngoingCallNotification(manager: NotificationManager? = getSystemService(NotificationManager::class.java)) {
+        try {
+            if (callNotificationInForeground) {
+                stopForeground(STOP_FOREGROUND_REMOVE)
+                callNotificationInForeground = false
+            } else {
+                manager?.cancel(CALL_NOTIFICATION_ID)
+            }
+        } catch (error: Exception) {
+            android.util.Log.w("SenshinPhone", "Impossible de retirer la notification d'appel.", error)
+        }
+    }
+
     private val announcedEmergencyCalls = mutableSetOf<Call>()
     private var emergencyTts: android.speech.tts.TextToSpeech? = null
     private val announcementHandler = Handler(Looper.getMainLooper())
@@ -291,7 +346,9 @@ class SenshinInCallService : InCallService() {
             SenshinCallUi.connectedAt = 0L
             SenshinCallUi.muted = false
             SenshinCallUi.speaker = false
-            getSystemService(NotificationManager::class.java)?.cancel(CALL_NOTIFICATION_ID)
+            SenshinCallUi.bluetooth = false
+            SenshinCallUi.bluetoothAvailable = false
+            removeOngoingCallNotification()
         }
         if (SenshinCallUi.currentCall == null) {
             SenshinCallUi.service = null
@@ -395,6 +452,9 @@ class SenshinInCallService : InCallService() {
     override fun onCallAudioStateChanged(audioState: CallAudioState) {
         super.onCallAudioStateChanged(audioState)
         SenshinCallUi.speaker = audioState.route == CallAudioState.ROUTE_SPEAKER
+        SenshinCallUi.bluetooth = audioState.route == CallAudioState.ROUTE_BLUETOOTH
+        SenshinCallUi.bluetoothAvailable =
+            audioState.supportedRouteMask and CallAudioState.ROUTE_BLUETOOTH != 0
         SenshinCallUi.muted = audioState.isMuted
         SenshinCallUi.currentCall?.let(::refreshOngoingCallNotification)
     }
@@ -420,8 +480,20 @@ class SenshinInCallService : InCallService() {
 
     fun toggleSpeaker() {
         val next = !SenshinCallUi.speaker
-        setAudioRoute(if (next) android.telecom.CallAudioState.ROUTE_SPEAKER else android.telecom.CallAudioState.ROUTE_EARPIECE)
+        setAudioRoute(if (next) CallAudioState.ROUTE_SPEAKER else CallAudioState.ROUTE_EARPIECE)
         SenshinCallUi.speaker = next
+        SenshinCallUi.bluetooth = false
+        refreshOngoingCallNotification()
+    }
+
+    fun toggleBluetooth() {
+        if (!SenshinCallUi.bluetoothAvailable) return
+        val next = !SenshinCallUi.bluetooth
+        setAudioRoute(
+            if (next) CallAudioState.ROUTE_BLUETOOTH else CallAudioState.ROUTE_EARPIECE
+        )
+        SenshinCallUi.bluetooth = next
+        SenshinCallUi.speaker = false
         refreshOngoingCallNotification()
     }
 
@@ -444,6 +516,7 @@ class SenshinCallNotificationReceiver : BroadcastReceiver() {
             ACTION_CALL_TOGGLE_MUTE -> service.toggleMute()
             ACTION_CALL_TOGGLE_SPEAKER -> service.toggleSpeaker()
             ACTION_CALL_END -> service.endCurrentCall()
+            ACTION_CALL_RESTORE -> service.refreshOngoingCallNotification()
         }
     }
 }
@@ -704,6 +777,18 @@ class SenshinCallActivity : ComponentActivity() {
                                     CallAction(if (SenshinCallUi.muted) "Micro actif" else "Muet", "♩", if (SenshinCallUi.muted) PhoneGreen else PhonePanel) { service?.toggleMute() }
                                     CallAction(if (SenshinCallUi.speaker) "Écouteur" else "HP", "◖", if (SenshinCallUi.speaker) PhoneGreen else PhonePanel) { service?.toggleSpeaker() }
                                     CallAction(if (state == Call.STATE_HOLDING) "Reprendre" else "Pause", "Ⅱ", PhonePanel) { service?.toggleHold() }
+                                }
+                                if (SenshinCallUi.bluetoothAvailable) {
+                                    Row(
+                                        Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.Center
+                                    ) {
+                                        CallAction(
+                                            if (SenshinCallUi.bluetooth) "Bluetooth actif" else "Bluetooth",
+                                            "BT",
+                                            if (SenshinCallUi.bluetooth) PhoneGreen else PhonePanel
+                                        ) { service?.toggleBluetooth() }
+                                    }
                                 }
                                 Button(
                                     onClick = { keypadVisible = !keypadVisible },

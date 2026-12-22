@@ -10,14 +10,14 @@ Dernière mise à jour : 22 décembre 2026
 - Après chaque changement : lancer le workflow Android, lire les journaux, corriger tout échec, vérifier l'APK et actualiser ce fichier ainsi que le README.
 
 ## Dernière version livrée
-- Version : **1.6.0**
-- `versionCode` : **36**
+- Version : **1.6.1**
+- `versionCode` : **37**
 - Variante de test : `fr.senshin.ia.preview`
 - CI : workflow `.github/workflows/android.yml`, déclenché sur chaque push à `android-native`.
 
 ## Téléphone
 - `SenshinDialerActivity` est le composeur natif Android et accepte ACTION_DIAL avec ou sans numéro initial.
-- `SenshinInCallService` et `SenshinCallActivity` gèrent l'interface d'appel entrant/en cours : répondre, refuser, raccrocher, muet, haut-parleur, pause, durée et DTMF.
+- `SenshinInCallService` et `SenshinCallActivity` gèrent l'interface d'appel entrant/en cours : répondre, refuser, raccrocher, muet, haut-parleur, Bluetooth lorsqu'il est disponible, pause, durée et DTMF. Une notification persistante affiche le contact et le chronomètre, ouvre directement l'écran d'appel, et propose haut-parleur / micro / raccrocher. Elle est republiée lorsqu'elle est supprimée pendant un appel actif.
 - Le nom du correspondant est résolu via ContactsContract PhoneLookup ; le numéro s'affiche dessous.
 - Le composeur donne accès à la recherche et la sélection de contacts par nom et numéro.
 - L'utilisateur doit accorder le rôle Android ROLE_DIALER pour que Senshinia remplace l'écran Téléphone système.
@@ -34,7 +34,7 @@ Dernière mise à jour : 22 décembre 2026
 2. Sur le POCO, définir Senshinia comme application Téléphone par défaut depuis le composeur.
 3. Autoriser Contacts, puis appeler un contact enregistré par nom et vérifier le nom sur le composeur et l'écran d'appel.
 4. Tester « appelle [contact] », attendre la confirmation et répondre uniquement « oui ».
-5. Tester également « non », appels entrants, répondre/refuser/raccrocher, haut-parleur, muet, pause et DTMF.
+5. Tester également « non », appels entrants, répondre/refuser/raccrocher, haut-parleur, Bluetooth si disponible, muet, pause, DTMF et notification d'appel après retour à l'accueil ou suppression.
 6. Si un comportement échoue, noter le modèle, la version Android/HyperOS et le message observé.
 
 ## Continuité

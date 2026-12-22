@@ -7,7 +7,7 @@ Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. I
 ## Reprise
 - Dépôt : https://github.com/casertalino83-sketch/Senshin-ia-
 - Branche : `android-native`
-- Version du chantier : 1.5.9 / versionCode 35
+- Version du chantier : 1.6.1 / versionCode 37
 - Objectif prioritaire : piloter Senshinia entièrement à la voix, téléphone en poche.
 - Journal de référence détaillé : `.senshinia/CHANGE_LOG.md` ; état courant : `PROJECT_STATUS.md` ; feuille de route : `.senshinia/ROADMAP.md`
 - Android : toujours modifier `android-native`, jamais `main`.
@@ -36,7 +36,8 @@ Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. I
 11. Pour le test physique 1.5.9, dire « test appel d'urgence » ou « fais un test d'appel d'urgence ». Senshinia demande « Quel numéro veux-tu appeler pour le test ? » et accepte un contact configuré, un contact du répertoire ou un numéro dicté, y compris le numéro personnel de l'utilisateur. Le test reste armé en mémoire jusqu'au prochain maintien unique de cinq secondes, à une annulation ou à l'arrêt du processus ; il ne survit pas à un redémarrage ou une mise à jour.
 12. Vérifier que le test appelle uniquement le destinataire choisi, envoie un SMS marqué TEST, ne contacte ni le 17 ni le 114, et se désarme après le premier maintien. Pour annuler, dire « annule le test » ou utiliser le bouton d'annulation dans Paramètres si le test est armé.
 13. Dans Paramètres > Mode urgence, activer Volume + : le bouton doit ouvrir directement la fiche Senshinia si le logiciel constructeur le permet. Sinon suivre Accessibilité > Applications installées > Senshinia — bouton d'urgence > Utiliser le service. Revenir dans Senshinia et toucher « Vérifier l'activation de Volume + ».
-14. **Ne jamais tester en disant « active le mode urgence » : cette commande appelle réellement le 17. Ne pas appeler le 17 ou le 114 pour tester.** Aucun appel réel ni SMS personnel n'a été effectué par l'environnement de développement.
+14. Vérifier les appels 1.6.1 : notification avec contact et chronomètre, tap pour revenir à l'écran d'appel, commandes haut-parleur / micro / raccrocher, et réapparition après suppression pendant un appel. Tester Bluetooth uniquement quand Android expose cette route.
+15. **Ne jamais tester en disant « active le mode urgence » : cette commande appelle réellement le 17. Ne pas appeler le 17 ou le 114 pour tester.** Aucun appel réel ni SMS personnel n'a été effectué par l'environnement de développement.
 
 ## Règles de livraison
 - Vérifier le head exact avant chaque modification.

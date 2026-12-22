@@ -16,6 +16,27 @@ Ce journal est la trace de référence des modifications techniques. Après chaq
 
 Le dépôt GitHub est public. Ce journal n'est pas secret et ne doit contenir aucune clé, mot de passe, numéro personnel, note opérationnelle réelle ni donnée sensible. Il est hors du source-set Android et n'est pas embarqué dans l'APK.
 
+## Version 1.6.1 — fiabilisation des appels en arrière-plan
+
+### Demande et diagnostic
+- Garder un accès immédiat à l'appel quand l'utilisateur quitte l'écran Senshinia.
+- Rendre l'état du correspondant et la durée visibles dans la notification, avec les commandes principales.
+- Le comportement 1.6.0 publiait une notification persistante, mais ne la republiait pas explicitement après suppression et ne proposait pas de route Bluetooth dédiée dans l'écran d'appel.
+
+### Modifications
+- `PhoneCallSupport.kt` : ajout d'une action de restauration via `deleteIntent`, visibilité publique de la notification (selon les réglages de confidentialité du système), et republier la notification quand l'action de suppression est reçue.
+- `PhoneCallSupport.kt` : notification liée à un service de premier plan de type `phoneCall` uniquement lorsque l'application détient réellement le rôle Téléphone par défaut ; sinon, retour à une notification standard.
+- `PhoneCallSupport.kt` : détection de la route Bluetooth, état réactif et bouton Bluetooth dans l'écran d'appel ; conservation des boutons muet, haut-parleur, pause, clavier et raccrochage.
+- `AndroidManifest.xml` : déclaration de la permission `FOREGROUND_SERVICE_PHONE_CALL` et du type de service correspondant.
+- `app/build.gradle.kts` : version 1.6.1 / versionCode 37.
+- `README.md`, `PROJECT_STATUS.md`, `.senshinia/CONTINUITY.md` : mise à jour des instructions et des limites.
+
+### Vérifications et limites
+- La notification peut nécessiter l'autorisation Android des notifications.
+- Le service de premier plan de type téléphone n'est utilisé que si Senshinia est réellement sélectionnée comme application Téléphone par défaut ; Android réserve ce type au rôle Téléphone ou à `MANAGE_OWN_CALLS`.
+- La compilation CI et la présence de l'APK restent à vérifier après ce commit.
+- Essais réels encore nécessaires sur le POCO / HyperOS : appel actif, retour à l'écran d'accueil, notification, commandes, Bluetooth, refus/suppression et réapparition.
+
 ## Version 1.5.0 — socle assistant personnel
 
 ### Fonctions ajoutées
