@@ -10,6 +10,7 @@ import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioManager
 import android.media.session.MediaSession
+import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.Build
 import android.os.Handler
@@ -53,6 +54,9 @@ class HeadsetButtonService : Service() {
 
     private val handler = Handler(Looper.getMainLooper())
     private var mediaSession: MediaSession? = null
+    private var activeSessionsListener: MediaSessionManager.OnActiveSessionsChangedListener? = null
+    private val priorityAdjustedForPackages = mutableSetOf<String>()
+    private var forwardingSingleTap = false
     private var pendingSingleTap: Runnable? = null
     private var lastWakeAt = 0L
     private var headsetHoldDownTime = 0L
@@ -214,7 +218,74 @@ class HeadsetButtonService : Service() {
         )
         session.isActive = true
         mediaSession = session
+        registerSessionPriorityMonitor()
         Log.i(TAG, "Session écouteurs active, indépendante du mot de réveil.")
+    }
+
+    /**
+     * Spotify or another player can become the newest media session after Senshinia
+     * starts. When a new external session begins playback, re-promote Senshinia's
+     * button listener once for that player so raw DOWN/UP events (and their hold
+     * duration) have a chance to reach this service. A single tap is still forwarded
+     * to the player below. Some headset firmware bypasses Android media sessions;
+     * that case remains visible in the diagnostic and cannot be fixed by app code.
+     */
+    private fun registerSessionPriorityMonitor() {
+        val manager = getSystemService(MediaSessionManager::class.java) ?: return
+        val listenerComponent = ComponentName(this, SenshinMediaNotificationListener::class.java)
+        val listener = MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
+            if (serviceDestroyed || forwardingSingleTap) return@OnActiveSessionsChangedListener
+            val sessions = controllers.orEmpty()
+            val activeExternalPlayers = sessions
+                .filter { it.packageName != packageName }
+                .filter {
+                    it.playbackState?.state == PlaybackState.STATE_PLAYING ||
+                        it.playbackState?.state == PlaybackState.STATE_BUFFERING
+                }
+                .map { it.packageName }
+                .toSet()
+            priorityAdjustedForPackages.retainAll(activeExternalPlayers)
+            val ownIndex = sessions.indexOfFirst {
+                it.packageName == packageName && it.tag == "SenshiniaHeadsetButtons"
+            }
+            val newlyActivePlayers = activeExternalPlayers - priorityAdjustedForPackages
+            if (newlyActivePlayers.isNotEmpty()) {
+                priorityAdjustedForPackages.addAll(newlyActivePlayers)
+                promoteHeadsetSession()
+            } else if (activeExternalPlayers.isNotEmpty() && ownIndex < 0) {
+                Log.w(TAG, "Session Senshinia absente de la liste des sessions média actives.")
+            }
+        }
+        try {
+            manager.addOnActiveSessionsChangedListener(listener, listenerComponent, handler)
+            activeSessionsListener = listener
+            // Also handle a player that was already running before this service started.
+            val current = manager.getActiveSessions(listenerComponent)
+            if (current.any {
+                    it.packageName != packageName &&
+                        (it.playbackState?.state == PlaybackState.STATE_PLAYING ||
+                            it.playbackState?.state == PlaybackState.STATE_BUFFERING)
+                }
+            ) {
+                promoteHeadsetSession()
+            }
+        } catch (error: SecurityException) {
+            Log.w(TAG, "L'accès aux sessions média est requis pour donner la priorité au bouton des écouteurs.", error)
+        } catch (error: Exception) {
+            Log.w(TAG, "Surveillance des sessions média indisponible.", error)
+        }
+    }
+
+    private fun promoteHeadsetSession() {
+        if (forwardingSingleTap || serviceDestroyed) return
+        val session = mediaSession ?: return
+        try {
+            session.isActive = false
+            session.isActive = true
+            Log.i(TAG, "Session Senshinia repassée prioritaire après l'activation d'un lecteur média.")
+        } catch (error: Exception) {
+            Log.w(TAG, "Impossible de réactiver la session écouteurs Senshinia.", error)
+        }
     }
 
     private fun isEmergencyHoldKey(keyCode: Int): Boolean =
@@ -309,6 +380,7 @@ class HeadsetButtonService : Service() {
 
     private fun forwardSingleTap(keyCode: Int) {
         val session = mediaSession ?: return
+        forwardingSingleTap = true
         try {
             session.isActive = false
             val audioManager = getSystemService(AudioManager::class.java)
@@ -340,6 +412,7 @@ class HeadsetButtonService : Service() {
                             .build()
                     )
                 }
+                forwardingSingleTap = false
             }, 250L)
         }
     }
@@ -428,11 +501,21 @@ class HeadsetButtonService : Service() {
         serviceDestroyed = true
         cancelPendingSingleTap()
         cancelEmergencyHold()
+        activeSessionsListener?.let { listener ->
+            try {
+                getSystemService(MediaSessionManager::class.java)
+                    ?.removeOnActiveSessionsChangedListener(listener)
+            } catch (error: Exception) {
+                Log.w(TAG, "Impossible de retirer l'écouteur des sessions média.", error)
+            }
+        }
+        activeSessionsListener = null
         mediaSession?.let {
             try { it.isActive = false } catch (_: Exception) {}
             try { it.release() } catch (_: Exception) {}
         }
         mediaSession = null
+        forwardingSingleTap = false
         super.onDestroy()
     }
 }

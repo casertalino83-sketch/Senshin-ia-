@@ -73,7 +73,10 @@ internal object EmergencySupport {
     private const val PENDING_ANNOUNCEMENT = "emergency_pending_announcement"
     private const val PENDING_ANNOUNCEMENT_AT = "emergency_pending_announcement_at"
     private const val PENDING_ANNOUNCEMENT_TTL_MS = 90_000L
-    private const val CHANNEL_ID = "senshin_emergency_status_v2"
+    // Android notification channels are immutable after creation. Version 3 lets
+    // Senshinia repair a previously silent channel while migrating any custom URI.
+    private const val CHANNEL_ID = "senshin_emergency_status_v3"
+    private const val PREVIOUS_CHANNEL_ID = "senshin_emergency_status_v2"
     private const val LEGACY_CHANNEL_ID = "senshin_emergency_status"
     private const val NOTIFICATION_ID = 2790
     private const val DUPLICATE_GUARD_MS = 30_000L
@@ -153,6 +156,45 @@ internal object EmergencySupport {
     fun isOneShotPhysicalTestArmed(): Boolean = armedPhysicalTest != null
 
     fun oneShotPhysicalTestLabel(): String? = armedPhysicalTest?.label
+
+    /**
+     * Posts a notification on the exact channel used for emergency/test alerts.
+     * Returns false when Android currently blocks app notifications.
+     */
+    fun testNotificationSound(context: Context): Boolean {
+        val manager = context.getSystemService(NotificationManager::class.java)
+        if (!manager.areNotificationsEnabled()) return false
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) return false
+        notify(
+            context,
+            "Test sonore Senshinia",
+            "Ceci est une notification de vérification. Si tu n'entends aucun son, règle la sonnerie du canal dans Android."
+        )
+        return true
+    }
+
+    /** Opens the Android channel settings, where the user controls its actual sound. */
+    fun openEmergencyNotificationSettings(context: Context): Boolean {
+        return try {
+            val manager = context.getSystemService(NotificationManager::class.java)
+            ensureNotificationChannel(context, manager)
+            val intent = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                Intent(Settings.ACTION_CHANNEL_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+                    .putExtra(Settings.EXTRA_CHANNEL_ID, CHANNEL_ID)
+            } else {
+                Intent(Settings.ACTION_APP_NOTIFICATION_SETTINGS)
+                    .putExtra(Settings.EXTRA_APP_PACKAGE, context.packageName)
+            }
+            context.startActivity(intent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            true
+        } catch (error: Exception) {
+            Log.e(TAG, "Impossible d'ouvrir les réglages de son des notifications.", error)
+            false
+        }
+    }
 
     @Synchronized
     private fun consumeOneShotPhysicalTest(): ArmedPhysicalTest? {
@@ -489,27 +531,37 @@ internal object EmergencySupport {
         }
     }
 
+    private fun ensureNotificationChannel(context: Context, manager: NotificationManager) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O ||
+            manager.getNotificationChannel(CHANNEL_ID) != null
+        ) return
+
+        // Channel sound is immutable once created. Carry over the old custom URI
+        // whenever it exists; if the old channel was silent, restore Android's
+        // normal notification sound so the user can then choose a custom tone.
+        val previousChannel = manager.getNotificationChannel(PREVIOUS_CHANNEL_ID)
+            ?: manager.getNotificationChannel(LEGACY_CHANNEL_ID)
+        val notificationSound = previousChannel?.sound
+            ?: android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION)
+            ?: Settings.System.DEFAULT_NOTIFICATION_URI
+        val audioAttributes = android.media.AudioAttributes.Builder()
+            .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION)
+            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+            .build()
+        manager.createNotificationChannel(
+            NotificationChannel(CHANNEL_ID, "Urgences Senshinia", NotificationManager.IMPORTANCE_HIGH).apply {
+                description = "Alertes et résultats des tests physiques Senshinia."
+                setSound(notificationSound, audioAttributes)
+                enableVibration(true)
+                vibrationPattern = longArrayOf(0, 250, 150, 250, 150, 250)
+            }
+        )
+    }
+
     private fun notify(context: Context, title: String, text: String) {
         try {
             val manager = context.getSystemService(NotificationManager::class.java)
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager.getNotificationChannel(CHANNEL_ID) == null) {
-                val previousChannel = manager.getNotificationChannel(LEGACY_CHANNEL_ID)
-                val notificationSound = previousChannel?.sound
-                    ?: android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION)
-                    ?: Settings.System.DEFAULT_NOTIFICATION_URI
-                val audioAttributes = android.media.AudioAttributes.Builder()
-                    .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION)
-                    .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
-                    .build()
-                manager.createNotificationChannel(
-                    NotificationChannel(CHANNEL_ID, "Urgences Senshinia", NotificationManager.IMPORTANCE_HIGH).apply {
-                        description = "Alertes et résultats des tests physiques Senshinia."
-                        setSound(notificationSound, audioAttributes)
-                        enableVibration(true)
-                        vibrationPattern = longArrayOf(0, 250, 150, 250, 150, 250)
-                    }
-                )
-            }
+            ensureNotificationChannel(context, manager)
             val open = PendingIntent.getActivity(
                 context, NOTIFICATION_ID,
                 Intent(context, MainActivity::class.java).apply {
@@ -524,6 +576,8 @@ internal object EmergencySupport {
                 .setContentText(text)
                 .setCategory(NotificationCompat.CATEGORY_ALARM)
                 .setPriority(NotificationCompat.PRIORITY_MAX)
+                .setOnlyAlertOnce(false)
+                .setSilent(false)
                 .setAutoCancel(true)
                 .setContentIntent(open)
                 .build()
@@ -696,6 +750,32 @@ internal fun EmergencySettingsCard(context: Context) {
                 color = if (EmergencySupport.isEmergencyKeyServiceEnabled(context)) Color(0xFF42C982) else Color(0xFFFFC46B),
                 style = MaterialTheme.typography.bodySmall
             )
+
+            Text(
+                "Son des alertes : Android gère le son au niveau du canal de notification. Utilise le test sonore puis choisis ta sonnerie dans les réglages du canal si nécessaire.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall
+            )
+            OutlinedButton(
+                onClick = {
+                    status = if (EmergencySupport.testNotificationSound(context)) {
+                        "Notification de test envoyée sur le canal des urgences. Vérifie le son, pas seulement la vibration."
+                    } else {
+                        "Les notifications Senshinia sont bloquées par Android. Autorise-les dans les réglages de l'application."
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Tester le son de notification") }
+            OutlinedButton(
+                onClick = {
+                    status = if (EmergencySupport.openEmergencyNotificationSettings(context)) {
+                        "Réglages Android du canal Urgences Senshinia ouverts. Active le son et sélectionne ta sonnerie."
+                    } else {
+                        "Impossible d'ouvrir les réglages du canal. Ouvre manuellement les notifications de Senshinia dans Android."
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Configurer la sonnerie dans Android") }
 
             Text(
                 "Diagnostic Bluetooth : " + headsetDiagnostics,

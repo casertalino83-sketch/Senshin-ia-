@@ -699,14 +699,19 @@ private fun SenshinScreen(context: Context) {
             normalizedQuestion.contains("test urgence") ||
             normalizedQuestion.contains("test d urgence") ||
             normalizedQuestion.contains("test physique")
+        val disarmVerbs = listOf("desactive", "desarmer", "annule", "arrete", "stoppe", "coupe")
+        val directDisarmRequest = disarmVerbs.any { verb ->
+            normalizedQuestion.startsWith(verb) ||
+                normalizedQuestion.startsWith("s il te plait $verb") ||
+                normalizedQuestion.startsWith("svp $verb")
+        }
+        val politeDisarmRequest = disarmVerbs.any { verb ->
+            normalizedQuestion.contains("peux tu $verb") ||
+                normalizedQuestion.contains("tu peux $verb") ||
+                normalizedQuestion.contains("je veux $verb")
+        }
         val asksEmergencyTestDisarm = mentionsEmergencyTestState &&
-            !normalizedQuestion.contains("est ce que") &&
-            !normalizedQuestion.contains("dis moi si") &&
-            !normalizedQuestion.contains("savoir si") &&
-            !normalizedQuestion.contains("verifie si") &&
-            listOf("desactive", "desarmer", "annule", "arrete", "stoppe", "coupe").any {
-                normalizedQuestion.contains(it)
-            }
+            (directDisarmRequest || politeDisarmRequest)
         if (asksEmergencyTestDisarm) {
             val wasArmed = EmergencySupport.isOneShotPhysicalTestArmed()
             val wasWaitingForRecipient = awaitingEmergencyTestRecipient
