@@ -53,6 +53,7 @@ import java.util.Date
 import java.util.Locale
 import java.util.concurrent.TimeUnit
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.delay
 import java.security.KeyStore
 import javax.crypto.Cipher
 import javax.crypto.KeyGenerator
@@ -92,7 +93,7 @@ private data class QuickTask(val id: Long, val label: String, val createdAt: Lon
 private data class PendingCall(val number: String, val label: String, val emergency: Boolean)
 private data class ChatMessage(val fromUser: Boolean, val text: String)
 private enum class SenshinTab(val title: String, val symbol: String) {
-    HOME("Accueil", "⌂"), NOTES("Notes", "▤"), TOOLS("Paramètres", "⚙")
+    HOME("Accueil", "⌂"), ROUNDS("Rondes", "◷"), NOTES("Notes", "▤"), TOOLS("Paramètres", "⚙")
 }
 
 class MainActivity : ComponentActivity() {
@@ -184,9 +185,12 @@ private fun SenshinScreen(context: Context) {
     var selectedTab by remember((context as? MainActivity)?.dialerPageRequested, (context as? MainActivity)?.incomingDialNumber) {
         mutableStateOf(if ((context as? MainActivity)?.dialerPageRequested == true) SenshinTab.TOOLS else SenshinTab.HOME)
     }
-    var interval by remember { mutableIntStateOf(prefs.getInt(KEY_INTERVAL, 90)) }
+    var interval by remember { mutableIntStateOf(prefs.getInt(KEY_INTERVAL, 60)) }
     var advance by remember { mutableIntStateOf(prefs.getInt(KEY_ADVANCE, 0)) }
     var active by remember { mutableStateOf(prefs.getBoolean(KEY_ACTIVE, false)) }
+    var roundStartMinute by remember { mutableIntStateOf(prefs.getInt(KEY_ROUND_START_MINUTE, 8 * 60)) }
+    var roundEndMinute by remember { mutableIntStateOf(prefs.getInt(KEY_ROUND_END_MINUTE, 20 * 60)) }
+    var nextRoundTarget by remember { mutableLongStateOf(prefs.getLong(KEY_NEXT_TARGET, 0L)) }
     var status by remember { mutableStateOf(if (active) "Rappels de ronde activés" else "Prêt") }
     var custom by remember(interval) { mutableStateOf(interval.toString()) }
     var wakeWordEnabled by remember { mutableStateOf(prefs.getBoolean(KEY_WAKE_ENABLED, false)) }
@@ -199,6 +203,11 @@ private fun SenshinScreen(context: Context) {
     LaunchedEffect(resumeCounter) {
         restoreRoundAlarm(context)
         active = prefs.getBoolean(KEY_ACTIVE, false)
+        interval = prefs.getInt(KEY_INTERVAL, 60)
+        advance = prefs.getInt(KEY_ADVANCE, 0)
+        roundStartMinute = prefs.getInt(KEY_ROUND_START_MINUTE, 8 * 60).coerceIn(0, 1439)
+        roundEndMinute = prefs.getInt(KEY_ROUND_END_MINUTE, 20 * 60).coerceIn(0, 1439)
+        nextRoundTarget = prefs.getLong(KEY_NEXT_TARGET, 0L)
         val exactAlarmManager = context.getSystemService(AlarmManager::class.java)
         if (prefs.getBoolean(KEY_ACTIVE, false) &&
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
@@ -230,6 +239,19 @@ private fun SenshinScreen(context: Context) {
             savedWakeEnabled -> {
                 context.stopService(Intent(context, WakeWordService::class.java))
                 status = "Pour réveiller Senshin écran verrouillé, sélectionne Senshinia comme assistant Android et autorise le microphone."
+            }
+        }
+    }
+    LaunchedEffect(selectedTab) {
+        if (selectedTab == SenshinTab.ROUNDS) {
+            while (true) {
+                active = prefs.getBoolean(KEY_ACTIVE, false)
+                interval = prefs.getInt(KEY_INTERVAL, 60)
+                advance = prefs.getInt(KEY_ADVANCE, 0)
+                roundStartMinute = prefs.getInt(KEY_ROUND_START_MINUTE, 8 * 60).coerceIn(0, 1439)
+                roundEndMinute = prefs.getInt(KEY_ROUND_END_MINUTE, 20 * 60).coerceIn(0, 1439)
+                nextRoundTarget = prefs.getLong(KEY_NEXT_TARGET, 0L)
+                delay(5_000L)
             }
         }
     }
@@ -496,6 +518,8 @@ private fun SenshinScreen(context: Context) {
 
     fun startWindowedRounds(roundInterval: Int, startMinute: Int, endMinute: Int) {
         interval = roundInterval
+        roundStartMinute = startMinute
+        roundEndMinute = endMinute
         if (!prefs.getBoolean(KEY_ADVANCE_EXPLICIT, false)) advance = 0
         if (advance >= interval) advance = (interval - 1).coerceAtLeast(0)
         cancelAlarm(context)
@@ -511,12 +535,11 @@ private fun SenshinScreen(context: Context) {
         val firstTarget = scheduleFirstWindowedRound(context, interval, advance, startMinute, endMinute)
         if (firstTarget == null) {
             active = false
+            nextRoundTarget = 0L
             prefs.edit()
                 .putBoolean(KEY_ACTIVE, false)
-                .putBoolean(KEY_ROUND_WINDOW_ENABLED, false)
+                .putBoolean(KEY_ROUND_WINDOW_ENABLED, true)
                 .remove(KEY_NEXT_TARGET)
-                .remove(KEY_ROUND_START_MINUTE)
-                .remove(KEY_ROUND_END_MINUTE)
                 .apply()
             status = "Cette plage de service est déjà terminée aujourd'hui. Lance les rappels avant l'heure de fin ou indique une autre plage."
             chat.add(ChatMessage(false, status))
@@ -524,6 +547,7 @@ private fun SenshinScreen(context: Context) {
             return
         }
         active = true
+        nextRoundTarget = firstTarget
         prefs.edit().putBoolean(KEY_ACTIVE, true).apply()
         val startText = formatDayMinute(startMinute)
         val endText = formatDayMinute(endMinute)
@@ -554,11 +578,10 @@ private fun SenshinScreen(context: Context) {
     fun stopRounds() {
         cancelAlarm(context)
         active = false
+        nextRoundTarget = 0L
         prefs.edit().putBoolean(KEY_ACTIVE, false)
-            .putBoolean(KEY_ROUND_WINDOW_ENABLED, false)
+            .putBoolean(KEY_ROUND_WINDOW_ENABLED, true)
             .remove(KEY_NEXT_TARGET)
-            .remove(KEY_ROUND_START_MINUTE)
-            .remove(KEY_ROUND_END_MINUTE)
             .apply()
         status = "Rappels de ronde arrêtés."
         chat.add(ChatMessage(false, status))
@@ -682,7 +705,7 @@ private fun SenshinScreen(context: Context) {
             awaitingEmergencyTestRecipient = !armed
             voiceSessionActive = !armed
             status = if (armed) {
-                "Test prêt pour $targetLabel. Le prochain maintien de cinq secondes sur Volume plus ou sur le bouton pause des écouteurs appellera uniquement ce numéro et lui enverra un SMS de test. Le test s'effacera après ce geste. Aucun secours ne sera contacté. Pour annuler, dis « annule le test »."
+                "Test prêt pour $targetLabel. Le prochain maintien de cinq secondes sur Volume + du téléphone appellera uniquement ce numéro et lui enverra un SMS de test. Le test s'effacera après ce geste. Les écouteurs ne déclenchent plus le mode urgence. Aucun secours ne sera contacté. Pour annuler, dis « annule le test »."
             } else {
                 "Je n'ai pas armé le test. Le numéro doit être un numéro personnel valide, jamais un numéro de secours. Choisis un autre contact ou dicte un autre numéro."
             }
@@ -1826,6 +1849,17 @@ private fun SenshinScreen(context: Context) {
                     microphoneManuallyDisabled = microphoneManuallyDisabled,
                     status = status
                 )
+                SenshinTab.ROUNDS -> RoundsDashboard(
+                    modifier = Modifier.padding(innerPadding),
+                    active = active,
+                    interval = interval,
+                    startMinute = roundStartMinute,
+                    endMinute = roundEndMinute,
+                    nextRoundTarget = nextRoundTarget,
+                    advanceMinutes = advance,
+                    onStart = { every, from, to -> startWindowedRounds(every, from, to) },
+                    onStop = { stopRounds() }
+                )
                 SenshinTab.NOTES -> NotesPage(
                     modifier = Modifier.padding(innerPadding),
                     notes = notes,
@@ -1930,9 +1964,9 @@ private fun HomePage(
             )
     ) {
         Column(
-            Modifier.fillMaxSize().padding(horizontal = 22.dp, vertical = 18.dp),
+            Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 18.dp),
             horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.SpaceBetween
+            verticalArrangement = Arrangement.spacedBy(20.dp)
         ) {
             Column(horizontalAlignment = Alignment.CenterHorizontally) {
                 Text(
@@ -1958,7 +1992,8 @@ private fun HomePage(
                 Box(
                     Modifier
                         .size(218.dp)
-                        .border(1.dp, accent.copy(alpha = 0.28f), CircleShape)
+                        .background(Brush.radialGradient(listOf(Color(0xFF3B1A2A), Color(0xFF1B1A27), Color(0xFF0B111C))), CircleShape)
+                        .border(1.dp, accent.copy(alpha = 0.42f), CircleShape)
                         .clickable(onClick = onToggleVoice),
                     contentAlignment = Alignment.Center
                 ) {
@@ -2004,7 +2039,7 @@ private fun HomePage(
                     colors = CardDefaults.cardColors(containerColor = Color(0xFF141D2A)),
                     shape = RoundedCornerShape(18.dp)
                 ) {
-                    Column(Modifier.padding(horizontal = 16.dp, vertical = 13.dp)) {
+                    Column(Modifier.fillMaxWidth().heightIn(max = 112.dp).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 13.dp)) {
                         Text(
                             "ÉTAT",
                             color = accent,
@@ -2015,8 +2050,7 @@ private fun HomePage(
                         Text(
                             status,
                             color = Color(0xFFE7ECF4),
-                            fontSize = 13.sp,
-                            maxLines = 2
+                            fontSize = 13.sp
                         )
                     }
                 }
@@ -2025,19 +2059,18 @@ private fun HomePage(
                     colors = CardDefaults.cardColors(containerColor = Color(0xFF101722)),
                     shape = RoundedCornerShape(18.dp)
                 ) {
-                    Column(Modifier.padding(horizontal = 16.dp, vertical = 13.dp)) {
+                    Column(Modifier.fillMaxWidth().heightIn(max = 168.dp).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 13.dp)) {
                         Text(
-                            "SENSHIN",
+                            "RÉPONSE DE SENSHIN",
                             color = Color(0xFF8492A6),
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
                             letterSpacing = 2.sp
                         )
                         Text(
-                            assistantSpeech,
+                            assistantSpeech.ifBlank { "Les réponses de Senshinia apparaîtront ici." },
                             color = Color.White,
-                            fontSize = 15.sp,
-                            maxLines = 3
+                            fontSize = 15.sp
                         )
                     }
                 }
@@ -2098,6 +2131,92 @@ private fun SenshinEyeMark(
             )
         )
     }
+}
+
+
+@Composable
+private fun RoundsDashboard(
+    modifier: Modifier,
+    active: Boolean,
+    interval: Int,
+    startMinute: Int,
+    endMinute: Int,
+    nextRoundTarget: Long,
+    advanceMinutes: Int,
+    onStart: (Int, Int, Int) -> Unit,
+    onStop: () -> Unit
+) {
+    var intervalText by remember(interval) { mutableStateOf(interval.toString()) }
+    var startText by remember(startMinute) { mutableStateOf(formatDayMinute(startMinute)) }
+    var endText by remember(endMinute) { mutableStateOf(formatDayMinute(endMinute)) }
+    var validation by remember { mutableStateOf("") }
+    Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+        Text("PLANNING DE RONDES", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
+        Text("État du planning, horaires et prochaine alerte.", color = Color(0xFF9CA9BA), fontSize = 13.sp)
+        Card(Modifier.fillMaxWidth().border(1.dp, Color(0xFF304156), RoundedCornerShape(22.dp)), colors = CardDefaults.cardColors(containerColor = Color(0xFF141F2D)), shape = RoundedCornerShape(22.dp)) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Text("ÉTAT DU PLANNING", color = Color(0xFF9CAFC5), fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp)
+                    Surface(color = if (active) Color(0xFF173E35) else Color(0xFF343744), shape = RoundedCornerShape(50)) {
+                        Text(if (active) "ACTIF" else "ARRÊTÉ", Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                            color = if (active) Color(0xFF6DE0A6) else Color(0xFFCFD5DF), fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                    }
+                }
+                Text(if (active) "Les rappels sont programmés pour cette plage." else "Aucun rappel de ronde n'est actuellement actif.", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                Text("\${formatDayMinute(startMinute)} → \${formatDayMinute(endMinute)}", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                Text("Toutes les $interval minutes", color = Color(0xFF75C9FF), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
+                if (active && nextRoundTarget > 0L) {
+                    val nextText = SimpleDateFormat("HH:mm", Locale.FRANCE).format(Date(nextRoundTarget))
+                    Text("Prochaine ronde : $nextText", color = Color(0xFF77D7B0), fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                } else Text("Le planning enregistré reste visible même lorsqu'il est arrêté.", color = Color(0xFF9CA9BA), fontSize = 12.sp)
+                if (advanceMinutes > 0) Text("Alerte $advanceMinutes min avant (sauf la dernière).", color = Color(0xFF9CA9BA), fontSize = 11.sp)
+            }
+        }
+        Card(Modifier.fillMaxWidth().border(1.dp, Color(0xFF26384B), RoundedCornerShape(22.dp)), colors = CardDefaults.cardColors(containerColor = Color(0xFF101A27)), shape = RoundedCornerShape(22.dp)) {
+            Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                Text("CONFIGURATION", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+                Text("Exemple proposé : 08:00–20:00, toutes les 60 minutes.", color = Color(0xFF9CA9BA), fontSize = 12.sp)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                    OutlinedTextField(value = startText, onValueChange = { startText = it.filter { ch -> ch.isDigit() || ch == ':' }.take(5); validation = "" },
+                        modifier = Modifier.weight(1f), label = { Text("Début · HH:mm") }, singleLine = true, enabled = !active)
+                    OutlinedTextField(value = endText, onValueChange = { endText = it.filter { ch -> ch.isDigit() || ch == ':' }.take(5); validation = "" },
+                        modifier = Modifier.weight(1f), label = { Text("Fin · HH:mm") }, singleLine = true, enabled = !active)
+                }
+                OutlinedTextField(value = intervalText, onValueChange = { intervalText = it.filter(Char::isDigit).take(4); validation = "" },
+                    modifier = Modifier.fillMaxWidth(), label = { Text("Intervalle en minutes") }, singleLine = true, enabled = !active)
+                if (validation.isNotBlank()) Text(validation, color = Color(0xFFFF8B96), fontSize = 12.sp)
+                if (active) {
+                    Button(onClick = onStop, modifier = Modifier.fillMaxWidth().height(52.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF9B3447), contentColor = Color.White), shape = RoundedCornerShape(16.dp)) {
+                        Text("ARRÊTER LES RONDES", fontWeight = FontWeight.Bold)
+                    }
+                } else {
+                    Button(onClick = {
+                        val every = intervalText.toIntOrNull()
+                        val from = parseRoundClock(startText)
+                        val to = parseRoundClock(endText)
+                        when {
+                            every == null || every !in 1..1440 -> validation = "L'intervalle doit être entre 1 et 1 440 minutes."
+                            from == null || to == null -> validation = "Saisis les horaires au format HH:mm."
+                            from == to -> validation = "Les heures de début et de fin doivent être différentes."
+                            else -> { validation = ""; onStart(every, from, to) }
+                        }
+                    }, modifier = Modifier.fillMaxWidth().height(52.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF1F9D78), contentColor = Color.White), shape = RoundedCornerShape(16.dp)) {
+                        Text("ACTIVER MANUELLEMENT", fontWeight = FontWeight.Bold)
+                    }
+                }
+                Text("Une seule plage de service est programmée. Les rappels s'arrêtent à l'heure de fin et ne redémarrent pas le lendemain.", color = Color(0xFF8293A8), fontSize = 11.sp)
+            }
+        }
+    }
+}
+private fun parseRoundClock(value: String): Int? {
+    val match = Regex("""^(\d{1,2}):(\d{2})$""").matchEntire(value.trim()) ?: return null
+    val hour = match.groupValues[1].toIntOrNull() ?: return null
+    val minute = match.groupValues[2].toIntOrNull() ?: return null
+    if (hour !in 0..23 || minute !in 0..59) return null
+    return hour * 60 + minute
 }
 
 @Composable
@@ -2971,12 +3090,11 @@ private fun nextRoundTargetAfter(
 }
 
 private fun finishWindowedRoundSchedule(context: Context, prefs: android.content.SharedPreferences) {
+    // Stop this shift while retaining its saved hours for the next manual activation.
     prefs.edit()
         .putBoolean(KEY_ACTIVE, false)
-        .putBoolean(KEY_ROUND_WINDOW_ENABLED, false)
+        .putBoolean(KEY_ROUND_WINDOW_ENABLED, true)
         .remove(KEY_NEXT_TARGET)
-        .remove(KEY_ROUND_START_MINUTE)
-        .remove(KEY_ROUND_END_MINUTE)
         .apply()
     cancelAlarm(context)
 }
