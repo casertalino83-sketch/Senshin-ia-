@@ -73,9 +73,9 @@ Au début de chaque fichier source important modifié, conserver un court commen
 Dernière mise à jour : 22 décembre 2026.
 ## Fichiers source centraux
 
-- `HeadsetButtonService.kt` — session média Bluetooth, double-clic, réception des KeyEvent et mesure du maintien.
-- `EmergencySupport.kt` — mode urgence, test ponctuel à usage unique, SMS/appels et diagnostic du dernier événement écouteurs.
-- `EmergencyKeyAccessibilityService.kt` — maintien de Volume + du téléphone.
+- `HeadsetButtonService.kt` — session média Bluetooth, appuis courts/double-appui pour ouvrir Senshin ; aucun maintien casque d'urgence.
+- `EmergencySupport.kt` — appel au 17, SMS 114/contacts en urgence silencieuse, test ponctuel à usage unique et historique des signaux physiques téléphone/écouteurs.
+- `EmergencyKeyAccessibilityService.kt` — seul raccourci d'urgence physique pris en charge : Volume + du téléphone pendant cinq secondes.
 - `WakeWordService.kt` et `WakeWordModel.kt` — veille micro locale et détection « Senshin ».
 - `MainActivity.kt` — commandes vocales, réglages et interfaces principales.
 
