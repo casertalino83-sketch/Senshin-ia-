@@ -2,7 +2,7 @@
 
 ## Version
 
-- Version de travail : **1.7.6**
+- Version de travail : **1.7.7**
 - Application de test : `fr.senshin.ia.preview`
 - Nom affiché sous l'icône : **Senshinia**
 - Application de diffusion : `fr.senshin.ia`
@@ -383,3 +383,15 @@ Voir `.senshinia/ROADMAP.md` pour les fonctions proposées (Spotify, GPS, agenda
 - Le service écouteurs surveille les sessions média Android et tente de remettre la session Senshinia en priorité lorsqu'un lecteur externe démarre. Les appuis courts restent transmis au lecteur. Le maintien d'urgence reste à **2 secondes**.
 - Limite Bluetooth : cette amélioration ne peut pas fabriquer un événement de maintien si les écouteurs/leur firmware ne transmettent qu'un callback onPause() ou onPlay() sans durée. Le diagnostic Bluetooth doit être consulté sur le téléphone réel.
 - Le son de notification, le comportement Bluetooth et l'arrêt/reprise manuelle de la musique doivent être confirmés sur le POCO et les écouteurs utilisés. La compilation CI ne remplace pas ces essais matériels.
+
+## Version 1.7.7 — musique et boutons des écouteurs
+
+- Version de travail : **1.7.7** (versionCode 45), variante preview `fr.senshin.ia.preview`.
+- Musique pendant la voix : après la fin ou l'interruption d'une réponse TTS, Senshinia demande à nouveau la pause et vérifie plusieurs fois dans les 1,6 secondes suivantes. Cela couvre les lecteurs qui reprennent automatiquement après une perte temporaire de focus audio.
+- Les vérifications de pause différées sont annulées lorsqu'une commande musicale explicite est émise. Une demande « reprends la musique » ne doit donc pas être annulée par la fin de la réponse qui l'annonce.
+- La pause est idempotente : si une session média externe est déjà en pause, Senshinia n'envoie pas de touche MEDIA_PAUSE globale susceptible d'être interprétée comme une bascule lecture/pause.
+- Sans accès aux notifications, les commandes média générales utilisent une touche Android envoyée au lecteur actif ; l'identification précise de Spotify et le titre du morceau nécessitent l'accès aux notifications.
+- Écouteurs : surveillance des sessions média et, sur Android 13+, du paquet propriétaire des boutons média. Senshinia tente de reprendre la priorité de réception, puis cède brièvement cette priorité pour transmettre un appui court au lecteur externe.
+- Paramètres > Musique et écouteurs : état de l'accès aux notifications et raccourci vers le réglage Android. Cet accès est nécessaire sur Android standard pour suivre les sessions et le propriétaire des touches média.
+- Seuil du maintien d'urgence des écouteurs conservé à **2 secondes**. Le résultat matériel dépend toujours des événements DOWN/UP transmis par le casque et de la gestion des sessions par Android/HyperOS. La CI ne peut pas valider le casque physique.
+- CI #324 réussie : APK preview compilé et archive vérifiée. Aucune validation physique du POCO/écouteurs n'est revendiquée.

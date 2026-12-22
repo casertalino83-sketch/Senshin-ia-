@@ -10,9 +10,9 @@ Dernière mise à jour : 22 décembre 2026
 - Après chaque changement : lancer le workflow Android, lire les journaux, corriger tout échec, vérifier l'APK et actualiser ce fichier ainsi que le README.
 
 ## Dernière version livrée
-- Version de travail : **1.7.6** (versionCode 44) ; build preview CI #322 réussi le 22 décembre 2026.
-- Dernière version preview compilée et vérifiée : **1.7.6** (APK de test ; essais matériels encore requis)
-- `versionCode` de la version preview : **44**
+- Version de travail : **1.7.7** (versionCode 45) ; build preview CI #324 réussi le 22 décembre 2026.
+- Dernière version preview compilée et vérifiée : **1.7.7** (APK de test ; essais matériels encore requis)
+- `versionCode` de la version preview : **45**
 - Variante de test : `fr.senshin.ia.preview`
 - CI : workflow `.github/workflows/android.yml`, déclenché sur chaque push à `android-native`.
 
@@ -398,3 +398,20 @@ Dernière mise à jour : 22 décembre 2026
 - Artefact : senshin-ia-preview-debug-apk, ID **17504246215**, archive ZIP de **26 511 347 octets**, empreinte SHA-256 a5dcc55eebc63b0cd8d8d00eeb33031c4d76fc43ed7bde4fd8b983c0727e6241.
 - APK extrait : app-debug.apk, **53 954 001 octets**, paquet Android reconnu ; unzip -t de l'archive sans erreur. SHA-256 APK : 98a1a02c1cf13764186ce7ea29d8ddbee4b1a74e003e27e9838356a16bc3e229.
 - Validation matérielle restante sur POCO X7 Pro/HyperOS et écouteurs réels : son du nouveau canal avec sonnerie personnalisée, maintien pause ≥ 2 secondes avec le lecteur actif et écran verrouillé, appui court transmis au lecteur, pause de la musique à chaque démarrage d'écoute, et absence de reprise automatique.
+
+## Version 1.7.7 — musique et priorité des boutons des écouteurs
+- Version : **1.7.7**, versionCode **45**, branche `android-native`.
+- Commit de code : `2d3eebd26d7f95c5e274d5e40e306997b907e0e7`.
+- Fichiers modifiés : `SenshinDeviceActions.kt`, `HeadsetButtonService.kt`, `MainActivity.kt`, `app/build.gradle.kts`.
+- Après la fin ou l'interruption d'une réponse TTS, `MainActivity` demande une nouvelle pause des lecteurs externes puis recontrôle après 350 ms, 900 ms et 1 600 ms. Chaque utterance TTS a un identifiant unique pour ignorer les callbacks anciens.
+- Toute commande musicale explicite invalide les pauses différées. Une commande explicite de lecture après une pause ne doit pas être annulée par les vérifications liées à la réponse vocale.
+- `pauseAllActiveMedia` ne transmet plus MEDIA_PAUSE global lorsqu'une session externe est déjà présente mais à l'arrêt ; la touche MEDIA_PAUSE n'est envoyée en fallback que si Android indique qu'une musique est active.
+- Sans accès aux notifications, les commandes lecture/pause/suivant/précédent utilisent la touche média globale Android. Avec l'accès, elles ciblent la session Spotify ; l'identification du titre reste liée à cet accès.
+- Le service écouteurs surveille les sessions externes et, sur Android 13+, le propriétaire du routage des touches média. Il tente de réactiver sa session lorsqu'un autre lecteur obtient la priorité et la cède brièvement pour transmettre les appuis courts au lecteur externe.
+- Paramètres > Musique et écouteurs : état de l'accès aux notifications Android et bouton pour ouvrir les réglages. L'accès aux notifications est requis pour suivre les sessions et le propriétaire des touches média sur Android standard.
+- Le maintien d'urgence reste à **2 000 ms**. Limites : un casque qui ne transmet pas de durée DOWN/UP ne permet pas de reconnaître de manière fiable un maintien ; HyperOS, le firmware et le modèle d'écouteurs peuvent encore détourner les événements.
+- GitHub Actions : run **#324**, ID **50956599008**, conclusion **success**, commit `2d3eebd26d7f95c5e274d5e40e306997b907e0e7`.
+- Étapes Build preview APK et Upload artifact : succès. La construction de l'APK release signé a été ignorée faute de clé privée/secrets de production.
+- Artefact : `senshin-ia-preview-debug-apk`, ID **17505195515**, archive ZIP **26 523 948 octets**, SHA-256 `b07b94b63909f990647a1d946deca07d3bc581302531f06e0d44aceffac5248c`.
+- APK extrait : `app-debug.apk`, **53 970 385 octets**, archive vérifiée sans erreur. SHA-256 APK : `0a043cd092436da507cbc9b9d9e12b20e13dba43c05ede8066a3fbb109a2b12c`.
+- Essais matériels requis sur téléphone et écouteurs : bouton simple qui met en pause/reprend le lecteur, maintien de 2 secondes, lecture pendant réponse TTS, arrêt après fin TTS, et commande vocale explicite de reprise. Aucune validation matérielle n'est revendiquée par la CI.
