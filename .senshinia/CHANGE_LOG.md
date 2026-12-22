@@ -495,3 +495,19 @@ Le dépôt GitHub est public. Ce journal n'est pas secret et ne doit contenir au
 - Build CI et APK à vérifier. Essai matériel nécessaire sur POCO X7 Pro et modèle exact des écouteurs.
 - Pour toute vérification physique, armer au préalable le test ponctuel avec un numéro personnel. Sans test armé, trois secondes sur pause déclenchent le vrai mode urgence vers le 17 et le SMS prévu.
 - Aucune mise en relation avec les secours ni SMS réel n'a été effectué par le développement.
+
+
+## Version 1.7.3 — demande de dispatch immédiat, micro ouvert et diagnostic écouteurs
+
+### Changements
+- Script urgence silencieuse et vocale : demande explicite de dépêcher immédiatement une équipe de secours sur place, sans attendre un nouvel échange. Le message indique que le téléphone reste en ligne et que les sons environnants peuvent être audibles selon la liaison.
+- PhoneCallSupport.kt : appel en haut-parleur, microphone explicitement démuté au début de la diffusion et laissé démuté après l'annonce. Une progression TTS met à jour l'écran d'appel et la notification ; à la fin, l'utilisateur est invité à parler au 17.
+- Le micro est maintenu ouvert pendant la diffusion aussi, afin que le son TTS puisse être capté acoustiquement par le haut-parleur et le micro du téléphone si le traitement audio le permet. La réception distante de la voix/bruits n'est pas garantie par l'application.
+- HeadsetButtonService.kt : geste pause/multifonction 2 secondes au lieu de 3. Ajout de l'enregistrement du dernier KeyEvent brut (KEYCODE, DOWN/UP, durée visible, répétition, appareil) et des callbacks onPlay/onPause/onSkipToNext.
+- Paramètres > Urgences : bouton pour actualiser et lire le dernier événement Bluetooth. Un callback sans durée révèle que le firmware ne transmet pas de temps d'appui exploitable.
+
+### Essais / limites
+- Armer tout test physique ponctuel avec un numéro personnel avant l'appui ; sans test armé, le geste déclenche le vrai appel au 17 et les messages d'urgence.
+- Le seuil de deux secondes ne sert que si Android expose un ACTION_DOWN/ACTION_UP avec une durée fiable. Un callback piste suivante isolé ne permet pas de savoir combien de temps le bouton a été maintenu.
+- Le micro reste celui de l'appel téléphonique Android ; aucune capture audio indépendante ni garantie de transmission des sons ambiants n'est ajoutée. Confirmer avec un appel de test vers un numéro personnel, jamais vers les secours.
+- Version cible 1.7.3 / versionCode 41 ; build CI et test POCO X7 Pro/écouteurs nécessaires.
