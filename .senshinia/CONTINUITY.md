@@ -1,5 +1,15 @@
 # Senshinia — journal de continuité technique
 
+## Senshinia 1.8.9 — corrections Spotify, Waze et rappels (22 décembre 2026)
+
+- **Spotify :** reconnaissance de commandes vocales de playlist élargie. Senshinia vérifie la prise en charge de MEDIA_PLAY_FROM_SEARCH par Spotify ; en l'absence de gestionnaire, elle tente la recherche Spotify, puis ouvre l'application. Le lancement automatique d'une playlist par nom libre n'est pas garanti sans Spotify App Remote et Client ID autorisé. Un lien/URI de playlist exact reste la voie directe.
+- **Waze :** lancement par `waze://` puis repli sur le lien HTTPS officiel, sans imposer `setPackage("com.waze")`. Destination envoyée séparément de la commande vocale.
+- **Rappels personnels :** prise en charge de « rappelle-moi dans 10 minutes », d'une heure ou d'un jour ; annulation possible ; résultat de programmation vérifié ; avertissement si les notifications Android sont désactivées.
+- **Rappels d'agenda :** conservation de plusieurs alertes demandées et correction du parseur d'heure pour qu'un décalage d'alerte (par exemple « 1 heure avant ») ne soit pas interprété comme l'heure du rendez-vous.
+- **Validation :** build CI à lancer ; test réel sur POCO X7 Pro toujours requis. Ne pas considérer les intégrations comme validées sur appareil avant ces essais.
+- **Version :** 1.8.9 / versionCode 57.
+
+
 ## Senshinia 1.8.8 — intégrations vocales et agenda (22 décembre 2026)
 
 - **Spotify :** « lance ma playlist [nom] » ouvre directement les résultats Spotify pour ce nom. Un lien ou URI exact de playlist ouvre cette playlist. La commande par nom envoie à Spotify l'intention Android MEDIA_PLAY_FROM_SEARCH (type playlist) pour demander la recherche et la lecture ; si Spotify ne la prend pas en charge, Senshinia ouvre sa recherche en repli. Un URI/lien exact ouvre la playlist.

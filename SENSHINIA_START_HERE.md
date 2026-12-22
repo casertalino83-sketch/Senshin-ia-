@@ -1,5 +1,15 @@
 # SENSHINIA — À LIRE EN PREMIER AVANT TOUTE REPRISE
 
+## Senshinia 1.8.9 — corrections Spotify, Waze et rappels (22 décembre 2026)
+
+- **Spotify :** commande vocale élargie pour « lance ma playlist [nom] ». Senshinia vérifie d'abord si Spotify accepte l'intention Android de recherche/lecture, puis tente le lien de recherche Spotify et enfin ouvre l'application si nécessaire. Si Spotify ne prend pas en charge la lecture par recherche, la playlist ne démarre pas automatiquement ; un lien/URI exact peut être ouvert. La lecture fiable d'un nom libre nécessite l'intégration Spotify App Remote et une application Spotify Developer autorisée (Client ID).
+- **Waze :** lancement direct par schéma `waze://`, puis repli sur le lien profond HTTPS officiel, sans forcer le package Android dans le premier choix. Commandes vocales étendues et retrait du suffixe « avec Waze » de la destination.
+- **Rappels personnels :** prise en charge vocale de « rappelle-moi dans 10 minutes », « dans une heure » ou « dans 1 jour », avec annulation du rappel en attente. L'app vérifie que l'alarme est programmée et prévient si les notifications sont désactivées.
+- **Rappels d'agenda :** offsets multiples conservés ; la durée « 1 heure avant » est exclue de l'extraction de l'heure du rendez-vous pour éviter une heure de début erronée.
+- **Limite :** les chemins Waze/Spotify et l'exécution réelle des notifications doivent encore être validés sur le POCO X7 Pro. La compilation seule ne prouve pas le fonctionnement sur le téléphone.
+- **Version :** 1.8.9 / versionCode 57.
+
+
 ## Senshinia 1.8.8 — intégrations vocales et agenda (22 décembre 2026)
 
 - Spotify : commande vocale par nom ouvre les résultats Spotify ; lien/URI exact ouvre la playlist. La commande par nom transmet l'intention Android MEDIA_PLAY_FROM_SEARCH à Spotify ; si l'application ne la gère pas, Senshinia ouvre ses résultats de recherche. Un URI/lien exact ouvre la playlist.

@@ -1065,13 +1065,29 @@ private fun SenshinScreen(context: Context) {
             return
         }
 
+        val cancelPersonalReminder = command.contains("rappel") &&
+            !command.contains("ronde") &&
+            listOf("annule", "annuler", "supprime", "efface", "arrete", "stoppe").any { command.contains(it) }
+        if (cancelPersonalReminder) {
+            val cancelled = cancelOneShotReminder(context)
+            status = if (cancelled) "Ton rappel personnel a été annulé."
+                else "Aucun rappel personnel en attente n'a été trouvé."
+            chat.add(ChatMessage(false, status))
+            speak(status)
+            return
+        }
+
         val oneShotRoundDelay = if (
             command.contains("ronde") && command.contains("dans") &&
             !Regex("\\b(?:toutes les|tous les|chaque)\\b").containsMatchIn(command)
-        ) extractDurationMinutes(command) else null
+        ) extractDurationMinutes(command)?.takeIf { it <= 1440 } else null
         if (oneShotRoundDelay != null) {
-            scheduleOneShotReminder(context, oneShotRoundDelay, "C'est l'heure d'effectuer ta ronde.")
-            status = "Un seul rappel de ronde est programmé dans $oneShotRoundDelay minute(s). Aucun planning répétitif n'a été créé."
+            val scheduled = scheduleOneShotReminder(context, oneShotRoundDelay, "C'est l'heure d'effectuer ta ronde.")
+            status = if (scheduled) {
+                "Un seul rappel de ronde est programmé dans $oneShotRoundDelay minute(s). Aucun planning répétitif n'a été créé."
+            } else {
+                "Je n'ai pas pu programmer le rappel de ronde. Vérifie les autorisations Alarmes et rappels."
+            }
             chat.add(ChatMessage(false, status))
             speak(status)
             return
@@ -1100,8 +1116,14 @@ private fun SenshinScreen(context: Context) {
         ) parseFrenchDateTimeMillis(message) else null
         if (absoluteReminderTarget != null) {
             val label = extractSpokenReminderLabel(message)
-            scheduleOneShotReminderAt(context, absoluteReminderTarget, label)
-            status = "C'est noté. Je te rappellerai : $label."
+            val scheduled = scheduleOneShotReminderAt(context, absoluteReminderTarget, label)
+            status = if (scheduled) {
+                val notificationWarning = if (androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()) ""
+                    else " Attention : les notifications Senshinia sont désactivées sur Android."
+                "C'est noté. Je te rappellerai : $label.$notificationWarning"
+            } else {
+                "Cette heure est déjà passée ou le rappel n'a pas pu être programmé. Donne-moi une heure future."
+            }
             chat.add(ChatMessage(false, status))
             speak(status)
             return
@@ -1130,6 +1152,7 @@ private fun SenshinScreen(context: Context) {
         val isCalendarCreateRequest = listOf(
             "ajoute un événement", "ajoute un evenement",
             "ajoute un rendez-vous", "ajoute un rendez vous", "ajoute rendez-vous", "ajoute rdv", "ajoute un rdv",
+            "ajoute rendez vous", "ajoute un événement dans mon agenda", "ajoute un evenement dans mon agenda",
             "ajoute à mon agenda", "ajoute a mon agenda", "ajoute dans mon agenda",
             "crée un événement", "cree un evenement", "crée un rendez-vous", "cree un rendez vous",
             "planifie un rendez-vous", "planifie un rendez vous", "planifie un événement", "planifie un evenement",
@@ -1173,25 +1196,30 @@ private fun SenshinScreen(context: Context) {
             return
         }
 
+        val wazePrefixedCommand = command.startsWith("waze ") &&
+            listOf("navigue", "va ", "conduis", "emmene", "itineraire").any { command.substringAfter("waze ").startsWith(it) }
         val isNavigationRequest = command.startsWith("navigue vers ") ||
             command.startsWith("navigue sur waze vers ") ||
             command.startsWith("emmène-moi à ") || command.startsWith("emmene-moi a ") ||
+            command.startsWith("emmène-moi chez ") || command.startsWith("emmene-moi chez ") ||
             command.startsWith("conduis-moi à ") || command.startsWith("conduis-moi a ") ||
+            command.startsWith("conduis-moi chez ") ||
+            command.startsWith("va à ") || command.startsWith("va a ") ||
+            command.startsWith("guide-moi vers ") || command.startsWith("guide moi vers ") ||
             command.startsWith("itinéraire pour ") || command.startsWith("itineraire pour ") ||
+            command.startsWith("itinéraire vers ") || command.startsWith("itineraire vers ") ||
             command.startsWith("itinéraire waze pour ") || command.startsWith("itineraire waze pour ") ||
             command.startsWith("ouvre maps vers ") || command.startsWith("ouvre google maps vers ") ||
-            command.startsWith("ouvre waze vers ")
+            command.startsWith("ouvre waze vers ") || command.startsWith("lance waze vers ") ||
+            wazePrefixedCommand
         if (isNavigationRequest) {
-            val preferWaze = command.startsWith("navigue sur waze vers ") ||
-                command.startsWith("itineraire waze pour ") ||
-                command.startsWith("itinéraire waze pour ") ||
-                command.startsWith("ouvre waze vers ") ||
-                command.contains(" avec waze") || command.contains(" sur waze")
+            val preferWaze = command.contains("waze")
             val destination = message.replace(
-                Regex("(?i)^(?:navigue sur waze vers|navigue vers|emmène-moi à|emmene-moi a|conduis-moi à|conduis-moi a|itinéraire waze pour|itineraire waze pour|itinéraire pour|itineraire pour|ouvre maps vers|ouvre google maps vers|ouvre waze vers)\\s*"),
+                Regex("(?i)^(?:waze[, ]+(?:navigue vers|va à|va a|conduis-moi à|conduis-moi a)|navigue sur waze vers|navigue vers|emmène-moi à|emmene-moi a|emmène-moi chez|emmene-moi chez|conduis-moi à|conduis-moi a|conduis-moi chez|va à|va a|guide-moi vers|guide moi vers|itinéraire waze pour|itineraire waze pour|itinéraire pour|itineraire pour|itinéraire vers|itineraire vers|ouvre maps vers|ouvre google maps vers|ouvre waze vers|lance waze vers)\\s*"),
                 ""
             ).replace(Regex("(?i)\\s+(?:s'il te plaît|s il te plait|stp|svp)$"), "")
                 .replace(Regex("(?i)\\s+(?:avec|sur)\\s+waze$"), "")
+                .replace(Regex("(?i)\\s+(?:avec|sur)\\s+google maps$"), "")
                 .trim()
             status = if (preferWaze) "Je prépare l'itinéraire dans Waze vers $destination."
                 else "Je prépare l'itinéraire vers $destination."
@@ -1205,8 +1233,10 @@ private fun SenshinScreen(context: Context) {
             return
         }
 
-        val playlistMatch = Regex("""^(?:lance|mets|joue|cherche|recherche)\s+(?:(?:ma|la|une)\s+)?playlist(?:\s+spotify)?\s+(.+)$""")
-            .find(command)
+        val playlistMatch = listOf(
+            Regex("""^(?:lance|mets|joue|cherche|recherche|ecoute|écoute|demarre|démarre)\s+(?:(?:ma|la|une)\s+)?playlist(?:\s+spotify)?\s+(.+)$"""),
+            Regex("""^(?:lance|mets|joue|ecoute|écoute|demarre|démarre)\s+spotify\s+(?:ma\s+)?playlist\s+(.+)$""")
+        ).firstNotNullOfOrNull { it.find(command) }
         val spokenPlaylistUri = Regex("""^(?:lance|ouvre|joue)\s+(spotify:playlist:[A-Za-z0-9]+|https?://open\.spotify\.com/playlist/[A-Za-z0-9]+.*)$""")
             .find(command)
         val playlistQuery = (playlistMatch?.groupValues?.get(1) ?: spokenPlaylistUri?.groupValues?.get(1))
@@ -1347,21 +1377,26 @@ private fun SenshinScreen(context: Context) {
         }
 
         val requestedDuration = extractDurationMinutes(command)
-
         val isOneShotReminder = requestedDuration != null &&
-            (command.contains("rappelle moi dans") || command.contains("rappelle-moi dans") ||
-                command.contains("rappel dans") || command.contains("préviens moi dans") ||
-                command.contains("previens moi dans"))
+            (command.startsWith("rappelle") || command.startsWith("rappel") ||
+                command.startsWith("préviens") || command.startsWith("previens")) &&
+            Regex("""\b(?:dans|en)\b""").containsMatchIn(command)
         if (isOneShotReminder) {
             val minutes = requestedDuration ?: return
-            val durationUnit = Regex("""\b(minutes?|mins?|min|mn|heures?|h)\b""").find(command)
-            var reminderText = durationUnit?.let { command.substring(it.range.last + 1) }.orEmpty()
-                .trim().trimStart(',', ':', '-', ' ')
-                .replace(Regex("""^(?:de|d'|que)\s*"""), "")
-                .trim()
-            if (reminderText.isBlank()) reminderText = "Ton rappel"
-            scheduleOneShotReminder(context, minutes, reminderText)
-            status = "C'est noté. Je te rappellerai dans $minutes minute(s) : $reminderText."
+            val reminderText = extractRelativeReminderLabel(message)
+            val scheduled = scheduleOneShotReminder(context, minutes, reminderText)
+            val delayLabel = when {
+                minutes % 1_440 == 0 -> "${minutes / 1_440} jour(s)"
+                minutes % 60 == 0 -> "${minutes / 60} heure(s)"
+                else -> "$minutes minute(s)"
+            }
+            status = if (scheduled) {
+                val notificationWarning = if (androidx.core.app.NotificationManagerCompat.from(context).areNotificationsEnabled()) ""
+                    else " Attention : les notifications Senshinia sont désactivées sur Android."
+                "Rappel programmé dans $delayLabel : $reminderText.$notificationWarning"
+            } else {
+                "Je n'ai pas pu programmer ce rappel. Vérifie les autorisations Alarmes et rappels."
+            }
             chat.add(ChatMessage(false, status))
             speak(status)
             return
@@ -3125,7 +3160,7 @@ private fun parseFrenchNumberWords(raw: String): Int? {
 }
 
 private fun extractDurationMinutes(command: String): Int? {
-    val unit = Regex("""\b(minutes?|mins?|min|mn|heures?|h)\b""").find(command) ?: return null
+    val unit = Regex("""\b(minutes?|mins?|min|mn|heures?|h|jours?)\b""").find(command) ?: return null
     val beforeUnit = command.substring(0, unit.range.first).trim()
     val numeric = Regex("""(\d{1,4})\s*$""").find(beforeUnit)
     val rawNumber = if (numeric != null) {
@@ -3136,10 +3171,30 @@ private fun extractDurationMinutes(command: String): Int? {
             .mapNotNull { count -> parseFrenchNumberWords(tokens.takeLast(count).joinToString(" ")) }
             .firstOrNull()
     } ?: return null
-    val multiplier = if (unit.value.startsWith("heure") || unit.value == "h") 60 else 1
-    return (rawNumber * multiplier).takeIf { it in 1..1440 }
+    val multiplier = when {
+        unit.value.startsWith("heure") || unit.value == "h" -> 60
+        unit.value.startsWith("jour") -> 1_440
+        else -> 1
+    }
+    return (rawNumber * multiplier).takeIf { it in 1..43_200 }
 }
 
+private fun extractRelativeReminderLabel(raw: String): String {
+    return raw.trim()
+        .replace(Regex("""(?i)^(?:hey|hé)?\s*senshin(?:\s*ia)?[, :]*"""), "")
+        .replace(Regex("""(?i)^rappelle(?:-moi| moi)?\s*"""), "")
+        .replace(Regex("""(?i)^préviens(?:-moi| moi)?\s*"""), "")
+        .replace(Regex("""(?i)^previens(?:-moi| moi)?\s*"""), "")
+        .replace(
+            Regex("""(?i)\b(?:dans|en)\s+(?:\d+|un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|treize|quatorze|quinze|seize|dix-sept|dix-huit|dix-neuf|vingt|trente|quarante|cinquante|soixante)\s*(?:minutes?|mins?|min|mn|heures?|h|jours?)\b"""),
+            " "
+        )
+        .replace(Regex("""(?i)^\s*(?:de|d')\s*"""), "")
+        .replace(Regex("""(?i)\s+(?:s'il te plaît|s il te plait|stp|svp)$"""), "")
+        .replace(Regex("""\s+"""), " ")
+        .trim(' ', '.', ',', ':', ';', '-')
+        .ifBlank { "Ton rappel Senshin" }
+}
 
 private data class RoundTimeRange(val startMinute: Int, val endMinute: Int)
 
@@ -3179,37 +3234,78 @@ private const val KEY_ONE_SHOT_AT = "one_shot_reminder_at"
 private const val ONE_SHOT_REQUEST_CODE = 2
 private const val ONE_SHOT_CHANNEL_ID = "senshin_one_shot_v2"
 
-private fun scheduleOneShotReminder(context: Context, minutes: Int, message: String) {
+private fun scheduleOneShotReminder(context: Context, minutes: Int, message: String): Boolean {
+    if (minutes !in 1..43_200) return false
     val triggerAt = System.currentTimeMillis() + TimeUnit.MINUTES.toMillis(minutes.toLong())
     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
         .putLong(KEY_ONE_SHOT_AT, triggerAt)
         .putString(KEY_ONE_SHOT_TEXT, message)
         .apply()
-    scheduleOneShotAt(context, triggerAt)
+    val scheduled = scheduleOneShotAt(context, triggerAt)
+    if (!scheduled) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .remove(KEY_ONE_SHOT_AT).remove(KEY_ONE_SHOT_TEXT).apply()
+    }
+    return scheduled
 }
 
-private fun scheduleOneShotAt(context: Context, triggerAt: Long) {
-    val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
-    val pending = PendingIntent.getBroadcast(
-        context,
-        ONE_SHOT_REQUEST_CODE,
-        Intent(context, OneShotReminderReceiver::class.java),
-        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
-    )
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !manager.canScheduleExactAlarms()) {
-        manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
-    } else {
-        manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
+private fun scheduleOneShotAt(context: Context, triggerAt: Long): Boolean {
+    if (triggerAt <= System.currentTimeMillis()) return false
+    return try {
+        val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val pending = PendingIntent.getBroadcast(
+            context,
+            ONE_SHOT_REQUEST_CODE,
+            Intent(context, OneShotReminderReceiver::class.java),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !manager.canScheduleExactAlarms()) {
+            manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
+        } else {
+            manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
+        }
+        true
+    } catch (error: Exception) {
+        android.util.Log.e("SenshinReminder", "Programmation du rappel impossible.", error)
+        false
     }
 }
 
-private fun scheduleOneShotReminderAt(context: Context, triggerAt: Long, message: String) {
-    if (triggerAt <= System.currentTimeMillis()) return
+private fun scheduleOneShotReminderAt(context: Context, triggerAt: Long, message: String): Boolean {
+    if (triggerAt <= System.currentTimeMillis()) return false
     context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
         .putLong(KEY_ONE_SHOT_AT, triggerAt)
         .putString(KEY_ONE_SHOT_TEXT, message)
         .apply()
-    scheduleOneShotAt(context, triggerAt)
+    val scheduled = scheduleOneShotAt(context, triggerAt)
+    if (!scheduled) {
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+            .remove(KEY_ONE_SHOT_AT).remove(KEY_ONE_SHOT_TEXT).apply()
+    }
+    return scheduled
+}
+
+private fun cancelOneShotReminder(context: Context): Boolean {
+    val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    val existing = prefs.getLong(KEY_ONE_SHOT_AT, 0L) != 0L
+    return try {
+        val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
+        val pending = PendingIntent.getBroadcast(
+            context,
+            ONE_SHOT_REQUEST_CODE,
+            Intent(context, OneShotReminderReceiver::class.java),
+            PendingIntent.FLAG_NO_CREATE or PendingIntent.FLAG_IMMUTABLE
+        )
+        if (pending != null) {
+            manager.cancel(pending)
+            pending.cancel()
+        }
+        prefs.edit().remove(KEY_ONE_SHOT_AT).remove(KEY_ONE_SHOT_TEXT).apply()
+        existing
+    } catch (error: Exception) {
+        android.util.Log.e("SenshinReminder", "Annulation du rappel impossible.", error)
+        false
+    }
 }
 
 private fun restoreOneShotReminder(context: Context) {

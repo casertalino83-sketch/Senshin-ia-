@@ -65,27 +65,38 @@ object SenshinDeviceActions {
     fun openSpotify(context: Context): String = launchPackage(context, SPOTIFY_PACKAGE, "Spotify")
 
     /**
-     * Requests Spotify to resolve and play a spoken playlist name through Android's
-     * standard MEDIA_PLAY_FROM_SEARCH contract. If Spotify doesn't expose that action,
-     * fall back to its official web search link. Exact playlist links open the playlist.
+     * Requests Spotify to play a spoken playlist name. Prefer Android's standard
+     * media-search contract when Spotify declares a handler, then use Spotify's
+     * own URI search, the official web search link, and finally its app launcher.
      */
     fun openSpotifyPlaylistOrSearch(context: Context, query: String): String {
         val value = query.trim()
         if (value.isBlank()) return "Dis-moi le nom de la playlist à lancer."
-        val exactPlaylist = value.startsWith("spotify:playlist:") ||
-            Regex("""^https?://open\\.spotify\\.com/playlist/[A-Za-z0-9]+""", RegexOption.IGNORE_CASE)
-                .containsMatchIn(value)
-        if (exactPlaylist) {
+        val playlistUrl = Regex(
+            """^https?://open\.spotify\.com/playlist/([A-Za-z0-9]+)""",
+            RegexOption.IGNORE_CASE
+        ).find(value)
+        val playlistUri = when {
+            value.startsWith("spotify:playlist:") -> Uri.parse(value)
+            playlistUrl != null -> Uri.parse("spotify:playlist:" + playlistUrl.groupValues[1])
+            else -> null
+        }
+        if (playlistUri != null) {
+            val spotifyIntent = Intent(Intent.ACTION_VIEW, playlistUri)
+                .setPackage(SPOTIFY_PACKAGE)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
             return try {
-                context.startActivity(
-                    Intent(Intent.ACTION_VIEW, Uri.parse(value))
-                        .setPackage(SPOTIFY_PACKAGE)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                )
-                "J'ouvre cette playlist dans Spotify."
+                if (spotifyIntent.resolveActivity(context.packageManager) != null) {
+                    context.startActivity(spotifyIntent)
+                } else {
+                    val webUri = if (playlistUrl != null) Uri.parse(value)
+                    else Uri.parse("https://open.spotify.com/playlist/" + value.substringAfterLast(":"))
+                    context.startActivity(Intent(Intent.ACTION_VIEW, webUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                }
+                "J'ouvre la playlist dans Spotify."
             } catch (error: Exception) {
                 android.util.Log.e("SenshinMedia", "Ouverture de playlist Spotify impossible.", error)
-                "Je n'arrive pas à ouvrir cette playlist. Vérifie que Spotify est installé."
+                "Je n'arrive pas à ouvrir cette playlist. Vérifie que Spotify est installé et autorisé à ouvrir ses liens."
             }
         }
 
@@ -96,23 +107,54 @@ object SenshinDeviceActions {
             putExtra(android.app.SearchManager.QUERY, value)
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         }
-        return try {
-            context.startActivity(playSearch)
-            "J'ai envoyé à Spotify la commande de recherche et de lecture pour la playlist « $value »."
-        } catch (searchError: Exception) {
-            android.util.Log.w("SenshinMedia", "Spotify n'accepte pas la commande de lecture par recherche ; ouverture des résultats.", searchError)
-            try {
-                val searchUri = Uri.parse("https://open.spotify.com/search/" + Uri.encode(value))
-                context.startActivity(
-                    Intent(Intent.ACTION_VIEW, searchUri)
-                        .setPackage(SPOTIFY_PACKAGE)
-                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                )
-                "Spotify n'a pas accepté la commande de lecture vocale. J'ouvre ses résultats pour « $value »."
-            } catch (openError: Exception) {
-                android.util.Log.e("SenshinMedia", "Recherche Spotify impossible.", openError)
-                "Je n'arrive pas à ouvrir Spotify. Vérifie que l'application est installée."
+        if (playSearch.resolveActivity(context.packageManager) != null) {
+            return try {
+                context.startActivity(playSearch)
+                "Demande de recherche et lecture envoyée à Spotify pour « $value »."
+            } catch (error: Exception) {
+                android.util.Log.w("SenshinMedia", "Spotify a refusé la commande de lecture par recherche.", error)
+                openSpotifySearchFallback(context, value)
             }
+        }
+        return openSpotifySearchFallback(context, value)
+    }
+
+    private fun openSpotifySearchFallback(context: Context, query: String): String {
+        val spotifyUriIntent = Intent(
+            Intent.ACTION_VIEW,
+            Uri.parse("spotify:search:" + Uri.encode(query))
+        ).setPackage(SPOTIFY_PACKAGE).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            if (spotifyUriIntent.resolveActivity(context.packageManager) != null) {
+                context.startActivity(spotifyUriIntent)
+                return "J'ouvre Spotify sur la recherche « $query ». Choisis la playlist correspondante."
+            }
+        } catch (error: Exception) {
+            android.util.Log.w("SenshinMedia", "Lien interne Spotify non disponible.", error)
+        }
+
+        val webSearchIntent = Intent(
+            Intent.ACTION_VIEW,
+            Uri.parse("https://open.spotify.com/search/" + Uri.encode(query))
+        ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            if (webSearchIntent.resolveActivity(context.packageManager) != null) {
+                context.startActivity(webSearchIntent)
+                return "J'ouvre les résultats Spotify pour « $query ». Le lancement automatique n'a pas été confirmé."
+            }
+        } catch (error: Exception) {
+            android.util.Log.w("SenshinMedia", "Recherche web Spotify non disponible.", error)
+        }
+
+        return try {
+            val launchIntent = context.packageManager.getLaunchIntentForPackage(SPOTIFY_PACKAGE)
+                ?: return "Spotify n'est pas installé sur ce téléphone."
+            launchIntent.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            context.startActivity(launchIntent)
+            "J'ouvre Spotify, mais je n'ai pas pu sélectionner automatiquement la playlist « $query »."
+        } catch (error: Exception) {
+            android.util.Log.e("SenshinMedia", "Lancement de Spotify impossible.", error)
+            "Je n'arrive pas à ouvrir Spotify. Vérifie que l'application est installée."
         }
     }
 
@@ -305,7 +347,7 @@ object SenshinDeviceActions {
 
     fun openWazeNavigation(context: Context, destination: String?): String {
         val query = destination?.trim().orEmpty()
-        val deepLink = Uri.parse("https://waze.com/ul").buildUpon().apply {
+        fun buildUri(scheme: String): Uri = Uri.parse(scheme).buildUpon().apply {
             when (query.lowercase(Locale.FRANCE)) {
                 "maison", "chez moi", "domicile" -> appendQueryParameter("favorite", "home")
                 "travail", "bureau" -> appendQueryParameter("favorite", "work")
@@ -314,23 +356,27 @@ object SenshinDeviceActions {
             if (query.isNotBlank()) appendQueryParameter("navigate", "yes")
             appendQueryParameter("utm_source", "senshinia")
         }.build()
+
+        val appIntent = Intent(Intent.ACTION_VIEW, buildUri("waze://"))
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
         return try {
-            context.startActivity(
-                Intent(Intent.ACTION_VIEW, deepLink)
-                    .setPackage("com.waze")
+            if (appIntent.resolveActivity(context.packageManager) != null) {
+                context.startActivity(appIntent)
+                if (query.isBlank()) "J'ouvre Waze."
+                else "J'envoie la destination $query directement à Waze."
+            } else {
+                val webIntent = Intent(Intent.ACTION_VIEW, buildUri("https://waze.com/ul"))
                     .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
-            if (query.isBlank()) "J'ouvre Waze."
-            else "J'envoie l'itinéraire vers $query à Waze."
-        } catch (appError: Exception) {
-            try {
-                context.startActivity(Intent(Intent.ACTION_VIEW, deepLink).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                if (query.isBlank()) "J'ouvre Waze ou sa version web."
-                else "J'ouvre la destination $query avec le lien Waze disponible."
-            } catch (error: Exception) {
-                android.util.Log.e("SenshinWaze", "Navigation Waze impossible.", error)
-                "Je ne trouve pas Waze ni d'application compatible pour cet itinéraire."
+                if (webIntent.resolveActivity(context.packageManager) == null) {
+                    return "Waze n'est pas disponible et je ne trouve pas de navigateur pour ouvrir l'itinéraire."
+                }
+                context.startActivity(webIntent)
+                if (query.isBlank()) "J'ouvre le lien Waze."
+                else "J'ouvre le lien Waze vers $query."
             }
+        } catch (error: Exception) {
+            android.util.Log.e("SenshinWaze", "Navigation Waze impossible.", error)
+            "Android n'a pas réussi à ouvrir Waze. Vérifie que Waze est installé et autorisé à ouvrir les liens."
         }
     }
 
