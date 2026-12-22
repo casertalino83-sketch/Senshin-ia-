@@ -1,20 +1,17 @@
 # Senshinia — état du projet
 
-Dernière mise à jour : 22 décembre 2026 — chantier 1.8.6, CI en attente.
+Dernière mise à jour : 22 décembre 2026 — chantier 1.8.7, CI en attente.
 
-## Téléphone natif et appels d'urgence — chantier 1.8.6 (22 décembre 2026)
+## État actuel — 1.8.7
 
-- Senshinia reste l'assistant Android ; elle ne demande plus le rôle Téléphone par défaut.
-- L'application Téléphone préinstallée doit être sélectionnée dans Paramètres Android > Applications par défaut > Application téléphone.
-- Les appels ordinaires à un contact restent lancés par TelecomManager.placeCall avec CALL_PHONE ; Android affiche l'appel avec l'application Téléphone choisie. Aucun haut-parleur n'est forcé.
-- Pour 17/112/15/18 et les autres numéros d'urgence, Senshinia ouvre le composeur Android prérempli. L'utilisateur doit toucher Appeler. Une application tierce qui n'est pas le composeur par défaut ne doit pas prétendre avoir effectué directement un appel d'urgence.
-- Si Android bloque l'ouverture du composeur depuis l'arrière-plan, Senshinia affiche une notification permettant de l'ouvrir ; si les notifications sont refusées, l'utilisateur doit ouvrir manuellement le Téléphone.
-- Les annonces TTS automatiques pendant les appels sont retirées. La route audio appartient au téléphone natif ; Senshinia ne force ni haut-parleur ni Bluetooth.
-- Les SMS/GPS Senshinia vers les proches et le 114 restent séparés de la localisation automatique des secours Android.
-- ELS/AML peut transmettre la position pendant un vrai appel d'urgence si le téléphone, le réseau et le numéro sont compatibles. Ne jamais promettre une localisation garantie dans tous les cas.
-- À tester sur POCO X7 Pro : appel personnel depuis écran verrouillé, appel personnel avec casque, ouverture du composeur 17 depuis l'assistant, repli notification depuis le raccourci Volume +. Aucun numéro d'urgence ne doit être utilisé pour les essais.
-
-Dernière mise à jour : 22 décembre 2026 — chantier 1.8.5
+- Senshinia reste l'assistant Android ; aucun rôle Téléphone n'est demandé.
+- L'application Téléphone préinstallée gère l'interface d'appel, les appels entrants et l'audio.
+- Les commandes vocales d'appel aux contacts restent disponibles avec confirmation « oui/non ».
+- Pour les numéros d'urgence 17/112/15/18, la confirmation vocale dans Senshinia est suivie du composeur Android prérempli et d'une validation finale à l'écran exigée par Android pour une application tierce non composeur par défaut.
+- Suppression du composeur Senshinia, de son écran d'appel, de son service InCall, de l'onglet Téléphone et des raccourcis d'appel manuels dans Paramètres.
+- Le mode urgence, les contacts chiffrés, SMS/GPS, SMS au 114, déclencheur Volume + et réveil « Senshin » sont conservés.
+- Aucun haut-parleur n'est imposé ; la TTS d'appel n'est plus utilisée.
+- La CI 1.8.6 (#50997960637) est réussie. La CI 1.8.7 et les tests physiques POCO X7 Pro restent à faire.
 
 ## Source de vérité
 - Dépôt : https://github.com/casertalino83-sketch/Senshin-ia-
@@ -23,7 +20,7 @@ Dernière mise à jour : 22 décembre 2026 — chantier 1.8.5
 - Toujours repartir du dernier commit de `android-native`.
 - Après chaque changement : lancer le workflow Android, lire les journaux, corriger tout échec, vérifier l'APK et actualiser ce fichier ainsi que le README.
 
-## Dernière version livrée
+## Builds précédents (historique)
 - Version de travail : **1.8.5** (versionCode 53) ; préavis maximum 30 min, conservation des contacts chiffrés au démarrage, démarrage plus robuste, préparation directe du test physique vers Mamie et libellés TTS honnêtes sur la lecture locale.
 - Build preview 1.8.5 : CI #50990204544 réussie ; commit de code `664df40bcc02dc6adaa9501bba13d823e2981276` ; APK 54 003 734 octets ; SHA-256 `06eb1aecbf6aa59cf0ec0244d37924757be9d59879034dcbfdfdfcd71ffe5202`.
 - Artefact ZIP `17518536233`, 26 556 777 octets ; SHA-256 `aef9a6dfce3b240b11b00ac6761a23e956f6596af84aa759f4d67f515540b513`.
@@ -86,8 +83,8 @@ Dernière mise à jour : 22 décembre 2026 — chantier 1.8.5
 - **Historique des builds :** 1.8.0 run #344 réussi après correction de `forceVoiceStartRequest` ; 1.8.1 run #346 réussi avec les correctifs d'urgence téléphone, SMS 114 et accusé microphone ; 1.8.2 run #347 réussi après corrections de libellés et de filtrage phonétique.
 - **Sécurité :** avant un essai de Volume +, armer le test ponctuel vers un numéro personnel et vérifier vocalement qu'il est actif. Sans test armé, le maintien Volume + cinq secondes lance le vrai scénario d'urgence. Ne jamais tester avec le 17 ou le 114.
 
-## Téléphone
-- `SenshinDialerActivity` est le composeur natif Android et accepte ACTION_DIAL avec ou sans numéro initial.
+## Téléphone personnalisé — ancien historique, retiré en 1.8.7
+Les composants ci-dessous décrivent les versions antérieures et ne sont plus présents dans le code actif. En 1.8.7, l'application Téléphone Android native gère l'interface et l'audio ; les appels vocaux ordinaires sont lancés par Android Telecom.
 - `SenshinInCallService` et `SenshinCallActivity` gèrent l'interface d'appel entrant/en cours : répondre, refuser, raccrocher, muet, haut-parleur, Bluetooth lorsqu'il est disponible, pause, durée et DTMF. Une notification persistante affiche le contact et le chronomètre, ouvre directement l'écran d'appel, et propose haut-parleur / micro / raccrocher. Elle est republiée lorsqu'elle est supprimée pendant un appel actif.
 - Onglet `Rondes` : état actif/arrêté, horaires enregistrés, fréquence, prochaine alerte, activation et arrêt manuels. Valeurs initiales sur une nouvelle installation : 08:00–20:00, toutes les 60 minutes. Le planning ne redémarre pas seul le lendemain.
 - `HeadsetButtonService.kt` conserve les appuis courts et le double-appui pour ouvrir Senshin ; le maintien long casque ne déclenche plus l'urgence depuis 1.8.1. Le raccourci urgence est désormais Volume + téléphone pendant cinq secondes.
@@ -104,8 +101,8 @@ Dernière mise à jour : 22 décembre 2026 — chantier 1.8.5
 
 ## Vérifications après compilation
 1. **CI 1.8.2 vérifiée :** workflow #347 réussi, APK `senshin-ia-preview-debug-apk` produite, extraite et vérifiée. Release signée ignorée faute de secrets privés.
-2. Sur le POCO, définir Senshinia comme application Téléphone par défaut depuis le composeur.
-3. Autoriser Contacts, puis appeler un contact enregistré par nom et vérifier le nom sur le composeur et l'écran d'appel.
+2. Vérifier que l'application Téléphone préinstallée est l'application par défaut dans Android.
+3. Autoriser Contacts, puis appeler un contact enregistré par commande vocale et confirmer « oui ».
 4. Tester « appelle [contact] », attendre la confirmation et répondre uniquement « oui ».
 5. Tester également « non », appels entrants, répondre/refuser/raccrocher, haut-parleur, Bluetooth si disponible, muet, pause, DTMF et notification d'appel après retour à l'accueil ou suppression.
 6. Si un comportement échoue, noter le modèle, la version Android/HyperOS et le message observé.

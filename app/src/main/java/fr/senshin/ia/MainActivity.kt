@@ -140,10 +140,6 @@ class MainActivity : ComponentActivity() {
 
     var voiceRequestToken by mutableIntStateOf(0)
         private set
-    var incomingDialNumber by mutableStateOf("")
-        private set
-    var dialerPageRequested by mutableStateOf(false)
-        private set
     var resumeCounter by mutableIntStateOf(0)
         private set
 
@@ -167,10 +163,6 @@ class MainActivity : ComponentActivity() {
         } catch (error: Exception) {
             android.util.Log.e("SenshinStartup", "Le rappel ponctuel n'a pas pu être restauré.", error)
         }
-        if (intent?.action == Intent.ACTION_DIAL) {
-            incomingDialNumber = intent.data?.schemeSpecificPart.orEmpty()
-            dialerPageRequested = true
-        }
         handleVoiceLaunchIntent(intent)
         createNotificationChannel(this)
         if (Build.VERSION.SDK_INT >= 33 &&
@@ -182,10 +174,6 @@ class MainActivity : ComponentActivity() {
     override fun onNewIntent(intent: Intent) {
         super.onNewIntent(intent)
         setIntent(intent)
-        if (intent.action == Intent.ACTION_DIAL) {
-            incomingDialNumber = intent.data?.schemeSpecificPart.orEmpty()
-            dialerPageRequested = true
-        }
         handleVoiceLaunchIntent(intent)
     }
 
@@ -238,9 +226,7 @@ private fun SenshinScreen(context: Context) {
     val voiceRequestToken = (context as? MainActivity)?.voiceRequestToken ?: 0
     val resumeCounter = (context as? MainActivity)?.resumeCounter ?: 0
     val prefs = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
-    var selectedTab by remember((context as? MainActivity)?.dialerPageRequested, (context as? MainActivity)?.incomingDialNumber) {
-        mutableStateOf(if ((context as? MainActivity)?.dialerPageRequested == true) SenshinTab.TOOLS else SenshinTab.HOME)
-    }
+    var selectedTab by remember { mutableStateOf(SenshinTab.HOME) }
     var interval by remember { mutableIntStateOf(prefs.getInt(KEY_INTERVAL, 60)) }
     var advance by remember { mutableIntStateOf(prefs.getInt(KEY_ADVANCE, 0)) }
     var active by remember { mutableStateOf(prefs.getBoolean(KEY_ACTIVE, false)) }
@@ -606,7 +592,11 @@ private fun SenshinScreen(context: Context) {
         }
         val emergency = digits in setOf("15", "17", "18", "112", "114", "115", "119", "191", "196")
         pendingCall = PendingCall(number, label, emergency)
-        status = "Je vais appeler $label. Dis simplement « oui » pour lancer l'appel, ou « non » pour annuler."
+        status = if (emergency) {
+            "Je vais ouvrir le téléphone Android sur $label. Dis « oui » pour confirmer ou « non » pour annuler. Pour un numéro d'urgence, Android demandera ensuite une validation à l'écran."
+        } else {
+            "Je vais appeler $label. Dis simplement « oui » pour lancer l'appel, ou « non » pour annuler."
+        }
         chat.add(ChatMessage(false, status))
         speak(status)
     }
@@ -1553,10 +1543,11 @@ private fun SenshinScreen(context: Context) {
             command.contains("ouvre le téléphone") || command.contains("ouvre le telephone") ||
                 command.contains("ouvre le composeur") || command.contains("ouvre le clavier") -> {
                 try {
-                    context.startActivity(Intent(context, SenshinDialerActivity::class.java))
-                    status = "J'ouvre le téléphone Senshin."
-                } catch (_: Exception) {
-                    status = "Impossible d'ouvrir le téléphone Senshin."
+                    context.startActivity(Intent(Intent.ACTION_DIAL))
+                    status = "J'ouvre l'application Téléphone Android."
+                } catch (error: Exception) {
+                    status = "Impossible d'ouvrir l'application Téléphone Android."
+                    android.util.Log.e("SenshinPhone", "Ouverture du téléphone natif impossible.", error)
                 }
                 chat.add(ChatMessage(false, status))
                 speak(status)
@@ -2086,19 +2077,6 @@ private fun SenshinScreen(context: Context) {
                             label = { Text(tab.title) }
                         )
                     }
-                    NavigationBarItem(
-                        selected = false,
-                        onClick = {
-                            try {
-                                context.startActivity(Intent(context, SenshinDialerActivity::class.java))
-                            } catch (error: Exception) {
-                                status = "Impossible d'ouvrir le téléphone Senshin."
-                                android.util.Log.e("SenshinPhone", "Ouverture du composeur impossible.", error)
-                            }
-                        },
-                        icon = { Text("☎", fontSize = 20.sp) },
-                        label = { Text("Téléphone") }
-                    )
                 }
             }
         ) { innerPadding ->
@@ -2167,23 +2145,6 @@ private fun SenshinScreen(context: Context) {
                             status = "Impossible d'ouvrir l'accès aux notifications Android. Ouvre les paramètres de Senshinia manuellement."
                         }
                     },
-                    onOpenPhone = {
-                        try {
-                            context.startActivity(Intent(Intent.ACTION_DIAL))
-                        } catch (error: Exception) {
-                            status = "Impossible d'ouvrir l'application Téléphone Android."
-                            android.util.Log.e("SenshinPhone", "Ouverture du téléphone Android impossible.", error)
-                        }
-                    },
-                    onDial = { number ->
-                        val label = when (number) {
-                            "17" -> "la police, 17"
-                            "18" -> "les pompiers, 18"
-                            "15" -> "le SAMU, 15"
-                            else -> "les secours, 112"
-                        }
-                        requestCall(number, label)
-                    },
                     onShareLocation = {
                         val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
                         val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
@@ -2196,14 +2157,6 @@ private fun SenshinScreen(context: Context) {
                                 assistantRoleLauncher.launch(roleManager.createRequestRoleIntent(RoleManager.ROLE_ASSISTANT))
                             } else openAssistantSettings()
                         } catch (_: Exception) { openAssistantSettings() }
-                    },
-                    onOpenDefaultPhoneSettings = {
-                        try {
-                            context.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
-                        } catch (error: Exception) {
-                            status = "Ouvre Paramètres Android > Applications > Applications par défaut > Application téléphone."
-                            android.util.Log.e("SenshinPhone", "Réglages de l'application Téléphone impossibles à ouvrir.", error)
-                        }
                     },
                     onOpenAppInfo = { openAppInfo() },
                     onToggleWakeWord = { setWakeWordEnabled(it) },
@@ -2641,11 +2594,8 @@ private fun ToolsPage(
     modelDownloading: Boolean,
     mediaControlAccessEnabled: Boolean,
     onOpenMediaAccessSettings: () -> Unit,
-    onOpenPhone: () -> Unit,
-    onDial: (String) -> Unit,
     onShareLocation: () -> Unit,
     onSetAssistant: () -> Unit,
-    onOpenDefaultPhoneSettings: () -> Unit,
     onOpenAppInfo: () -> Unit,
     onToggleWakeWord: (Boolean) -> Unit,
     onDownloadModel: () -> Unit
@@ -2737,48 +2687,8 @@ private fun ToolsPage(
             }
         }
 
-        Card(
-            Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF141D2A)),
-            shape = RoundedCornerShape(20.dp)
-        ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("TÉLÉPHONE", color = Color.White, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                Text(
-                    "Senshinia reste ton assistant vocal. Les appels sont remis à l'application Téléphone Android choisie par défaut ; Senshinia ne remplace pas le composeur du téléphone.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 12.sp
-                )
-                Button(onClick = onOpenPhone, modifier = Modifier.fillMaxWidth()) {
-                    Text("Ouvrir le téléphone Android")
-                }
-                OutlinedButton(onClick = onOpenDefaultPhoneSettings, modifier = Modifier.fillMaxWidth()) {
-                    Text("Choisir l'application Téléphone par défaut")
-                }
-            }
-        }
-
         EmergencySettingsCard(context)
         SenshinCrashDiagnosticsCard(context)
-
-        Card(
-            Modifier.fillMaxWidth(),
-            colors = CardDefaults.cardColors(containerColor = Color(0xFF141D2A)),
-            shape = RoundedCornerShape(20.dp)
-        ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("URGENCES", color = Color.White, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                Text("Senshin demande une confirmation avant de lancer un appel.", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { onDial("17") }, modifier = Modifier.weight(1f)) { Text("Police · 17") }
-                    OutlinedButton(onClick = { onDial("112") }, modifier = Modifier.weight(1f)) { Text("Secours · 112") }
-                }
-                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    OutlinedButton(onClick = { onDial("18") }, modifier = Modifier.weight(1f)) { Text("Pompiers · 18") }
-                    OutlinedButton(onClick = { onDial("15") }, modifier = Modifier.weight(1f)) { Text("SAMU · 15") }
-                }
-            }
-        }
 
         OutlinedButton(onClick = onShareLocation, modifier = Modifier.fillMaxWidth()) {
             Text("Partager ma position")

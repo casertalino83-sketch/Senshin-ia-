@@ -1,5 +1,24 @@
 # Senshinia — journal détaillé des développements
 
+## Version 1.8.7 — retrait de l'interface Téléphone Senshinia (22 décembre 2026)
+
+### Demande utilisateur
+- Retirer les fonctions d'application Téléphone intégrées à Senshinia ; revenir entièrement à l'application Téléphone native préinstallée.
+- Conserver Senshinia comme Assistant Android, les commandes vocales d'appel, les contacts, le mode urgence, les SMS/GPS, les déclencheurs physiques et le mot de réveil.
+
+### Modifications code
+- MainActivity.kt : suppression de l'onglet Téléphone, de la carte Téléphone, des boutons d'appel rapides 17/112/18/15 et des références à SenshinDialerActivity. « Ouvre le téléphone » lance désormais ACTION_DIAL Android.
+- MainActivity.kt : les commandes vocales vers un contact conservent la confirmation oui/non. Les numéros d'urgence annoncent explicitement l'exigence de validation finale dans le composeur Android.
+- PhoneCallSupport.kt : suppression complète de SenshinDialerActivity, SenshinCallActivity, SenshinInCallService, des contrôles haut-parleur/mute/Bluetooth, des notifications d'appel Senshinia et des annonces TTS. Le fichier ne conserve qu'un petit helper TelecomManager pour les appels ordinaires.
+- EmergencySupport.kt : suppression de l'ancienne file d'annonces TTS et de ses préférences obsolètes. Les appels d'urgence continuent d'ouvrir le composeur Android ; contacts, SMS, position GPS, 114, test one-shot et Accessibilité conservés.
+- AndroidManifest.xml : reste sans composant Dialer/InCall Senshinia (retrait fait en 1.8.6).
+- app/build.gradle.kts : versionCode 55, versionName 1.8.7.
+
+### Limite Android et tests
+- TelecomManager.placeCall autorise les appels d'urgence directs lorsque l'appelant est le composeur sélectionné par l'utilisateur ou le composeur système préinstallé. Senshinia n'est plus composeur par défaut ; les numéros 17/112/15/18 sont donc remis au composeur Android, qui exige une validation à l'écran. L'affirmation vocale « oui » valide la demande dans Senshinia mais ne remplace pas l'étape système.
+- Les appels ordinaires vers les contacts restent déclenchés par la voix après confirmation ; Android gère l'écran et l'audio.
+- CI 1.8.7 et essais POCO X7 Pro à venir. Aucun test matériel revendiqué.
+
 ## Téléphone natif et appels d'urgence — chantier 1.8.6 (22 décembre 2026)
 
 - Senshinia reste l'assistant Android ; elle ne demande plus le rôle Téléphone par défaut.

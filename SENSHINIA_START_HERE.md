@@ -4,12 +4,14 @@
 
 ## Décision de sécurité la plus récente — 22 décembre 2026
 
-- Senshinia reste l'assistant Android ; l'application Téléphone native redevient l'application par défaut. Ne pas demander le rôle Téléphone à Senshinia.
-- Appels ordinaires : TelecomManager.placeCall sans extra haut-parleur. Appels d'urgence : composeur préinstallé, numéro prérempli ; l'utilisateur doit toucher Appeler.
-- Si l'ouverture du composeur en arrière-plan est bloquée, afficher une notification avec une action qui ouvre le composeur ; ne pas prétendre qu'un appel a été passé.
-- Les annonces TTS pendant les appels sont désactivées. Ne pas forcer le haut-parleur.
-- La localisation automatique relève d'Android ELS/AML et dépend de l'appareil, du réseau et du numéro. Les SMS avec GPS aux proches restent un mécanisme distinct.
-- Le réveil « Senshin » / reconnaissance assistant reste à valider physiquement sur POCO X7 Pro ; cette livraison ne prétend pas résoudre le problème de déclenchement.
+- Senshinia reste l'assistant Android ; ne pas demander le rôle Téléphone.
+- Le composeur, l'écran d'appel, l'InCallService et l'onglet Téléphone Senshinia sont retirés. L'application Téléphone préinstallée gère les appels entrants et l'audio.
+- Les commandes vocales d'appel aux contacts restent disponibles avec confirmation oui/non, puis Android Telecom lance les appels ordinaires.
+- Pour 17/112/15/18, « oui » confirme dans Senshinia ; le composeur Android natif s'ouvre ensuite et exige une validation finale à l'écran pour une application tierce non composeur par défaut.
+- Le mode urgence, contacts chiffrés, SMS/GPS proches, SMS 114, test physique Volume + et mot de réveil restent conservés.
+- Aucun haut-parleur ni annonce TTS d'appel n'est forcé. La localisation d'urgence native dépend du téléphone, du réseau et du numéro.
+- Le réveil « Senshin » reste à valider physiquement sur POCO X7 Pro.
+
 
 ## Source de vérité — ordre de lecture
 
@@ -48,12 +50,12 @@ Au début de chaque fichier source important modifié, conserver un court commen
 - Run CI : https://github.com/casertalino83-sketch/Senshin-ia-/actions/runs/50986397056
 
 ### Diagnostic assistant Android — version 1.8.3
-### Correctifs 1.8.5 — code poussé, vérifications à faire
+### Historique des correctifs 1.8.5 — composants depuis retirés en 1.8.7
 - Préavis limité à 0/5/10/15/20/25/30 minutes ; les anciennes valeurs 45/60 sont normalisées vers le dernier preset autorisé selon l'intervalle de ronde.
 - Suppression du nettoyage des préférences chiffrées de contacts exécuté à chaque ouverture ; la configuration ne doit plus disparaître au démarrage.
 - Démarrage plus défensif : échec du service écouteurs ou de la restauration de rappel logué sans fermer l'écran principal ; erreur de restauration des rondes signalée.
-- Bouton direct pour armer le test physique vers le numéro de grand-mère, après confirmation ; un seul maintien Volume + de cinq secondes déclenche l'appel personnel et un SMS TEST. Nécessite Senshinia comme application Téléphone par défaut et le service Accessibilité activé.
-- Réactivation de ROLE_DIALER proposée dans le panneau Urgences si Android/HyperOS a remplacé le téléphone par défaut.
+- Bouton direct pour armer le test physique vers le numéro de grand-mère, après confirmation ; un seul maintien Volume + de cinq secondes déclenche l'appel personnel et un SMS TEST. Nécessite le numéro personnel configuré et le service Accessibilité activé ; le téléphone natif gère l'appel.
+- L'ancien rôle ROLE_DIALER n'est plus utilisé depuis 1.8.7.
 - Les statuts d'annonce précisent que la voix est lue localement sur le haut-parleur. L'audibilité distante n'est pas garantie par les API publiques Android.
 - ChatGPT reste une application tierce : le rapport de crash Senshinia ne peut pas diagnostiquer ses fermetures. L'ouverture de ChatGPT dispose d'un repli navigateur.
 - CI 1.8.5 réussie, APK preview extraite et vérifiée ; test POCO X7 Pro obligatoire.
@@ -61,8 +63,8 @@ Au début de chaque fichier source important modifié, conserver un court commen
 ### Correctifs 1.8.4 — à tester sur POCO X7 Pro
 - L'écran Rondes propose les avances 0/5/10/15/20/25/30/45/60 min ; le préavis doit rester inférieur à l'intervalle et la vraie cadence reste inchangée. À 45 minutes d'intervalle, le préavis maximal possible est 30 minutes.
 - « Fais une ronde dans deux minutes » crée un seul rappel ponctuel et ne touche pas aux rondes répétitives.
-- Le formulaire d'urgence comprend le numéro de grand-mère ; les noms Mamie/Mémé/Grand-mère sont résolus. Senshinia doit être l'application Téléphone par défaut pour armer un test physique ou lancer le test d'annonce.
-- Appels entrants : canal CallStyle haute priorité et intention plein écran ; l'activité d'appel est présentée par Telecom (onBringToForeground) avec notification en secours. Android peut remplacer Senshinia par son téléphone préinstallé si ROLE_DIALER n'est pas valide ou si l'InCallService ne remplit pas ses exigences.
+- Le formulaire d'urgence comprend le numéro de grand-mère ; les noms Mamie/Mémé/Grand-mère sont résolus. Le rôle Téléphone Senshinia n'est plus utilisé depuis 1.8.7 ; l'appel du test est géré par l'application native.
+- Appels entrants : gérés par l'application Téléphone préinstallée depuis la version 1.8.7 ; l'InCallService Senshinia a été retiré.
 - Annonce TTS : attend la confirmation de la route haut-parleur. Cela ne prouve pas que le destinataire entend le message ; le test physique est obligatoire. L'API Android tierce ne peut pas injecter directement un flux audio dans l'uplink de l'appel.
 - Rapport local des plantages non interceptés Senshinia disponible dans Paramètres > Stabilité. Ce rapport ne concerne pas ChatGPT.
 

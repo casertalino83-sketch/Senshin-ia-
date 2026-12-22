@@ -1,38 +1,34 @@
 # Senshinia — journal de continuité technique
 
-## Téléphone natif et appels d'urgence — chantier 1.8.6 (22 décembre 2026)
+Dernière mise à jour : 2026-12-22.
 
-- Senshinia reste l'assistant Android ; elle ne demande plus le rôle Téléphone par défaut.
-- L'application Téléphone préinstallée doit être sélectionnée dans Paramètres Android > Applications par défaut > Application téléphone.
-- Les appels ordinaires à un contact restent lancés par TelecomManager.placeCall avec CALL_PHONE ; Android affiche l'appel avec l'application Téléphone choisie. Aucun haut-parleur n'est forcé.
-- Pour 17/112/15/18 et les autres numéros d'urgence, Senshinia ouvre le composeur Android prérempli. L'utilisateur doit toucher Appeler. Une application tierce qui n'est pas le composeur par défaut ne doit pas prétendre avoir effectué directement un appel d'urgence.
-- Si Android bloque l'ouverture du composeur depuis l'arrière-plan, Senshinia affiche une notification permettant de l'ouvrir ; si les notifications sont refusées, l'utilisateur doit ouvrir manuellement le Téléphone.
-- Les annonces TTS automatiques pendant les appels sont retirées. La route audio appartient au téléphone natif ; Senshinia ne force ni haut-parleur ni Bluetooth.
-- Les SMS/GPS Senshinia vers les proches et le 114 restent séparés de la localisation automatique des secours Android.
-- ELS/AML peut transmettre la position pendant un vrai appel d'urgence si le téléphone, le réseau et le numéro sont compatibles. Ne jamais promettre une localisation garantie dans tous les cas.
-- À tester sur POCO X7 Pro : appel personnel depuis écran verrouillé, appel personnel avec casque, ouverture du composeur 17 depuis l'assistant, repli notification depuis le raccourci Volume +. Aucun numéro d'urgence ne doit être utilisé pour les essais.
+## Reprise immédiate — 1.8.7
 
-Dernière mise à jour : 2026-12-22
-
-Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. Il sert de journal de reprise de l'assistant entre les conversations. Attention : le dépôt GitHub est public, donc ce fichier n'est pas secret et toute personne consultant le dépôt peut le lire. Ne jamais y placer de clé API, mot de passe, note de service réelle, numéro privé ou donnée sensible.
+- Demande utilisateur : retirer le niveau téléphone intégré à Senshinia, conserver le téléphone Android natif par défaut et garder les commandes vocales ainsi que le mode urgence.
+- Senshinia reste Assistant Android uniquement. Aucune activité Dialer ou InCall Senshinia n'est déclarée dans le manifeste.
+- UI téléphone retirée : onglet Téléphone, cartes/raccourcis Téléphone et URGENCES de Paramètres, commandes ouvrant SenshinDialerActivity.
+- PhoneCallSupport.kt est réduit à un relais TelecomManager.placeCall pour les appels ordinaires ; l'application Téléphone native gère le reste.
+- Les appels ordinaires aux contacts restent confirmables par la voix (« oui/non »). Pour 17/112/15/18, « oui » confirme dans Senshinia, puis Android ouvre son composeur prérempli et impose une validation finale à l'écran. Ne pas contourner.
+- Mode urgence, contacts chiffrés, SMS/GPS proches, SMS 114, Volume + cinq secondes et mot de réveil restent conservés.
+- CI 1.8.6 (#50997960637) réussie. CI 1.8.7 en attente de push ; essais POCO X7 Pro nécessaires.
 
 ## Reprise
 - Dépôt : https://github.com/casertalino83-sketch/Senshin-ia-
 - Branche : `android-native` uniquement ; ne jamais modifier `main`.
-- Version de travail : **1.8.6 / versionCode 54** ; code préparé sur android-native, CI et APK à vérifier après push. Le dernier build validé reste 1.8.5 / versionCode 53 tant que la CI 1.8.6 n'a pas réussi.
+- Version de travail : **1.8.7 / versionCode 55** ; CI à lancer après push. Le build précédent 1.8.6 / versionCode 54 a réussi la CI #50997960637.
 - Code source : `664df40bcc02dc6adaa9501bba13d823e2981276` ; run #50990204544 : https://github.com/casertalino83-sketch/Senshin-ia-/actions/runs/50990204544
 - **Entrée unique de reprise :** `SENSHINIA_START_HERE.md` ; état : `PROJECT_STATUS.md` ; journal détaillé : `.senshinia/CHANGE_LOG.md` ; feuille de route : `.senshinia/ROADMAP.md`.
 - **Réveil 1.8.3 :** le XML de `VoiceInteractionService` manquait `android:recognitionService`, attribut obligatoire ; l'AOSP indique que son absence peut réinitialiser l'assistant système. Ajout d'un service de reconnaissance relais vers le moteur vocal externe, d'un délai d'attente du signal `onReady()` et de diagnostics distincts. Essai POCO X7 Pro en attente.
 - **Notifications 1.8.3 :** les alertes/rappels audibles sont configurés `AudioAttributes.USAGE_NOTIFICATION` et suivent le curseur cloche Notifications. Les notifications persistantes de service restent silencieuses.
 - **Rondes 1.8.5 :** préavis limité à 0/5/10/15/20/25/30 ; intervalle 45 + avance 5 garde la cible à 45 min et alerte à cible−5. Les valeurs 45/60 antérieures sont normalisées selon l'intervalle. La commande « fais une ronde dans deux minutes » reste un rappel ponctuel unique.
-- **Téléphone 1.8.5 :** bouton direct « Préparer un test physique vers Mamie » après confirmation. Nécessite numéro enregistré, ROLE_DIALER et Accessibilité. Après mise à jour, vérifier et réactiver explicitement Senshinia comme téléphone par défaut si Android l'a remplacée.
+- **Test physique 1.8.5+ :** bouton direct pour armer un test one-shot vers Mamie. Le rôle Téléphone Senshinia n'est plus nécessaire ; l'application native gère l'appel personnel de test.
 - **Annonce TTS 1.8.5 :** route haut-parleur et lecture TTS confirmées localement seulement ; ne pas dire que le destinataire entend le message. L'API `InCallService` documente le routage speaker/Bluetooth/earpiece et mute, pas une injection directe dans le flux montant. Le destinataire doit confirmer ; sinon parler directement.
 - **Crashes 1.8.4 :** rapport privé et expurgé des plantages non interceptés Senshinia, partage manuel depuis Paramètres > Stabilité ; ne lit pas les crashs ChatGPT.
 - **Urgence physique :** seul Volume + du téléphone pendant cinq secondes, via `EmergencyKeyAccessibilityService`. Service Accessibilité à activer manuellement. Aucun maintien long écouteurs pour urgence ; double-appui écouteurs conservé pour ouvrir Senshin.
 - **SMS 114 :** en mode silencieux, texte explicite danger / impossibilité d'utiliser le téléphone ou de répondre / appel 17 tenté / position si disponible. Notification d'envoi n'est qu'une acceptation par Android, pas une preuve de livraison ou d'intervention. Le 114 cible notamment sourds, malentendants et aphasiques et peut poser des questions.
 - **Appel 17 :** tentative indépendante via composeur d'urgence Android ; pas de détection fiable du décroché ni d'injection TTS ; aucun délai arbitraire.
 - **Réveil 1.8.1/1.8.2 :** 512 graphies phonétiques générées ; phrases exactes des captures acceptées sans score, autres alias soumis à score N-best >=0,38 ; deux lectures partielles identiques peuvent déclencher le réveil. Conversation confirmée seulement après `SpeechRecognizer.onReadyForSpeech`, sinon reprise de la veille.
-- **Prochaine action obligatoire :** installer l'APK preview 1.8.5. Vérifier/re-sélectionner Senshinia comme téléphone par défaut et activer son service Accessibilité. Tester un appel entrant personnel ; armer le test Volume + vers Mamie uniquement après confirmation visible, puis vérifier un seul appel/SMS TEST. Tester les rondes 45 min / préavis 5 min et le rappel unique de 2 min. Le TTS doit être vérifié par le contact : la lecture locale n'atteste pas sa réception distante. Si Senshinia plante, partager le rapport depuis Paramètres > Stabilité ; pour ChatGPT, utiliser son propre rapport de crash Android.
+- **Prochaine action obligatoire :** attendre la CI 1.8.7, installer l'APK preview, vérifier un appel vocal vers un contact personnel, un appel entrant via l'application Téléphone native et un test Volume + one-shot vers un numéro personnel. Ne jamais utiliser un numéro d'urgence pour tester. Tester les rondes 45 min / préavis 5 min et le rappel unique de 2 min. Le TTS doit être vérifié par le contact : la lecture locale n'atteste pas sa réception distante. Si Senshinia plante, partager le rapport depuis Paramètres > Stabilité ; pour ChatGPT, utiliser son propre rapport de crash Android.
 - **Sécurité :** sans test ponctuel armé et vérifié, le maintien Volume + déclenche le vrai scénario. Ne jamais tester sur 15/17/18/112/114.
 - **Historique CI :** 1.8.1 run #346 ; 1.8.2 run #347 ; 1.8.3 run #50976233735 ; 1.8.4 run #50986397056 ; 1.8.5 run #50990204544, tous réussis. La CI ne remplace pas les essais physiques.
 ## Fonctionnalités ciblées
@@ -42,7 +38,7 @@ Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. I
 - Gemini Nano / AICore sur l'appareil, sans clé API ni facturation par requête.
 - Rappels de ronde et rappels ponctuels à la voix.
 - Appels strictement différenciés : forces de l'ordre 17, police municipale via contact enregistré, pompiers 18, SAMU 15, urgences 112.
-- Interface d'appel dédiée.
+- Appels ordinaires lancés par commande vocale et gérés par l'application Téléphone Android native.
 - L'IA ne déclenche jamais directement les appels ou actions de service.
 
 ## Tests réels POCO X7 Pro
@@ -55,11 +51,11 @@ Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. I
 7. Retour utilisateur le plus récent (22/12/2026) : le double-clic ouvre Senshin ; le maintien de deux secondes pour le test d'urgence ne fonctionne toujours pas. Le diagnostic Bluetooth doit être lu dans Paramètres > Urgences pour savoir si des KeyEvent DOWN/UP avec durée sont transmis.
 8. Configurer les numéros de maman, papa, Anna et un contact de test directement sur l'appareil ; ne jamais écrire ces numéros dans GitHub.
 9. Préparer les autorisations avant la mission : CALL_PHONE ; SEND_SMS si Android permet de l'accorder ; localisation au premier plan puis « Toujours autoriser » ; activer « Senshinia — bouton d'urgence » dans Accessibilité.
-10. Tester le SMS de test vers le contact test et vérifier la réception. Tester l'appel vocal vers le contact de test et demander si le message TTS complet est bien audible dans l'appel.
-11. Pour le test physique, dire « test appel d'urgence », choisir un numéro personnel, puis vérifier vocalement que le test est armé. En 1.7.8, le maintien casque visé est de deux secondes via MediaSession et filtre d'accessibilité (si Android le transmet) ; Volume + du téléphone reste à cinq secondes. Le test reste armé en mémoire jusqu'au geste, à une annulation ou à l'arrêt du processus.
+10. Tester le SMS de test vers le contact test et vérifier la réception. Tester l'appel vocal vers le contact personnel ; l'application Téléphone Android native doit afficher/gérer l'appel sans annonce TTS Senshinia.
+11. Pour le test physique, dire « test appel d'urgence », choisir un numéro personnel, puis vérifier vocalement que le test est armé. Seul le maintien Volume + du téléphone pendant cinq secondes déclenche le test ; le maintien long des écouteurs n'est pas un déclencheur d'urgence.
 12. Vérifier que le test appelle uniquement le destinataire choisi, envoie un SMS marqué TEST, ne contacte ni le 17 ni le 114, et se désarme après le premier maintien. Pour annuler, dire « annule le test » ou utiliser le bouton d'annulation dans Paramètres si le test est armé.
 13. Dans Paramètres > Mode urgence, activer Volume + : le bouton doit ouvrir directement la fiche Senshinia si le logiciel constructeur le permet. Sinon suivre Accessibilité > Applications installées > Senshinia — bouton d'urgence > Utiliser le service. Revenir dans Senshinia et toucher « Vérifier l'activation de Volume + ».
-14. Vérifier les appels 1.6.1 : notification avec contact et chronomètre, tap pour revenir à l'écran d'appel, commandes haut-parleur / micro / raccrocher, et réapparition après suppression pendant un appel. Tester Bluetooth uniquement quand Android expose cette route.
+14. Vérifier qu'un appel entrant et un appel sortant sont gérés par l'application Téléphone Android native ; Senshinia ne présente plus d'écran d'appel personnalisé.
 15. Tester l'onglet Rondes 1.7.0 : horaires, fréquence, statut, prochaine alerte, activation et arrêt manuels. Valeurs initiales 08:00–20:00 / 60 minutes si aucune plage existante.
 16. Le maintien de deux secondes sur pause/multifonction est implémenté mais signalé non fonctionnel lors du dernier essai utilisateur. Ne pas compter dessus pour une urgence réelle. Le bouton d'alimentation n'est jamais utilisé ; Volume + du téléphone reste le parcours alternatif de cinq secondes.
 15. **Ne jamais tester en disant « active le mode urgence » : cette commande appelle réellement le 17. Ne pas appeler le 17 ou le 114 pour tester.** Aucun appel réel ni SMS personnel n'a été effectué par l'environnement de développement.
@@ -101,7 +97,7 @@ Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. I
 - Répare le doublon de déclaration startRounds() avant compilation.
 - Supprime les anciennes fonctions de contacts professionnels/personnels spécifiques à Senshinia.
 - Les commandes d'appel par nom sont sauvegardées pendant la demande READ_CONTACTS et rejouées automatiquement après autorisation.
-- ROLE_DIALER est requis pour que les appels lancés depuis l'application Contacts native utilisent l'interface d'appel Senshinia.
+- Historique jusqu'à 1.8.6 : ROLE_DIALER était requis pour l'ancienne interface d'appel Senshinia. Ce rôle n'est plus demandé en 1.8.7.
 
 
 ## Validation de livraison — 1.4.0
@@ -117,7 +113,7 @@ Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. I
 ## Version 1.4.1 — carnet Android unique
 - Retrait de la seconde liste Contacts dans SenshinDialerActivity.
 - Le composeur garde clavier, numéro manuel, appel et ouvre à présent l'application Contacts Android par un bouton dédié.
-- ROLE_DIALER est nécessaire pour que l'appel sélectionné dans Contacts utilise l'écran Senshinia.
+- Ancien comportement (avant 1.8.7) : ROLE_DIALER permettait d'utiliser l'écran d'appel Senshinia depuis Contacts. Ce composant a été retiré.
 - PhoneLookup conserve l'affichage du nom pour un numéro saisi manuellement si READ_CONTACTS est accordé.
 - Version cible : 1.4.1 / versionCode 25.
 
@@ -127,7 +123,7 @@ Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. I
 - GitHub Actions run `50474771740` terminé avec succès.
 - Artefact `senshin-ia-preview-debug-apk`, ID `17304801338`.
 - APK contrôlé : `Senshinia-1.4.1-preview.apk`, SHA-256 `00f80472d98b21edd3f5e4b63632c94d3ed8f7c2d6ebfc8493cbef0520d04443`.
-- Tests matériels à faire : ouverture Contacts Android, appel repris par Senshinia avec ROLE_DIALER, micro mains libres et raccourci écouteurs.
+- Tests matériels actuels : commande vocale d'appel vers un contact, appel entrant géré par le téléphone natif, déclencheur physique Volume + et réveil Senshin.
 
 
 ## Session de travail suivante — feuille de route

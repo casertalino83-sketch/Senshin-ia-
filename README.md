@@ -1,40 +1,27 @@
 # Senshinia — application Android native
 
-> **Développement / reprise entre conversations :** commencer par [`SENSHINIA_START_HERE.md`](SENSHINIA_START_HERE.md), puis consulter `PROJECT_STATUS.md` et `.senshinia/CONTINUITY.md`.
+> **Développement / reprise entre conversations :** commencer par [SENSHINIA_START_HERE.md](SENSHINIA_START_HERE.md), puis consulter PROJECT_STATUS.md et .senshinia/CONTINUITY.md.
 
 ## Version
 
-- Version de travail : **1.8.6** (versionCode 54)
-- Senshinia garde le rôle Assistant ; le composeur natif Android gère les appels.
+- Version de travail : **1.8.7** (versionCode 55)
+- Senshinia reste l'assistant Android ; les appels passent par Android Telecom et l'application Téléphone préinstallée.
 
-## Téléphone natif et appels d'urgence — chantier 1.8.6 (22 décembre 2026)
+## Appels et mode urgence — version 1.8.7
 
-- Senshinia reste l'assistant Android ; elle ne demande plus le rôle Téléphone par défaut.
-- L'application Téléphone préinstallée doit être sélectionnée dans Paramètres Android > Applications par défaut > Application téléphone.
-- Les appels ordinaires à un contact restent lancés par TelecomManager.placeCall avec CALL_PHONE ; Android affiche l'appel avec l'application Téléphone choisie. Aucun haut-parleur n'est forcé.
-- Pour 17/112/15/18 et les autres numéros d'urgence, Senshinia ouvre le composeur Android prérempli. L'utilisateur doit toucher Appeler. Une application tierce qui n'est pas le composeur par défaut ne doit pas prétendre avoir effectué directement un appel d'urgence.
-- Si Android bloque l'ouverture du composeur depuis l'arrière-plan, Senshinia affiche une notification permettant de l'ouvrir ; si les notifications sont refusées, l'utilisateur doit ouvrir manuellement le Téléphone.
-- Les annonces TTS automatiques pendant les appels sont retirées. La route audio appartient au téléphone natif ; Senshinia ne force ni haut-parleur ni Bluetooth.
-- Les SMS/GPS Senshinia vers les proches et le 114 restent séparés de la localisation automatique des secours Android.
-- ELS/AML peut transmettre la position pendant un vrai appel d'urgence si le téléphone, le réseau et le numéro sont compatibles. Ne jamais promettre une localisation garantie dans tous les cas.
-- À tester sur POCO X7 Pro : appel personnel depuis écran verrouillé, appel personnel avec casque, ouverture du composeur 17 depuis l'assistant, repli notification depuis le raccourci Volume +. Aucun numéro d'urgence ne doit être utilisé pour les essais.
-
-
-- Version de travail : **1.8.5**
-- Application de test : `fr.senshin.ia.preview`
-- Nom affiché sous l'icône : **Senshinia**
-- Application de diffusion : `fr.senshin.ia`
-- Langue : français
-- Branche Android : `android-native`
-
-La variante de test conserve le même identifiant et la même clé de signature de test à chaque mise à jour. Elle peut donc mettre à jour directement la version de test déjà installée, sans désinstallation. La version signée de production nécessite une clé de signature privée configurée dans GitHub Actions.
+- Le composeur, l'écran d'appel, l'onglet Téléphone et le service d'appel personnalisés de Senshinia sont retirés.
+- Les commandes vocales « appelle [contact] » restent disponibles avec confirmation orale « oui/non ». Pour un appel ordinaire, Senshinia remet l'appel à Android Telecom ; l'application Téléphone préinstallée gère l'interface et l'audio.
+- Pour 17/112/15/18, Senshinia demande une confirmation orale, puis ouvre le composeur Android prérempli. Android impose une validation finale à l'écran pour une application tierce qui n'est pas le composeur par défaut ; Senshinia ne contourne pas cette protection.
+- Le mode urgence, les contacts chiffrés, les SMS aux proches, la position GPS Senshinia, le SMS au 114, les déclencheurs physiques et le mot de réveil sont conservés.
+- Aucun haut-parleur n'est forcé et aucun message TTS d'urgence n'est prétendu audible par le correspondant.
+- Pour un appel d'urgence réel, Android peut fournir la localisation native selon la compatibilité du téléphone, du réseau et du numéro. Les SMS GPS Senshinia sont un canal distinct et ne garantissent pas la réception.
 
 ## Fonctions
 
 - Accueil conservé avec bouton vocal central et affichage de la dernière réponse. Le réveil « Senshin » déclenche un START forcé distinct du double-appui. La conversation n'est confirmée qu'après `SpeechRecognizer.onReadyForSpeech`, quand le micro de commande est réellement prêt ; sinon l'échec est signalé et la veille reprend.
 - `voice_interaction_service.xml` déclare le service `SenshinRecognitionService` requis par Android ; celui-ci relaie les requêtes vers le moteur vocal externe configuré sans se rappeler lui-même. Le lancement du mot de réveil attend le vrai signal `VoiceInteractionService.onReady()` au lieu d'échouer immédiatement si Android est encore en train de rattacher le service.
 - Icône Android adaptative Senshinia : œil rouge minimal sur fond gris anthracite, comme l'icône de référence.
-- Navigation Accueil, Rondes, Notes, Paramètres et Téléphone ; le planning de rondes peut être réglé à l'écran ou à la voix.
+- Navigation Accueil, Rondes, Notes et Paramètres ; le planning de rondes peut être réglé à l'écran ou à la voix.
 - Rappels de ronde vocaux, limités à une seule plage de service : début/fin, intervalle, plages traversant minuit, dernière alerte garantie à l'heure de fin et arrêt automatique. Préavis réglable : 0, 5, 10, 15, 20, 25 ou 30 minutes maximum, toujours inférieur à l'intervalle réel ; la fréquence des rondes n'est pas décalée. Aucune relance le lendemain.
 - Rappel de ronde ponctuel : « fais une ronde dans deux minutes » programme une seule alerte et ne crée pas de planning répétitif.
 - Notes de service locales avec heure réelle de saisie et heure des faits séparée si elle est dictée.
@@ -44,22 +31,20 @@ La variante de test conserve le même identifiant et la même clé de signature 
 - Jusqu'à dix favoris personnels, enregistrés localement et appelables par commande vocale.
 - Ouverture de l'application Contacts Android habituelle ; les appels passent par l'application Téléphone par défaut sélectionnée dans Android.
 - Confirmation vocale obligatoire avant les appels lancés par commande Senshinia.
-- Demande du rôle Téléphone par défaut et du rôle Assistant Android.
-- Service d'appel entrant/en cours et pavé numérique. Les notifications d'appel entrant utilisent CallStyle haute priorité et une intention plein écran ; l'interface reste soumise au rôle Téléphone par défaut et aux règles Android/HyperOS.
+- Senshinia demande uniquement le rôle Assistant Android ; l'application Téléphone native reste indépendante.
+- Android gère les appels entrants et sortants avec son application Téléphone habituelle ; Senshinia n'a plus d'interface d'appel propre.
 - Partage volontaire de la position uniquement à la demande.
-- Mode urgence vocal « active le mode urgence » avec tentative d'appel direct au 17 via TelecomManager, sans confirmation vocale.
+- Mode urgence vocal « active le mode urgence » : Senshinia ouvre le composeur Android natif sur le 17 et tente séparément les SMS/GPS configurés. La validation finale du 17 reste à faire à l'écran.
 - Déclenchement d'urgence physique principal : maintien de Volume + sur le téléphone pendant 5 secondes via le service d'accessibilité Senshinia. Le maintien long des écouteurs n'est plus un geste d'urgence ; le double-appui Bluetooth reste réservé à l'ouverture de Senshin. Android/HyperOS et un autre service qui filtre les touches peuvent empêcher la réception de Volume + : validation physique obligatoire.
-- Contacts d'urgence et destinataire de test configurables, dont un champ dédié à la grand-mère ; les numéros restent chiffrés localement. En urgence silencieuse, Senshinia tente un appel au 17 et un SMS au 114, avec la position GPS si elle est disponible. Le message précise que la personne est en danger, ne peut pas utiliser son téléphone et ne peut pas répondre. Le 114 est le service d'urgence par écrit notamment destiné aux personnes sourdes, malentendantes ou aphasiques ; le SMS ne garantit ni réception ni intervention, et les agents peuvent demander des précisions. L'appel au 17 reste indépendant ; aucun délai ni message vocal automatique n'est lancé pendant la sonnerie.
-- Mode test physique : « test appel d'urgence » ouvre le choix du destinataire, y compris « Mamie » si son numéro est enregistré ou trouvé dans les contacts. Le panneau Urgences propose aussi un bouton direct « Préparer un test physique vers Mamie ». Senshinia doit être l'application Téléphone par défaut pour armer le test et gérer son appel. Le prochain maintien de 5 secondes sur Volume + du téléphone consomme le test et appelle uniquement le numéro personnel choisi avec un SMS marqué TEST. Le double-appui écouteurs continue d'ouvrir Senshin ; il ne déclenche jamais le mode urgence. L'état test reste en mémoire seulement.
+- Contacts d'urgence et destinataire de test configurables, dont un champ dédié à la grand-mère ; les numéros restent chiffrés localement. En urgence silencieuse, Senshinia ouvre le composeur Android prérempli sur le 17 : il faut encore valider l'appel à l'écran. Elle tente séparément un SMS au 114 et des SMS aux proches avec la position GPS si disponible. Le SMS 114 est un canal distinct et ne garantit ni réception ni intervention.
+- Mode test physique : « test appel d'urgence » ouvre le choix du destinataire, y compris « Mamie » si son numéro est enregistré ou trouvé dans les contacts. Le panneau Urgences propose aussi un bouton direct « Préparer un test physique vers Mamie ». L'appel personnel du test est remis à Android Telecom et géré par l'application Téléphone native. Le prochain maintien de 5 secondes sur Volume + du téléphone consomme le test et appelle uniquement le numéro personnel choisi avec un SMS marqué TEST. Le double-appui écouteurs continue d'ouvrir Senshin ; il ne déclenche jamais le mode urgence. L'état test reste en mémoire seulement.
 - Dès que Senshinia commence une écoute, et lors d'un déclenchement d'urgence/test physique, les sessions musicales externes sont mises en pause. Aucune reprise automatique : demander « reprends la musique ».
 - La voix de Senshinia dispose d'un bouton de pause sur l'accueil ; couper le micro arrête aussi immédiatement la synthèse vocale.
-- Les alertes et rappels audibles utilisent `AudioAttributes.USAGE_NOTIFICATION` et la sonnerie système des notifications : ils suivent le curseur « Notifications » (cloche), pas le volume des médias. Les notifications permanentes de veille et d'appel restent silencieuses pour éviter les bips répétés.
-- Les annonces de test d'appel demandent au système de basculer le point audio sur le haut-parleur et attendent sa confirmation. La voix est lue localement : cela ne garantit pas que le correspondant l'entendra, car les applications ordinaires ne disposent pas de l'accès système au flux montant numérique de l'appel. Le destinataire doit confirmer ce qu'il entend ; en urgence réelle, parler directement au correspondant.
+- Les alertes et rappels audibles utilisent `AudioAttributes.USAGE_NOTIFICATION` et la sonnerie système des notifications : ils suivent le curseur « Notifications » (cloche), pas le volume des médias. Les notifications permanentes de veille restent silencieuses pour éviter les bips répétés.
+- Aucun message TTS n'est diffusé automatiquement pendant les appels ; l'application Téléphone native gère l'audio, les écouteurs et le haut-parleur.
 - Les coordonnées des contacts chiffrés ne sont plus effacées automatiquement à chaque ouverture de Senshinia. Les préférences sont conservées jusqu'à une modification explicite.
 - Les paramètres incluent un rapport local partageable pour les plantages non interceptés de Senshinia. Il ne capture pas les plantages d'applications tierces comme ChatGPT et ne remplace pas les rapports Android.
 
-- Appels 1.6.1 : notification d'appel persistante avec nom et durée, raccourci direct vers l'écran d'appel, micro / haut-parleur / raccrocher, et réponse / refus à l'arrivée. La notification est republiée si Android la retire pendant l'appel ; haut-parleur Bluetooth proposé lorsque la route est disponible. L'affichage détaillé sur écran verrouillé dépend des réglages de confidentialité Android.
-- Interface 1.7.0 : écran d'appel réorganisé et défilant, durée mise en valeur, commandes mieux espacées et pavé numérique accessible.
 - Rappels de ronde 1.7.1 : l'écran affiche correctement les heures de début et de fin (par exemple 20:00 → 08:00), l'intervalle et la prochaine alerte ; activation et arrêt manuels. Les rappels s'arrêtent à l'heure de fin et ne redémarrent pas le lendemain. Valeurs proposées par défaut : 08:00–20:00, toutes les 60 minutes ; les anciens réglages sont conservés. Les réponses longues de l'accueil peuvent défiler au lieu d'être tronquées.
 - Présentation vocale : « qui est ton créateur ? » répond que le créateur est Caserta Lino ; « présente-toi », « qui es-tu ? » ou « à quoi tu sers ? » lance une présentation claire des fonctions et de leurs limites.
 

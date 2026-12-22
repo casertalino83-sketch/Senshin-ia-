@@ -3,11 +3,17 @@
 Statut : feuille de route vivante ; distinguer les fonctions codées, compilées, testées et validées sur appareil.
 Date : 22 décembre 2026.
 Branche Android native : `android-native`.
-Version de travail : 1.8.6 / versionCode 54 ; CI en attente ; essais matériels POCO X7 Pro requis.
+Version de travail : 1.8.7 / versionCode 55 ; CI en attente ; essais matériels POCO X7 Pro requis.
 
 Cette feuille de route privilégie l'assistant mains libres, une interface minimaliste et des fonctions qui apportent une utilité quotidienne réelle. Elle n'autorise pas à elle seule l'implémentation des nouvelles fonctions : discuter et valider le périmètre avec l'utilisateur d'abord.
 
-## Téléphone natif et appels d'urgence — chantier 1.8.6 (22 décembre 2026)
+## Décision 1.8.7 — retrait du téléphone Senshinia
+
+- Retirer le composeur et l'écran d'appel Senshinia ; conserver les appels vocaux ordinaires par Android Telecom.
+- Les appels d'urgence demandent « oui » dans Senshinia, puis une validation finale dans le composeur Android préinstallé.
+- Le mode urgence et ses SMS/GPS, contacts et déclencheurs restent conservés.
+
+## Historique 1.8.6 — retour au composeur natif
 
 - Senshinia reste l'assistant Android ; elle ne demande plus le rôle Téléphone par défaut.
 - L'application Téléphone préinstallée doit être sélectionnée dans Paramètres Android > Applications par défaut > Application téléphone.

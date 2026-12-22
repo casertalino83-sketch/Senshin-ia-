@@ -76,10 +76,6 @@ internal object EmergencySupport {
     private const val LAST_HEADSET_EVENT = "headset_last_key_event"
     private const val LAST_HEADSET_EVENTS = "headset_key_event_history"
     private val headsetDiagnosticLock = Any()
-    private const val PENDING_CALL_NUMBER = "emergency_pending_call_number"
-    private const val PENDING_ANNOUNCEMENT = "emergency_pending_announcement"
-    private const val PENDING_ANNOUNCEMENT_AT = "emergency_pending_announcement_at"
-    private const val PENDING_ANNOUNCEMENT_TTL_MS = 90_000L
     private const val CHANNEL_ID = "senshin_emergency_status_v2"
     private const val LEGACY_CHANNEL_ID = "senshin_emergency_status"
     private const val NOTIFICATION_ID = 2790
@@ -304,11 +300,6 @@ internal object EmergencySupport {
         // Senshinia keeps the Assistant role but deliberately does not own ROLE_DIALER.
         // Emergency numbers are handed to Android's preloaded dialer for explicit
         // confirmation; ordinary contact calls still use TelecomManager.
-        context.getSharedPreferences(NORMAL_PREFS, Context.MODE_PRIVATE).edit()
-            .remove(PENDING_CALL_NUMBER)
-            .remove(PENDING_ANNOUNCEMENT)
-            .remove(PENDING_ANNOUNCEMENT_AT)
-            .apply()
         val dialerOpened = placeCall(context, "17")
         sendToTrustedContactsWhenLocationAvailable(context, config, silent, dialerOpened)
         if (silent) {
@@ -471,38 +462,6 @@ internal object EmergencySupport {
             Log.e(TAG, "Envoi du SMS impossible.", error)
             false
         }
-    }
-
-    private fun queueAnnouncement(context: Context, number: String, script: String) {
-        val encrypted = encryptLocalValue(script) ?: return
-        context.getSharedPreferences(NORMAL_PREFS, Context.MODE_PRIVATE).edit()
-            .putString(PENDING_CALL_NUMBER, cleanNumber(number))
-            .putString(PENDING_ANNOUNCEMENT, encrypted)
-            .putLong(PENDING_ANNOUNCEMENT_AT, System.currentTimeMillis())
-            .apply()
-    }
-
-    fun consumePendingAnnouncement(context: Context, calledNumber: String): String? {
-        val prefs = context.getSharedPreferences(NORMAL_PREFS, Context.MODE_PRIVATE)
-        val expected = cleanNumber(prefs.getString(PENDING_CALL_NUMBER, "").orEmpty())
-        val actual = cleanNumber(calledNumber)
-        val queuedAt = prefs.getLong(PENDING_ANNOUNCEMENT_AT, 0L)
-        if (queuedAt <= 0L || System.currentTimeMillis() - queuedAt > PENDING_ANNOUNCEMENT_TTL_MS) {
-            prefs.edit()
-                .remove(PENDING_CALL_NUMBER)
-                .remove(PENDING_ANNOUNCEMENT)
-                .remove(PENDING_ANNOUNCEMENT_AT)
-                .apply()
-            return null
-        }
-        if (expected.isBlank() || expected != actual) return null
-        val encrypted = prefs.getString(PENDING_ANNOUNCEMENT, null)
-        prefs.edit()
-            .remove(PENDING_CALL_NUMBER)
-            .remove(PENDING_ANNOUNCEMENT)
-            .remove(PENDING_ANNOUNCEMENT_AT)
-            .apply()
-        return encrypted?.let(::decryptLocalValue)
     }
 
     private fun placeCall(context: Context, number: String): Boolean {
@@ -789,12 +748,6 @@ internal fun EmergencySettingsCard(context: Context) {
             Text(
                 "Important : Senshinia ne diffuse aucun message vocal automatique pendant l'appel et ne force pas le haut-parleur. Les appels ordinaires passent par l'application Téléphone Android. Pour le 17, Senshinia ouvre le composeur natif prérempli : tu dois toucher Appeler. Pendant un véritable appel d'urgence, Android peut transmettre automatiquement la localisation via ELS/AML si l'appareil, le réseau et le numéro sont compatibles. Les SMS Senshinia aux proches et au 114 sont un canal distinct ; leur réception n'est pas garantie.",
                 color = Color(0xFFFFC46B),
-                style = MaterialTheme.typography.bodySmall
-            )
-
-            Text(
-                "Téléphone natif : choisis l'application Téléphone préinstallée dans Paramètres Android > Applications par défaut. Senshinia garde uniquement le rôle Assistant ; elle ne prend pas la main sur les appels.",
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall
             )
 
