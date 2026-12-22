@@ -41,6 +41,9 @@ class WakeWordService : Service() {
         const val ACTION_STOP = "fr.senshin.ia.wake.STOP"
         const val ACTION_PAUSE = "fr.senshin.ia.wake.PAUSE"
         const val ACTION_RESUME = "fr.senshin.ia.wake.RESUME"
+        const val ACTION_WAKE_ACTIVITY_OPENED = "fr.senshin.ia.wake.ACTIVITY_OPENED"
+        const val ACTION_WAKE_ACTIVITY_FAILED = "fr.senshin.ia.wake.ACTIVITY_FAILED"
+        private const val EXTRA_WAKE_FAILURE_DETAIL = "fr.senshin.ia.wake.FAILURE_DETAIL"
 
         private const val CHANNEL_ID = "senshinia_wake_word"
         private const val NOTIFICATION_ID = 2708
@@ -61,6 +64,20 @@ class WakeWordService : Service() {
 
         fun resume(context: Context) {
             context.startService(Intent(context, WakeWordService::class.java).setAction(ACTION_RESUME))
+        }
+
+        fun reportWakeActivityOpened(context: Context) {
+            context.startService(
+                Intent(context, WakeWordService::class.java).setAction(ACTION_WAKE_ACTIVITY_OPENED)
+            )
+        }
+
+        fun reportWakeActivityFailed(context: Context, detail: String) {
+            context.startService(
+                Intent(context, WakeWordService::class.java)
+                    .setAction(ACTION_WAKE_ACTIVITY_FAILED)
+                    .putExtra(EXTRA_WAKE_FAILURE_DETAIL, detail.take(160))
+            )
         }
     }
 
@@ -89,6 +106,24 @@ class WakeWordService : Service() {
                 stopForeground(STOP_FOREGROUND_REMOVE)
                 stopSelf()
                 return START_NOT_STICKY
+            }
+            ACTION_WAKE_ACTIVITY_OPENED -> {
+                paused = true
+                updateNotification("Conversation Senshin ouverte. Parle normalement.")
+                return START_STICKY
+            }
+            ACTION_WAKE_ACTIVITY_FAILED -> {
+                val detail = intent?.getStringExtra(EXTRA_WAKE_FAILURE_DETAIL).orEmpty()
+                paused = false
+                updateNotification(
+                    if (detail.isBlank()) {
+                        "Conversation non ouverte. Le micro de veille reprend ; réessaie « Senshin »."
+                    } else {
+                        "Ouverture bloquée : $detail. Le micro de veille reprend."
+                    }
+                )
+                startWorkerIfNeeded()
+                return START_STICKY
             }
         }
 

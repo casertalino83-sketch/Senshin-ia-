@@ -103,8 +103,13 @@ private enum class SenshinTab(val title: String, val symbol: String) {
 class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_START_VOICE = "fr.senshin.ia.START_VOICE"
+        const val EXTRA_WAKE_REQUEST_ID = "fr.senshin.ia.WAKE_REQUEST_ID"
         const val ACTION_HEADSET_VOICE = "fr.senshin.ia.action.HEADSET_VOICE"
+        const val ACTION_WAKE_WORD = "fr.senshin.ia.action.WAKE_WORD"
+        @Volatile private var lastHandledWakeRequestId = 0L
     }
+    var forceVoiceStartRequest by mutableStateOf(false)
+        private set
     var voiceRequestToken by mutableIntStateOf(0)
         private set
     var incomingDialNumber by mutableStateOf("")
@@ -130,14 +135,7 @@ class MainActivity : ComponentActivity() {
             incomingDialNumber = intent.data?.schemeSpecificPart.orEmpty()
             dialerPageRequested = true
         }
-        if (intent?.action == Intent.ACTION_ASSIST || intent?.action == Intent.ACTION_VOICE_COMMAND ||
-            intent?.action == ACTION_HEADSET_VOICE ||
-            intent?.getBooleanExtra(EXTRA_START_VOICE, false) == true
-        ) {
-            showVoiceOnLockScreen()
-            intent.removeExtra(EXTRA_START_VOICE)
-            voiceRequestToken++
-        }
+        handleVoiceLaunchIntent(intent)
         createNotificationChannel(this)
         if (Build.VERSION.SDK_INT >= 33 &&
             ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
@@ -152,12 +150,36 @@ class MainActivity : ComponentActivity() {
             incomingDialNumber = intent.data?.schemeSpecificPart.orEmpty()
             dialerPageRequested = true
         }
-        if (intent.action == Intent.ACTION_ASSIST || intent.action == Intent.ACTION_VOICE_COMMAND ||
-            intent.action == ACTION_HEADSET_VOICE ||
-            intent.getBooleanExtra(EXTRA_START_VOICE, false)
-        ) {
+        handleVoiceLaunchIntent(intent)
+    }
+
+    private fun handleVoiceLaunchIntent(incoming: Intent?) {
+        incoming ?: return
+        val wakeRequestId = incoming.getLongExtra(EXTRA_WAKE_REQUEST_ID, 0L)
+        val isWakeWordRequest = wakeRequestId > 0L
+
+        if (isWakeWordRequest) {
+            SenshinVoiceInteractionService.acknowledgeWakeActivity(this, wakeRequestId)
+            incoming.removeExtra(EXTRA_WAKE_REQUEST_ID)
+            // The same request may arrive once from the VoiceInteractionSession and
+            // again from the direct fallback. Acknowledge both, but start listening once.
+            if (lastHandledWakeRequestId == wakeRequestId) {
+                incoming.removeExtra(EXTRA_START_VOICE)
+                return
+            }
+            lastHandledWakeRequestId = wakeRequestId
+            forceVoiceStartRequest = true
+        }
+
+        val shouldStartVoice = incoming.action == Intent.ACTION_ASSIST ||
+            incoming.action == Intent.ACTION_VOICE_COMMAND ||
+            incoming.action == ACTION_HEADSET_VOICE ||
+            incoming.action == ACTION_WAKE_WORD ||
+            incoming.getBooleanExtra(EXTRA_START_VOICE, false)
+
+        if (shouldStartVoice) {
             showVoiceOnLockScreen()
-            intent.removeExtra(EXTRA_START_VOICE)
+            incoming.removeExtra(EXTRA_START_VOICE)
             voiceRequestToken++
         }
     }
@@ -1927,9 +1949,18 @@ private fun SenshinScreen(context: Context) {
     }
     LaunchedEffect(voiceRequestToken) {
         if (voiceRequestToken > 0) {
-            // A repeated headset/assistant gesture toggles the conversation off when it is already active.
             selectedTab = SenshinTab.HOME
-            if (voiceSessionActive || isListening) {
+            val forceStart = forceVoiceStartRequest
+            forceVoiceStartRequest = false
+            if (forceStart) {
+                // A Vosk wake word is a START command, never a toggle.
+                // Do not stop a conversation that is already active.
+                if (!voiceSessionActive && !isListening) {
+                    kotlinx.coroutines.delay(250)
+                    if (!voiceSessionActive && !isListening) startListening("command")
+                }
+            } else if (voiceSessionActive || isListening) {
+                // Physical double tap keeps its existing toggle-to-stop behavior.
                 stopVoiceSession()
             } else {
                 kotlinx.coroutines.delay(250)

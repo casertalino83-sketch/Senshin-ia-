@@ -19,15 +19,22 @@ class SenshinVoiceInteractionSession(context: android.content.Context) : VoiceIn
 
     override fun onShow(args: android.os.Bundle?, showFlags: Int) {
         super.onShow(args, showFlags)
+        val wakeRequestId = args?.getLong("fr.senshin.ia.WAKE_REQUEST_ID", 0L) ?: 0L
         val launch = Intent(context, MainActivity::class.java).apply {
             // Use Android's assistant-activity pathway so the invocation is handled
             // as the selected assistant, not as a generic background activity launch.
-            action = MainActivity.ACTION_HEADSET_VOICE
+            action = if (wakeRequestId > 0L) MainActivity.ACTION_WAKE_WORD else MainActivity.ACTION_HEADSET_VOICE
             addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             putExtra(MainActivity.EXTRA_START_VOICE, true)
+            if (wakeRequestId > 0L) putExtra(MainActivity.EXTRA_WAKE_REQUEST_ID, wakeRequestId)
         }
         try {
             startAssistantActivity(launch)
+            Log.i(
+                "SenshiniaWake",
+                if (wakeRequestId > 0L) "Activité Assistant lancée pour le réveil $wakeRequestId."
+                else "Activité Assistant lancée."
+            )
         } catch (error: Exception) {
             Log.e("SenshiniaWake", "Impossible d'ouvrir directement la conversation Senshin.", error)
         } finally {
