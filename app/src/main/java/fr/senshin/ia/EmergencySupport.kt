@@ -74,15 +74,13 @@ internal object EmergencySupport {
     private const val PENDING_ANNOUNCEMENT_TTL_MS = 90_000L
     private const val CHANNEL_ID = "senshin_emergency_status"
     private const val NOTIFICATION_ID = 2790
-    private const val ONE_SHOT_TEST_WINDOW_MS = 60_000L
     private const val DUPLICATE_GUARD_MS = 30_000L
     private const val SILENT_HELP_NUMBER = "114"
     private val emergencyNumbers = setOf("15", "17", "18", "112", "114", "115", "119", "191", "196")
 
     private data class ArmedPhysicalTest(
         val number: String,
-        val label: String,
-        val armedAt: Long
+        val label: String
     )
 
     // Deliberately process-memory only: it is never persisted and cannot survive
@@ -135,11 +133,11 @@ internal object EmergencySupport {
             notify(context, "Test refusé", "Choisis un numéro personnel valide, différent du 15, 17, 18, 112 et des autres numéros d'urgence.")
             return false
         }
-        armedPhysicalTest = ArmedPhysicalTest(safeNumber, label.ifBlank { "contact choisi" }, System.currentTimeMillis())
+        armedPhysicalTest = ArmedPhysicalTest(safeNumber, label.ifBlank { "contact choisi" })
         notify(
             context,
             "TEST PHYSIQUE ARMÉ — UNE FOIS",
-            "Pendant une minute, le prochain maintien de cinq secondes appellera uniquement $label. Aucun secours ne sera contacté. Le test se désarme après ce geste."
+            "Le prochain maintien de cinq secondes appellera uniquement $label. Aucun secours ne sera contacté. Le test se désarme après ce geste."
         )
         return true
     }
@@ -150,18 +148,13 @@ internal object EmergencySupport {
     }
 
     @Synchronized
-    fun isOneShotPhysicalTestArmed(): Boolean {
-        val state = armedPhysicalTest ?: return false
-        val valid = System.currentTimeMillis() - state.armedAt <= ONE_SHOT_TEST_WINDOW_MS
-        if (!valid) armedPhysicalTest = null
-        return valid
-    }
+    fun isOneShotPhysicalTestArmed(): Boolean = armedPhysicalTest != null
 
     @Synchronized
     private fun consumeOneShotPhysicalTest(): ArmedPhysicalTest? {
         val state = armedPhysicalTest ?: return null
         armedPhysicalTest = null
-        return state.takeIf { System.currentTimeMillis() - it.armedAt <= ONE_SHOT_TEST_WINDOW_MS }
+        return state
     }
 
     fun isEmergencyKeyServiceEnabled(context: Context): Boolean {
