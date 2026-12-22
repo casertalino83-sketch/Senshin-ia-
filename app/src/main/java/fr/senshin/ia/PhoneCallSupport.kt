@@ -62,6 +62,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
@@ -731,7 +732,7 @@ class SenshinCallActivity : ComponentActivity() {
 
                 Surface(Modifier.fillMaxSize(), color = PhoneBackground) {
                     Column(
-                        Modifier.fillMaxSize().padding(horizontal = 24.dp, vertical = 30.dp),
+                        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 22.dp, vertical = 24.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.SpaceBetween
                     ) {
@@ -739,10 +740,10 @@ class SenshinCallActivity : ComponentActivity() {
                             Text("SENSHIN • TÉLÉPHONE", color = PhoneGreen, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
                             Spacer(Modifier.height(26.dp))
                             Box(
-                                Modifier.size(112.dp).background(PhonePanel, CircleShape).border(1.dp, PhoneMuted.copy(alpha = 0.35f), CircleShape),
+                                Modifier.size(132.dp).background(Brush.radialGradient(listOf(Color(0xFF31536B), Color(0xFF192C3C), Color(0xFF101B29))), CircleShape).border(1.dp, PhoneBlue.copy(alpha = 0.55f), CircleShape),
                                 contentAlignment = Alignment.Center
                             ) {
-                                Text(label.take(1).uppercase(Locale.FRANCE), color = PhoneGreen, fontSize = 42.sp, fontWeight = FontWeight.Bold)
+                                Text(label.take(1).uppercase(Locale.FRANCE), color = Color.White, fontSize = 48.sp, fontWeight = FontWeight.Bold)
                             }
                             Spacer(Modifier.height(18.dp))
                             Text(label, color = Color.White, fontSize = 28.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
@@ -761,8 +762,8 @@ class SenshinCallActivity : ComponentActivity() {
                                     else -> "Téléphone"
                                 },
                                 color = PhoneGreen,
-                                fontSize = 16.sp,
-                                fontWeight = FontWeight.Medium
+                                fontSize = if (state == Call.STATE_ACTIVE || state == Call.STATE_HOLDING) 25.sp else 16.sp,
+                                fontWeight = FontWeight.Bold
                             )
                         }
 
