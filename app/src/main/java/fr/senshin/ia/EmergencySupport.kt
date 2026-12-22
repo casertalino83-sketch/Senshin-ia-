@@ -724,16 +724,16 @@ internal fun EmergencySettingsCard(context: Context) {
             ) { Text("Tester l'appel et le message vocal") }
 
             Text(
-                "Important : pour un appel au 17, Android utilise son application Téléphone système. Senshinia ne peut pas garantir la diffusion de son message vocal ni contrôler le micro de cet appel. Si tu peux parler, adresse-toi directement à l'opérateur.",
+                "Important : l'appel au 17 passe par l'application Téléphone d'Android. En urgence silencieuse, Senshinia tente aussi un SMS au 114, service d'urgence par écrit notamment destiné aux personnes sourdes, malentendantes ou aphasiques. Le SMS inclut la position si elle est disponible, mais sa réception n'est pas garantie et le 114 peut demander des précisions. Ne considère pas l'envoi du SMS comme une confirmation d'intervention.",
                 color = Color(0xFFFFC46B),
                 style = MaterialTheme.typography.bodySmall
             )
 
             Text(
                 if (EmergencySupport.isEmergencyKeyServiceEnabled(context))
-                    "Service d'accessibilité actif : il surveille Volume + et tente aussi de capter le maintien Bluetooth de deux secondes, sans bloquer Spotify."
+                    "Service d'accessibilité actif : il surveille le maintien de Volume + du téléphone pendant cinq secondes. Le maintien long des écouteurs ne déclenche pas l'urgence."
                 else
-                    "Active le service d'accessibilité Senshinia : il surveille Volume + et ajoute une seconde voie de capture du maintien Bluetooth. La transmission par Android/HyperOS reste à vérifier.",
+                    "Active le service d'accessibilité Senshinia pour surveiller Volume + pendant cinq secondes. Le maintien long des écouteurs n'est plus un déclencheur d'urgence.",
                 color = if (EmergencySupport.isEmergencyKeyServiceEnabled(context)) Color(0xFF42C982) else Color(0xFFFFC46B),
                 style = MaterialTheme.typography.bodySmall
             )
@@ -752,7 +752,7 @@ internal fun EmergencySettingsCard(context: Context) {
                 onClick = {
                     val openedDirectly = EmergencySupport.openEmergencyKeyAccessibilitySettings(context)
                     status = if (openedDirectly) {
-                        "Écran d'accessibilité Senshinia ouvert. Active « Utiliser le service », puis confirme. Cela autorise aussi la tentative de capture des touches média Bluetooth lorsqu'Android les transmet au filtre."
+                        "Écran d'accessibilité Senshinia ouvert. Active « Utiliser le service », puis confirme pour autoriser le raccourci d'urgence Volume + pendant cinq secondes."
                     } else {
                         "Dans Accessibilité > Applications installées, ouvre « Senshinia — bouton d'urgence », active « Utiliser le service », puis confirme. Reviens ici et vérifie l'activation."
                     }

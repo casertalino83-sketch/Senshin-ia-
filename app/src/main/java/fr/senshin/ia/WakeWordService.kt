@@ -435,10 +435,7 @@ class WakeWordService : Service() {
         val observedMisrecognitions = setOf(
             "une chine", "une scene", "sunshine", "la sunshine",
             "sun shine", "la sun shine", "scene chine", "la scene chine",
-            "une scene chine", "sens chine", "sans chien", "saint chien",
-            "sein chien", "ce chien", "cinq chine", "cinq chien",
-            "cent chiens", "s en chine", "s enchaine", "s en chain",
-            "s en chene", "s en chienne", "ce chin"
+            "une scene chine"
         )
         if (normalized in observedMisrecognitions) {
             return isPrimaryHypothesis || (confidence != null && confidence >= 0.28f)

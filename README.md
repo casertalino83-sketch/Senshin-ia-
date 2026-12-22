@@ -4,7 +4,7 @@
 
 ## Version
 
-- Version de travail : **1.8.0**
+- Version de travail : **1.8.2**
 - Application de test : `fr.senshin.ia.preview`
 - Nom affiché sous l'icône : **Senshinia**
 - Application de diffusion : `fr.senshin.ia`
@@ -30,9 +30,9 @@ La variante de test conserve le même identifiant et la même clé de signature 
 - Service d'appel entrant/en cours et pavé numérique.
 - Partage volontaire de la position uniquement à la demande.
 - Mode urgence vocal « active le mode urgence » avec tentative d'appel direct au 17 via TelecomManager, sans confirmation vocale.
-- Déclenchement silencieux visé par maintien de 2 secondes sur le bouton pause/multifonction : détection via MediaSession, touches brutes ACCESSIBILITY et raccourci Assistant Android depuis l'écran verrouillé si Android le transmet. Les transcriptions exactes Vosk observées (« sunshine », « la sunshine », « scène chine », « une Chine ») sont reconnues sur une courte séquence isolée. Volume + du téléphone reste à 5 secondes. La validation physique sur POCO/HyperOS reste obligatoire.
-- Trois contacts d'urgence et un contact de test configurables dans les paramètres ; numéros chiffrés localement. Le mode silencieux tente aussi un SMS au 114. Pour l'appel au 17, Android utilise le composeur d'urgence préinstallé : Senshinia ne peut pas détecter son décroché ni les paroles de l'opérateur. Aucun délai arbitraire de 10/15 secondes ni annonce vocale automatique n'est utilisé ; parle dès qu'un opérateur répond.
-- Mode test physique : « test appel d'urgence » ouvre le choix du destinataire. Les commandes vocales permettent de vérifier si ce test ponctuel est armé et de le désarmer (« est-ce que le mode urgence test est activé ? », « désactive le mode urgence test »). Le prochain maintien de 2 secondes sur pause écouteurs ou de 5 secondes sur Volume + du téléphone consomme le test et appelle uniquement le numéro personnel choisi avec un SMS marqué TEST. Le bouton d'alimentation n'est pas utilisé ; l'état test reste en mémoire seulement.
+- Déclenchement d'urgence physique principal : maintien de Volume + sur le téléphone pendant 5 secondes via le service d'accessibilité Senshinia. Le maintien long des écouteurs n'est plus un geste d'urgence ; le double-appui Bluetooth reste réservé à l'ouverture de Senshin. Android/HyperOS et un autre service qui filtre les touches peuvent empêcher la réception de Volume + : validation physique obligatoire.
+- Trois contacts d'urgence et un contact de test configurables dans les paramètres ; numéros chiffrés localement. En urgence silencieuse, Senshinia tente un appel au 17 et un SMS au 114, avec la position GPS si elle est disponible. Le message précise que la personne est en danger, ne peut pas utiliser son téléphone et ne peut pas répondre. Le 114 est le service d'urgence par écrit notamment destiné aux personnes sourdes, malentendantes ou aphasiques ; le SMS ne garantit ni réception ni intervention, et les agents peuvent demander des précisions. L'appel au 17 reste indépendant ; aucun délai ni message vocal automatique n'est lancé pendant la sonnerie.
+- Mode test physique : « test appel d'urgence » ouvre le choix du destinataire. Les commandes vocales permettent de vérifier si ce test ponctuel est armé et de le désarmer (« est-ce que le mode urgence test est activé ? », « désactive le mode urgence test »). Le prochain maintien de 5 secondes sur Volume + du téléphone consomme le test et appelle uniquement le numéro personnel choisi avec un SMS marqué TEST. Le double-appui écouteurs continue d'ouvrir Senshin ; il ne déclenche jamais le mode urgence. L'état test reste en mémoire seulement.
 - Dès que Senshinia commence une écoute, et lors d'un déclenchement d'urgence/test physique, les sessions musicales externes sont mises en pause. Aucune reprise automatique : demander « reprends la musique ».
 - La voix de Senshinia dispose d'un bouton de pause sur l'accueil ; couper le micro arrête aussi immédiatement la synthèse vocale.
 - Les nouveaux canaux d'alerte sonore reprennent le son personnalisé de l'ancien canal Android lorsqu'il existe ; sinon ils utilisent une sonnerie de notification par défaut.
