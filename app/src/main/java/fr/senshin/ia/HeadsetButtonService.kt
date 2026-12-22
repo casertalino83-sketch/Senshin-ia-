@@ -144,7 +144,11 @@ class HeadsetButtonService : Service() {
 
             override fun onSkipToNext() {
                 cancelPendingSingleTap()
-                openSenshin("double appui Bluetooth")
+                if (headsetHoldDownTime == 0L) {
+                    openSenshin("double appui Bluetooth")
+                } else {
+                    Log.i(TAG, "Action piste suivante différée pendant la détection d'un maintien long.")
+                }
             }
         }, handler)
 
@@ -185,7 +189,6 @@ class HeadsetButtonService : Service() {
         val trigger = Runnable {
             if (headsetHoldDownTime == downTime && !emergencyHoldTriggered) {
                 emergencyHoldTriggered = true
-                cancelPendingSingleTap()
                 cancelPendingSingleTap()
                 Log.w(TAG, "Maintien de trois secondes du bouton pause/piste des écouteurs détecté.")
                 EmergencySupport.triggerSilentEmergency(
