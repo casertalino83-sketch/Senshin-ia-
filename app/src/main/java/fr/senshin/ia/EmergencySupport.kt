@@ -144,7 +144,7 @@ internal object EmergencySupport {
         notify(
             context,
             "TEST PHYSIQUE ARMÉ — UNE FOIS",
-            "Le prochain maintien de deux secondes sur le bouton pause des écouteurs, ou de cinq secondes sur Volume + du téléphone, appellera uniquement $label et enverra un SMS de test. Le bouton d'alimentation n'est jamais utilisé. Aucun secours ne sera contacté. Le test se désarme après ce geste."
+            "Le prochain maintien de cinq secondes sur Volume + du téléphone appellera uniquement $label et enverra un SMS de test. Le maintien long des écouteurs ne déclenche plus l'urgence. Aucun secours ne sera contacté. Le test se désarme après ce geste."
         )
         return true
     }
@@ -311,10 +311,19 @@ internal object EmergencySupport {
             .apply()
         val callStarted = placeCall(context, "17")
         sendToTrustedContactsWhenLocationAvailable(context, config, silent, callStarted)
-        if (silent) sendToNumberWhenLocationAvailable(
-            context, SILENT_HELP_NUMBER,
-            "URGENCE — IMPOSSIBLE DE PARLER. Une alerte d'urgence réelle a été déclenchée par Senshinia. La personne ne peut pas communiquer oralement. Demande d'envoi immédiat d'une équipe de secours sur place."
-        )
+        if (silent) {
+            val callStatus = if (callStarted) {
+                "Une tentative d'appel au 17 a été lancée depuis le téléphone."
+            } else {
+                "Le lancement de l'appel au 17 n'a pas été confirmé par Android."
+            }
+            sendToNumberWhenLocationAvailable(
+                context,
+                SILENT_HELP_NUMBER,
+                "ALERTE D'URGENCE AUTOMATIQUE SENSHINIA. Je suis en danger. Je ne peux pas utiliser mon téléphone ni répondre aux messages ou aux questions. " +
+                    callStatus + " Merci d'utiliser la position GPS jointe et de transmettre cette alerte au service d'urgence compétent. Je ne suis pas en mesure de poursuivre l'échange."
+            )
+        }
         notify(
             context,
             if (callStarted) "Appel au 17 demandé" else "Appel au 17 à lancer manuellement",
@@ -360,7 +369,18 @@ internal object EmergencySupport {
     private fun sendToNumberWhenLocationAvailable(context: Context, number: String, prefix: String) {
         withCurrentLocation(context) { location ->
             val body = prefix + " " + (location?.let { locationDescription(it) } ?: "Localisation GPS indisponible.")
-            sendSms(context, number, body)
+            val acceptedByAndroid = sendSms(context, number, body)
+            if (number == SILENT_HELP_NUMBER) {
+                notify(
+                    context,
+                    if (acceptedByAndroid) "SMS 114 remis à Android" else "SMS 114 non envoyé",
+                    if (acceptedByAndroid) {
+                        "Android a accepté la demande d'envoi. La réception et la prise en charge par le 114 ne sont pas confirmées."
+                    } else {
+                        "Le SMS au 114 n'a pas été remis à Android. Vérifie à l'avance l'autorisation SMS, la carte SIM et le réseau. L'appel au 17 reste indépendant."
+                    }
+                )
+            }
         }
     }
 
@@ -593,7 +613,7 @@ internal fun EmergencySettingsCard(context: Context) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Text("MODE URGENCE", color = Color.White, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             Text(
-                "Enregistre les trois contacts qui recevront ta position. Les numéros sont chiffrés et restent sur ce téléphone. Le 17 sera appelé sans validation lorsque tu déclenches le mode urgence.",
+                "Enregistre les trois contacts qui recevront ta position. En urgence silencieuse, Senshinia tente aussi un SMS au 114 indiquant que tu es en danger et ne peux pas répondre, avec la position GPS si elle est disponible. L'appel au 17 est lancé séparément.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall
             )
@@ -615,7 +635,7 @@ internal fun EmergencySettingsCard(context: Context) {
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                 modifier = Modifier.fillMaxWidth()
             )
-            Text("Pour tester les boutons à la voix : dis « Senshinia, faisons un mode test d'urgence ». Senshinia te demandera qui appeler. Le test ne sera armé que pour un seul maintien physique et ne sera jamais mémorisé après fermeture ou mise à jour.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            Text("Pour tester le bouton du téléphone : dis « Senshinia, faisons un mode test d'urgence ». Senshinia te demandera qui appeler. Le test sera armé pour un seul maintien de Volume + pendant cinq secondes. Le maintien long des écouteurs ne déclenche plus l'urgence.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             OutlinedTextField(
                 value = testName, onValueChange = { testName = it },
                 label = { Text("Nom du contact de test") }, singleLine = true,
@@ -743,7 +763,7 @@ internal fun EmergencySettingsCard(context: Context) {
             OutlinedButton(
                 onClick = {
                     status = if (EmergencySupport.isEmergencyKeyServiceEnabled(context))
-                        "Le filtre d'accessibilité est actif. Il surveille Volume + et écoute aussi les événements bruts du bouton pause Bluetooth lorsqu'Android les expose ; il laisse passer les commandes vers le lecteur."
+                        "Le filtre d'accessibilité est actif. Il surveille le maintien de Volume + du téléphone pendant cinq secondes. Les écouteurs ne déclenchent plus le mode urgence."
                     else
                         "Le service n’est pas activé. Ouvre Accessibilité > Applications installées > Senshinia — bouton d’urgence, puis active « Utiliser le service »."
                 },
@@ -766,10 +786,10 @@ internal fun EmergencySettingsCard(context: Context) {
             ) { Text("Vérifier l'autorisation de localisation en arrière-plan") }
 
             if (EmergencySupport.isOneShotPhysicalTestArmed()) {
-                Text("UN SEUL TEST PHYSIQUE EST ARMÉ. Le bouton pause des écouteurs (2 secondes) ou Volume + du téléphone (5 secondes) peut déclencher le test. Le bouton d'alimentation n'est jamais utilisé. Le test s'efface ensuite automatiquement.", color = Color(0xFFFFC46B), style = MaterialTheme.typography.bodySmall)
+                Text("UN SEUL TEST PHYSIQUE EST ARMÉ. Seul un maintien de Volume + sur le téléphone pendant cinq secondes déclenchera le test. Le double-appui des écouteurs continue d'ouvrir Senshin, mais ne déclenche pas l'urgence. Le test s'efface ensuite automatiquement.", color = Color(0xFFFFC46B), style = MaterialTheme.typography.bodySmall)
                 TextButton(onClick = {
                     EmergencySupport.disarmOneShotPhysicalTest()
-                    status = "Test physique annulé. Le prochain maintien déclenchera le vrai mode urgence."
+                    status = "Test physique annulé. Le prochain maintien de Volume + pendant cinq secondes déclenchera le vrai mode urgence."
                 }) { Text("Annuler le test physique armé") }
             }
             Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)

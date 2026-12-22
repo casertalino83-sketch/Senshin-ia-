@@ -113,11 +113,27 @@ class MainActivity : ComponentActivity() {
     }
     var forceVoiceStartRequest by mutableStateOf(false)
         private set
+    var pendingWakeRequestId by mutableStateOf(0L)
+        private set
 
     fun consumeForceVoiceStartRequest(): Boolean {
         val shouldStart = forceVoiceStartRequest
         forceVoiceStartRequest = false
         return shouldStart
+    }
+
+    fun acknowledgePendingWakeConversation() {
+        val requestId = pendingWakeRequestId
+        if (requestId <= 0L) return
+        pendingWakeRequestId = 0L
+        SenshinVoiceInteractionService.acknowledgeWakeConversationReady(this, requestId)
+    }
+
+    fun failPendingWakeConversation(detail: String) {
+        val requestId = pendingWakeRequestId
+        if (requestId <= 0L) return
+        pendingWakeRequestId = 0L
+        SenshinVoiceInteractionService.failWakeConversation(this, requestId, detail)
     }
 
     var voiceRequestToken by mutableIntStateOf(0)
@@ -169,15 +185,16 @@ class MainActivity : ComponentActivity() {
         val isWakeWordRequest = wakeRequestId > 0L
 
         if (isWakeWordRequest) {
-            SenshinVoiceInteractionService.acknowledgeWakeActivity(this, wakeRequestId)
+            // This confirms activity delivery only. The request remains pending until
+            // SpeechRecognizer.onReadyForSpeech confirms the conversation microphone.
+            SenshinVoiceInteractionService.acknowledgeWakeActivityLaunched(this, wakeRequestId)
             incoming.removeExtra(EXTRA_WAKE_REQUEST_ID)
-            // The same request may arrive once from the VoiceInteractionSession and
-            // again from the direct fallback. Acknowledge both, but start listening once.
             if (lastHandledWakeRequestId == wakeRequestId) {
                 incoming.removeExtra(EXTRA_START_VOICE)
                 return
             }
             lastHandledWakeRequestId = wakeRequestId
+            pendingWakeRequestId = wakeRequestId
             forceVoiceStartRequest = true
         }
 
@@ -1595,6 +1612,7 @@ private fun SenshinScreen(context: Context) {
             override fun onReadyForSpeech(params: Bundle?) {
                 isListening = true
                 status = "Micro actif. Je t'écoute…"
+                (context as? MainActivity)?.acknowledgePendingWakeConversation()
             }
             override fun onBeginningOfSpeech() { status = "Je t'écoute. Parle naturellement." }
             override fun onRmsChanged(rmsdB: Float) {}
@@ -1602,6 +1620,17 @@ private fun SenshinScreen(context: Context) {
             override fun onEndOfSpeech() { status = "Je traite ta demande…" }
             override fun onError(error: Int) {
                 isListening = false
+                val wakeRequestFailed = (context as? MainActivity)?.let { activity ->
+                    val pending = activity.pendingWakeRequestId > 0L
+                    if (pending) activity.failPendingWakeConversation("Le moteur vocal n'a pas démarré (code $error).")
+                    pending
+                } == true
+                if (wakeRequestFailed) {
+                    voiceSessionActive = false
+                    status = "La conversation n'a pas pu démarrer. Le mode réveil reprend."
+                    chat.add(ChatMessage(false, status))
+                    return
+                }
                 // Ignore callbacks arriving after the user has manually closed the voice session.
                 if (!voiceSessionActive) return
                 if (voiceSessionActive &&
@@ -1788,6 +1817,9 @@ private fun SenshinScreen(context: Context) {
     fun listenNow() {
         val recognizer = speechRecognizer
         if (recognizer == null) {
+            (context as? MainActivity)?.failPendingWakeConversation(
+                "Aucun service de reconnaissance vocale Android n'est disponible."
+            )
             voiceSessionActive = false
             status = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
                 "La reconnaissance vocale entièrement hors ligne nécessite Android 12 ou plus."
@@ -1806,6 +1838,7 @@ private fun SenshinScreen(context: Context) {
             status = "Activation du microphone…"
         } catch (_: SecurityException) {
             isListening = false
+            (context as? MainActivity)?.failPendingWakeConversation("Autorisation du microphone refusée.")
             status = "Senshin n'a pas l'autorisation d'utiliser le microphone."
             voiceSessionActive = false
         } catch (_: IllegalStateException) {
@@ -1817,6 +1850,7 @@ private fun SenshinScreen(context: Context) {
             }
         } catch (_: Exception) {
             isListening = false
+            (context as? MainActivity)?.failPendingWakeConversation("Impossible de démarrer l'écoute vocale.")
             status = "Impossible de démarrer l'écoute vocale."
             voiceSessionActive = false
             if (wakeWordEnabled && !microphoneManuallyDisabled) WakeWordService.resume(context)
@@ -1826,6 +1860,7 @@ private fun SenshinScreen(context: Context) {
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) listenNow()
         else {
+            (context as? MainActivity)?.failPendingWakeConversation("Autorisation du microphone refusée.")
             voiceSessionActive = false
             microphoneManuallyDisabled = true
             prefs.edit().putBoolean(KEY_MICROPHONE_MUTED, true).apply()

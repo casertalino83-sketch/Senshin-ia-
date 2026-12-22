@@ -86,6 +86,19 @@ class WakeWordService : Service() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val running = AtomicBoolean(false)
     private val audioEffects = mutableListOf<android.media.audiofx.AudioEffect>()
+    private val wakeInitialParts = listOf(
+        "sen", "san", "sain", "sein", "sin", "sun", "scen", "scene",
+        "shen", "shin", "sens", "sans", "cin", "cinq", "cent", "s en"
+    )
+    private val wakeFinalParts = listOf(
+        "shin", "shine", "chin", "chine", "chien", "chinn", "sheen", "shyn",
+        "shene", "chen", "chene", "shien", "chinne", "shinn", "sinn", "shing"
+    )
+    private val generatedPhoneticAliases: Set<String> by lazy {
+        wakeInitialParts.flatMap { first ->
+            wakeFinalParts.flatMap { last -> listOf("$first $last", "$first$last") }
+        }.toSet()
+    }
 
     @Volatile private var paused = false
     @Volatile private var serviceDestroyed = false
@@ -192,7 +205,7 @@ class WakeWordService : Service() {
             // the decoder toward the wrong phrase ("une chine") instead of hearing the audio.
             // Use n-best alternatives to recover different plausible spellings of the wake word.
             recognizer = Recognizer(model, SAMPLE_RATE.toFloat())
-            recognizer.setMaxAlternatives(10)
+            recognizer.setMaxAlternatives(20)
             val minBuffer = AudioRecord.getMinBufferSize(
                 SAMPLE_RATE,
                 AudioFormat.CHANNEL_IN_MONO,
@@ -202,9 +215,13 @@ class WakeWordService : Service() {
             val buffer = ByteArray(maxOf(minBuffer * 2, 8_192))
 
             var utteranceAudioBytes = 0L
+            var previousPartialWakeText = ""
+            var stablePartialWakeReads = 0
             while (running.get()) {
                 if (paused) {
                     utteranceAudioBytes = 0L
+                    previousPartialWakeText = ""
+                    stablePartialWakeReads = 0
                     Thread.sleep(100)
                     continue
                 }
@@ -234,8 +251,31 @@ class WakeWordService : Service() {
                 utteranceAudioBytes += count.toLong()
 
                 val isFinal = recognizer.acceptWaveForm(buffer, count)
-                if (!isFinal) continue
+                if (!isFinal) {
+                    val partial = extractPartialSpeech(recognizer.partialResult)
+                    val normalizedPartial = normalizeSpeech(partial)
+                    if (normalizedPartial.isBlank()) {
+                        previousPartialWakeText = ""
+                        stablePartialWakeReads = 0
+                    } else if (normalizedPartial == previousPartialWakeText) {
+                        stablePartialWakeReads++
+                    } else {
+                        previousPartialWakeText = normalizedPartial
+                        stablePartialWakeReads = 1
+                    }
+                    val partialDurationMs = (
+                        utteranceAudioBytes * 1_000L / (SAMPLE_RATE.toLong() * 2L)
+                    ).toInt()
+                    if (stablePartialWakeReads >= 2 &&
+                        isWakePhrase(partial, null, partialDurationMs, true, true)
+                    ) {
+                        if (requestWakeConversation(SpeechCandidate(partial, null), partialDurationMs)) break
+                    }
+                    continue
+                }
 
+                previousPartialWakeText = ""
+                stablePartialWakeReads = 0
                 val utteranceDurationMs = (
                     utteranceAudioBytes * 1_000L / (SAMPLE_RATE.toLong() * 2L)
                 ).toInt()
@@ -254,31 +294,10 @@ class WakeWordService : Service() {
                         "Entendu : « $spoken » (${utteranceDurationMs} ms). En attente de « Senshin »."
                     )
                 }
-                val wakeMatch = candidates.firstOrNull {
-                    isWakePhrase(it.text, it.confidence, utteranceDurationMs)
-                }
-                if (wakeMatch != null) {
-                    val now = System.currentTimeMillis()
-                    if (now - lastWakeAt > 3_000) {
-                        lastWakeAt = now
-                        Log.i(
-                            "SenshiniaWake",
-                            "Mot de réveil reconnu : ${wakeMatch.text} " +
-                                "(confiance ${wakeMatch.confidence}, durée ${utteranceDurationMs} ms)"
-                        )
-                        paused = true
-                        releaseRecorder()
-                        updateNotification("« Senshin » reconnu. Ouverture de l'assistant…")
-                        mainHandler.post {
-                            val shown = SenshinVoiceInteractionService.showWakeSession()
-                            if (!shown) {
-                                Log.w("SenshiniaWake", "Échec : Senshinia n'est pas l'assistant Android actif.")
-                                updateNotification("Réveil bloqué : choisis Senshinia comme assistant Android.")
-                                paused = false
-                            }
-                        }
-                    }
-                }
+                val wakeMatch = candidates.withIndex().firstOrNull { (index, candidate) ->
+                    isWakePhrase(candidate.text, candidate.confidence, utteranceDurationMs, index == 0, false)
+                }?.value
+                if (wakeMatch != null && requestWakeConversation(wakeMatch, utteranceDurationMs)) break
             }
         } catch (error: Exception) {
             paused = true
@@ -375,6 +394,13 @@ class WakeWordService : Service() {
         }
     }
 
+    private fun extractPartialSpeech(json: String): String =
+        try {
+            JSONObject(json).optString("partial")
+        } catch (_: Exception) {
+            ""
+        }
+
     private fun normalizeSpeech(value: String): String {
         val withoutAccents = java.text.Normalizer.normalize(
             value.lowercase(Locale.FRENCH).replace("’", "'"),
@@ -387,42 +413,66 @@ class WakeWordService : Service() {
             .trim()
     }
 
-    private fun isWakePhrase(value: String, confidence: Float?, durationMs: Int): Boolean {
+    private fun isWakePhrase(
+        value: String,
+        confidence: Float?,
+        durationMs: Int,
+        isPrimaryHypothesis: Boolean,
+        partial: Boolean
+    ): Boolean {
         val normalized = normalizeSpeech(value)
         if (normalized.isBlank()) return false
         val tokens = normalized.split(" ").filter { it.isNotBlank() }
+        if (tokens.isEmpty() || tokens.size > 4) return false
+        val durationOkay = if (partial) durationMs in 180..4_500 else durationMs in 180..12_000
+        if (!durationOkay) return false
+
         val directNames = setOf("senshin", "senshine", "senshinia", "shenzhen")
-        if (tokens.any { it in directNames } || normalized.contains("shen zhen")) {
-            return confidence == null || confidence >= 0.20f
+        if (tokens.any { it in directNames } || normalized == "shen zhen") {
+            return isPrimaryHypothesis || (confidence != null && confidence >= 0.28f)
         }
 
-        // Exact homophones actually displayed by Vosk in the POCO screenshots.
-        // They are accepted without a confidence threshold only when the complete
-        // utterance is short and isolated; no substring matching is used.
         val observedMisrecognitions = setOf(
-            "une chine",
-            "une scene",
-            "sunshine",
-            "la sunshine",
-            "sun shine",
-            "la sun shine",
-            "scene chine",
-            "la scene chine",
-            "une scene chine"
-        )
-        if (normalized in observedMisrecognitions) {
-            return durationMs in 180..5_000
-        }
-
-        // Other French homophones remain exact-only and keep a confidence threshold.
-        val phoneticAliases = setOf(
-            "sans chien", "saint chien", "sein chien", "ce chien",
-            "sens chine", "saint chine", "sans chin", "cinq chiens", "cinq chine",
-            "cinq chin", "cent chiens", "s en chine", "s enchaine", "s en chain",
+            "une chine", "une scene", "sunshine", "la sunshine",
+            "sun shine", "la sun shine", "scene chine", "la scene chine",
+            "une scene chine", "sens chine", "sans chien", "saint chien",
+            "sein chien", "ce chien", "cinq chine", "cinq chien",
+            "cent chiens", "s en chine", "s enchaine", "s en chain",
             "s en chene", "s en chienne", "ce chin"
         )
-        if (normalized !in phoneticAliases || durationMs !in 180..2_200) return false
-        return confidence != null && confidence >= 0.30f
+        if (normalized in observedMisrecognitions) {
+            return isPrimaryHypothesis || (confidence != null && confidence >= 0.28f)
+        }
+
+        // 16 first syllables x 16 final syllables x spaced/concatenated spellings:
+        // more than 500 exact phrase spellings, only accepted from a strong N-best score.
+        return !partial && normalized in generatedPhoneticAliases &&
+            confidence != null && confidence >= 0.38f
+    }
+
+    private fun requestWakeConversation(match: SpeechCandidate, durationMs: Int): Boolean {
+        val now = System.currentTimeMillis()
+        if (now - lastWakeAt <= 3_000L) return false
+        lastWakeAt = now
+        Log.i(
+            "SenshiniaWake",
+            "Mot de réveil accepté : " + match.text +
+                " (confiance " + (match.confidence ?: -1f) +
+                ", durée " + durationMs + " ms)."
+        )
+        paused = true
+        releaseRecorder()
+        updateNotification("« Senshin » reconnu. Ouverture et démarrage du micro de conversation…")
+        mainHandler.post {
+            val requested = SenshinVoiceInteractionService.showWakeSession()
+            if (!requested) {
+                Log.w("SenshiniaWake", "Session Assistant indisponible : vérifie que Senshinia est l'assistant Android.")
+                updateNotification("Réveil bloqué : Senshinia n'est pas l'assistant Android actif. Le micro de veille reprend.")
+                paused = false
+                startWorkerIfNeeded()
+            }
+        }
+        return true
     }
 
     private fun releaseRecorder() {
