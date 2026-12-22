@@ -2,7 +2,7 @@
 
 ## Version
 
-- Version de travail : **1.7.3**
+- Version de travail : **1.7.4**
 - Application de test : `fr.senshin.ia.preview`
 - Nom affiché sous l'icône : **Senshinia**
 - Application de diffusion : `fr.senshin.ia`
@@ -366,3 +366,7 @@ Voir `.senshinia/ROADMAP.md` pour les fonctions proposées (Spotify, GPS, agenda
 - Mode urgence 1.7.3 : le message demande explicitement de dépêcher immédiatement une équipe sur place. L'annonce est suivie d'un état indiquant que le micro de l'appel reste ouvert ; le service tente de confirmer le micro démuté et le haut-parleur activé après la lecture. Les sons ambiants ne sont transmis que par le micro normal de l'appel, selon l'appareil et le réseau ; aucune écoute/garantie indépendante n'est ajoutée.
 - Micro 1.7.3 : le micro de l'appel n'est pas coupé pendant l'annonce et reste ouvert après. L'écran d'appel et la notification affichent l'état de l'annonce et invitent à parler au 17 après le message.
 - Diagnostic écouteurs 1.7.3 : le dernier KeyEvent/callback Bluetooth, son code, son action et la durée visible sont affichés dans les paramètres. Cela permet de déterminer si le casque transmet une durée exploitable ou seulement une action ponctuelle sans temps de maintien.
+
+
+- Limite critique des appels 17 (1.7.4) : Android utilise toujours son composeur Téléphone système pour les appels d'urgence. Senshinia ne peut donc pas garantir la lecture TTS dans le flux du 17 ni piloter le micro de ce composeur. La phrase préparée reste consultable et écoutable localement ; la préécoute ne lance aucun appel. En appel au 17, parle directement à l'opérateur si tu peux. Les sons ambiants dépendent du micro géré par Android, de l'appareil et du réseau.
+- Appels personnels de test : si Senshinia est le téléphone par défaut et reçoit l'InCallService, l'annonce TTS peut être testée vers un numéro personnel ; le micro reste explicitement démuté pendant/après l'annonce et l'écran indique l'état audio reçu d'Android.
