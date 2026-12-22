@@ -2758,6 +2758,7 @@ private fun ToolsPage(
         }
 
         EmergencySettingsCard(context)
+        SenshinCrashDiagnosticsCard(context)
 
         Card(
             Modifier.fillMaxWidth(),

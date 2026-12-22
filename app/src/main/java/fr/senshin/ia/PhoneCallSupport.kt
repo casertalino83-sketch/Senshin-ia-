@@ -16,9 +16,12 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Handler
 import android.os.Looper
+import android.os.OutcomeReceiver
 import android.provider.ContactsContract
 import android.telecom.Call
 import android.telecom.CallAudioState
+import android.telecom.CallEndpoint
+import android.telecom.CallEndpointException
 import android.telecom.InCallService
 import android.telecom.TelecomManager
 import android.telecom.VideoProfile
@@ -83,6 +86,7 @@ private val PhoneRed = Color(0xFFE44848)
 private val PhoneBlue = Color(0xFF69A9F5)
 
 private const val CALL_NOTIFICATION_CHANNEL = "senshin_ongoing_calls"
+private const val INCOMING_CALL_NOTIFICATION_CHANNEL = "senshin_incoming_calls_v2"
 private const val CALL_NOTIFICATION_ID = 4810
 private const val ACTION_CALL_ANSWER = "fr.senshin.ia.action.CALL_ANSWER"
 private const val ACTION_CALL_REJECT = "fr.senshin.ia.action.CALL_REJECT"
@@ -122,6 +126,20 @@ class SenshinInCallService : InCallService() {
                     description = "Accès rapide à l'appel en cours, avec son correspondant et sa durée."
                     setSound(null, null)
                     enableVibration(false)
+                }
+            )
+        }
+        if (manager.getNotificationChannel(INCOMING_CALL_NOTIFICATION_CHANNEL) == null) {
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    INCOMING_CALL_NOTIFICATION_CHANNEL,
+                    "Appels entrants — Senshinia",
+                    NotificationManager.IMPORTANCE_HIGH
+                ).apply {
+                    description = "Affichage prioritaire de l'interface d'appel entrant Senshinia."
+                    setSound(null, null)
+                    enableVibration(false)
+                    lockscreenVisibility = android.app.Notification.VISIBILITY_PUBLIC
                 }
             )
         }
@@ -167,12 +185,14 @@ class SenshinInCallService : InCallService() {
             Call.STATE_HOLDING -> "Appel en attente"
             else -> "Appel"
         }
-        val builder = NotificationCompat.Builder(this, CALL_NOTIFICATION_CHANNEL)
+        val incoming = call.state == Call.STATE_RINGING
+        val channelId = if (incoming) INCOMING_CALL_NOTIFICATION_CHANNEL else CALL_NOTIFICATION_CHANNEL
+        val builder = NotificationCompat.Builder(this, channelId)
             .setSmallIcon(android.R.drawable.sym_action_call)
             .setContentTitle(SenshinCallUi.callerLabel.ifBlank { "Appel" })
             .setContentText(if (call.state == Call.STATE_ACTIVE && SenshinCallUi.emergencyAnnouncementStatus.isNotBlank()) SenshinCallUi.emergencyAnnouncementStatus else status)
             .setCategory(NotificationCompat.CATEGORY_CALL)
-            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setPriority(if (incoming) NotificationCompat.PRIORITY_HIGH else NotificationCompat.PRIORITY_LOW)
             .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOngoing(true)
             .setAutoCancel(false)
@@ -194,6 +214,9 @@ class SenshinInCallService : InCallService() {
             .setImportant(true)
             .build()
         if (call.state == Call.STATE_RINGING) {
+            // Incoming-call notifications need a full-screen route to the dialer UI;
+            // starting an Activity directly from a background service is not reliable.
+            builder.setFullScreenIntent(openPending, true)
             builder.setStyle(
                 NotificationCompat.CallStyle.forIncomingCall(
                     person,
@@ -279,6 +302,11 @@ class SenshinInCallService : InCallService() {
     }
 
     private val announcedEmergencyCalls = mutableSetOf<Call>()
+    private val pendingAnnouncements = java.util.concurrent.ConcurrentHashMap<Call, String>()
+    private val startedAnnouncements = java.util.concurrent.ConcurrentHashMap.newKeySet<Call>()
+    private val speakerRouteRequests = java.util.concurrent.ConcurrentHashMap.newKeySet<Call>()
+    private val announcementRouteTimeouts = java.util.concurrent.ConcurrentHashMap<Call, Runnable>()
+    private var availableCallEndpoints: List<CallEndpoint> = emptyList()
     private var emergencyTts: android.speech.tts.TextToSpeech? = null
     private val announcementHandler = Handler(Looper.getMainLooper())
     private val dtmfHandler = Handler(Looper.getMainLooper())
@@ -326,18 +354,29 @@ class SenshinInCallService : InCallService() {
         }
         callbacks[call] = callback
         call.registerCallback(callback)
+        // Telecom invokes onBringToForeground when its in-call UI should be shown.
+        // The high-importance CallStyle notification above is the lock-screen fallback.
+    }
+
+    override fun onBringToForeground(showDialpad: Boolean) {
+        super.onBringToForeground(showDialpad)
         try {
             val launch = Intent(this, SenshinCallActivity::class.java).apply {
                 addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                putExtra("senshin_show_dialpad", showDialpad)
             }
             startActivity(launch)
         } catch (error: Exception) {
-            android.util.Log.e("SenshinPhone", "Impossible d'ouvrir l'interface d'appel Senshin.", error)
+            android.util.Log.e("SenshinPhone", "Telecom a demandé l'affichage de l'appel, mais Senshinia n'a pas pu ouvrir son écran.", error)
         }
     }
 
     override fun onCallRemoved(call: Call) {
         if (dtmfCall === call) stopCurrentDtmfTone()
+        pendingAnnouncements.remove(call)
+        startedAnnouncements.remove(call)
+        speakerRouteRequests.remove(call)
+        announcementRouteTimeouts.remove(call)?.let(announcementHandler::removeCallbacks)
         announcedEmergencyCalls.remove(call)
         callbacks.remove(call)?.let { call.unregisterCallback(it) }
         if (SenshinCallUi.currentCall === call) {
@@ -381,13 +420,126 @@ class SenshinInCallService : InCallService() {
             val script = EmergencySupport.consumePendingAnnouncement(this, number)
             if (script != null) {
                 announcedEmergencyCalls.add(call)
-                announcementHandler.postDelayed({ announceEmergencyOnSpeaker(call, script) }, 1_200L)
+                requestSpeakerForAnnouncement(call, script)
             }
         }
         if (call.state == Call.STATE_RINGING || call.state == Call.STATE_DIALING || call.state == Call.STATE_CONNECTING) {
             SenshinCallUi.connectedAt = 0L
         }
         refreshOngoingCallNotification(call)
+    }
+
+    private fun scheduleAnnouncementRouteTimeout(call: Call) {
+        announcementRouteTimeouts.remove(call)?.let(announcementHandler::removeCallbacks)
+        val timeout = Runnable {
+            if (pendingAnnouncements.remove(call) != null) {
+                speakerRouteRequests.remove(call)
+                SenshinCallUi.emergencyAnnouncementStatus = "Android n'a pas confirmé le haut-parleur. Le message n'a pas été lu ; active le bouton HP manuellement et relance le test."
+                android.util.Log.e("SenshinEmergency", "Route haut-parleur non confirmée ; annonce vocale annulée.")
+                refreshOngoingCallNotification(call)
+            }
+            announcementRouteTimeouts.remove(call)
+        }
+        announcementRouteTimeouts[call] = timeout
+        announcementHandler.postDelayed(timeout, 4_000L)
+    }
+
+    private fun failPendingAnnouncementRoute(call: Call, error: Throwable) {
+        pendingAnnouncements.remove(call)
+        speakerRouteRequests.remove(call)
+        announcementRouteTimeouts.remove(call)?.let(announcementHandler::removeCallbacks)
+        SenshinCallUi.emergencyAnnouncementStatus = "Impossible d'activer le haut-parleur. Le message vocal n'a pas été lu ; parle directement au correspondant."
+        android.util.Log.e("SenshinEmergency", "Échec de la route haut-parleur pour l'annonce.", error)
+        refreshOngoingCallNotification(call)
+    }
+
+    private fun requestSpeakerForAnnouncement(call: Call, script: String) {
+        if (call.state != Call.STATE_ACTIVE) return
+        pendingAnnouncements[call] = script
+        try {
+            setMuted(false)
+            SenshinCallUi.muted = false
+        } catch (error: Exception) {
+            failPendingAnnouncementRoute(call, error)
+            return
+        }
+        SenshinCallUi.emergencyAnnouncementStatus = "Demande du haut-parleur au système…"
+        refreshOngoingCallNotification(call)
+        scheduleAnnouncementRouteTimeout(call)
+        if (Build.VERSION.SDK_INT >= 34) {
+            requestSpeakerEndpointWhenAvailable(call)
+        } else {
+            try {
+                @Suppress("DEPRECATION")
+                setAudioRoute(CallAudioState.ROUTE_SPEAKER)
+                if (callAudioState?.route == CallAudioState.ROUTE_SPEAKER) {
+                    maybeStartPendingAnnouncement(call, speakerConfirmed = true)
+                }
+            } catch (error: Exception) {
+                failPendingAnnouncementRoute(call, error)
+            }
+        }
+    }
+
+    private fun requestSpeakerEndpointWhenAvailable(call: Call) {
+        if (Build.VERSION.SDK_INT < 34 || pendingAnnouncements[call] == null) return
+        val endpoint = availableCallEndpoints.firstOrNull { it.endpointType == CallEndpoint.TYPE_SPEAKER }
+        if (endpoint == null) {
+            SenshinCallUi.emergencyAnnouncementStatus = "En attente du haut-parleur Android…"
+            refreshOngoingCallNotification(call)
+            return
+        }
+        if (!speakerRouteRequests.add(call)) return
+        try {
+            requestCallEndpointChange(endpoint, mainExecutor, object : OutcomeReceiver<Void, CallEndpointException> {
+                override fun onResult(result: Void?) {
+                    android.util.Log.i("SenshinEmergency", "Android a accepté la demande de haut-parleur ; attente de confirmation du point audio actif.")
+                }
+                override fun onError(error: CallEndpointException) {
+                    failPendingAnnouncementRoute(call, error)
+                }
+            })
+        } catch (error: Exception) {
+            failPendingAnnouncementRoute(call, error)
+        }
+    }
+
+    private fun maybeStartPendingAnnouncement(call: Call, speakerConfirmed: Boolean) {
+        if (!speakerConfirmed || call.state != Call.STATE_ACTIVE) return
+        val script = pendingAnnouncements[call] ?: return
+        if (!startedAnnouncements.add(call)) return
+        pendingAnnouncements.remove(call)
+        speakerRouteRequests.remove(call)
+        announcementRouteTimeouts.remove(call)?.let(announcementHandler::removeCallbacks)
+        SenshinCallUi.speaker = true
+        SenshinCallUi.muted = false
+        SenshinCallUi.emergencyAnnouncementStatus = "Haut-parleur confirmé par Android. Préparation du message vocal…"
+        refreshOngoingCallNotification(call)
+        announcementHandler.postDelayed({
+            if (call.state == Call.STATE_ACTIVE) announceEmergencyOnSpeaker(call, script)
+        }, 350L)
+    }
+
+    override fun onAvailableCallEndpointsChanged(availableEndpoints: List<CallEndpoint>) {
+        super.onAvailableCallEndpointsChanged(availableEndpoints)
+        availableCallEndpoints = availableEndpoints
+        SenshinCallUi.bluetoothAvailable = availableEndpoints.any { it.endpointType == CallEndpoint.TYPE_BLUETOOTH }
+        SenshinCallUi.currentCall?.let { call ->
+            if (availableEndpoints.any { it.endpointType == CallEndpoint.TYPE_SPEAKER }) {
+                requestSpeakerEndpointWhenAvailable(call)
+            }
+        }
+    }
+
+    override fun onCallEndpointChanged(callEndpoint: CallEndpoint) {
+        super.onCallEndpointChanged(callEndpoint)
+        val isSpeaker = callEndpoint.endpointType == CallEndpoint.TYPE_SPEAKER
+        SenshinCallUi.speaker = isSpeaker
+        SenshinCallUi.bluetooth = callEndpoint.endpointType == CallEndpoint.TYPE_BLUETOOTH
+        SenshinCallUi.currentCall?.let { call ->
+            maybeStartPendingAnnouncement(call, isSpeaker)
+            refreshOngoingCallNotification(call)
+        }
     }
 
     private fun announceEmergencyOnSpeaker(call: Call, script: String) {
@@ -398,10 +550,9 @@ class SenshinInCallService : InCallService() {
         // played through the loudspeaker, then explicitly leave it unmuted.
         try {
             setMuted(false)
-            setAudioRoute(android.telecom.CallAudioState.ROUTE_SPEAKER)
             SenshinCallUi.muted = false
             SenshinCallUi.speaker = true
-            SenshinCallUi.emergencyAnnouncementStatus = "Annonce d'urgence en cours — microphone ouvert."
+            SenshinCallUi.emergencyAnnouncementStatus = "Annonce vocale envoyée par le haut-parleur du téléphone ; le microphone reste ouvert."
         } catch (error: Exception) {
             android.util.Log.e("SenshinEmergency", "Impossible de préparer le micro et le haut-parleur.", error)
             SenshinCallUi.emergencyAnnouncementStatus = "Annonce en cours ; vérification du micro nécessaire."
@@ -436,7 +587,6 @@ class SenshinInCallService : InCallService() {
                                 if (call.state != Call.STATE_ACTIVE) return@post
                                 try {
                                     setMuted(false)
-                                    setAudioRoute(android.telecom.CallAudioState.ROUTE_SPEAKER)
                                     SenshinCallUi.muted = false
                                     SenshinCallUi.speaker = true
                                     SenshinCallUi.emergencyAnnouncementStatus = "Annonce terminée — microphone laissé ouvert. Tu peux parler au 17."
@@ -520,6 +670,15 @@ class SenshinInCallService : InCallService() {
                 SenshinCallUi.emergencyAnnouncementStatus
             }
         }
+        SenshinCallUi.currentCall?.let { call ->
+            maybeStartPendingAnnouncement(call, audioState.route == CallAudioState.ROUTE_SPEAKER)
+            refreshOngoingCallNotification(call)
+        }
+    }
+
+    override fun onMuteStateChanged(isMuted: Boolean) {
+        super.onMuteStateChanged(isMuted)
+        SenshinCallUi.muted = isMuted
         SenshinCallUi.currentCall?.let(::refreshOngoingCallNotification)
     }
 
@@ -542,23 +701,37 @@ class SenshinInCallService : InCallService() {
         refreshOngoingCallNotification()
     }
 
+    private fun requestManualAudioEndpoint(endpointType: Int) {
+        if (Build.VERSION.SDK_INT >= 34) {
+            val endpoint = availableCallEndpoints.firstOrNull { it.endpointType == endpointType } ?: run {
+                android.util.Log.w("SenshinPhone", "Point audio $endpointType indisponible.")
+                return
+            }
+            try {
+                requestCallEndpointChange(endpoint, mainExecutor, object : OutcomeReceiver<Void, CallEndpointException> {
+                    override fun onResult(result: Void?) = Unit
+                    override fun onError(error: CallEndpointException) {
+                        android.util.Log.e("SenshinPhone", "Changement de point audio refusé.", error)
+                    }
+                })
+            } catch (error: Exception) {
+                android.util.Log.e("SenshinPhone", "Changement de point audio impossible.", error)
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            setAudioRoute(endpointType)
+        }
+    }
+
     fun toggleSpeaker() {
         val next = !SenshinCallUi.speaker
-        setAudioRoute(if (next) CallAudioState.ROUTE_SPEAKER else CallAudioState.ROUTE_EARPIECE)
-        SenshinCallUi.speaker = next
-        SenshinCallUi.bluetooth = false
-        refreshOngoingCallNotification()
+        requestManualAudioEndpoint(if (next) CallEndpoint.TYPE_SPEAKER else CallEndpoint.TYPE_EARPIECE)
     }
 
     fun toggleBluetooth() {
         if (!SenshinCallUi.bluetoothAvailable) return
         val next = !SenshinCallUi.bluetooth
-        setAudioRoute(
-            if (next) CallAudioState.ROUTE_BLUETOOTH else CallAudioState.ROUTE_EARPIECE
-        )
-        SenshinCallUi.bluetooth = next
-        SenshinCallUi.speaker = false
-        refreshOngoingCallNotification()
+        requestManualAudioEndpoint(if (next) CallEndpoint.TYPE_BLUETOOTH else CallEndpoint.TYPE_EARPIECE)
     }
 
     fun toggleHold() {
