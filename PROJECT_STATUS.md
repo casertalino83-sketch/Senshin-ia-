@@ -1,6 +1,6 @@
 # Senshinia — état du projet
 
-Dernière mise à jour : 22 décembre 2026 — chantier 1.8.4
+Dernière mise à jour : 22 décembre 2026 — chantier 1.8.5
 
 ## Source de vérité
 - Dépôt : https://github.com/casertalino83-sketch/Senshin-ia-
@@ -10,7 +10,8 @@ Dernière mise à jour : 22 décembre 2026 — chantier 1.8.4
 - Après chaque changement : lancer le workflow Android, lire les journaux, corriger tout échec, vérifier l'APK et actualiser ce fichier ainsi que le README.
 
 ## Dernière version livrée
-- Version de travail : **1.8.4** (versionCode 52) ; préavis de ronde réglable, rappel ponctuel de ronde, destinataire Mamie pour test, appels entrants priorisés, annonce vocale après confirmation du haut-parleur et diagnostic local des plantages Senshinia.
+- Version de travail : **1.8.5** (versionCode 53) ; préavis maximum 30 min, conservation des contacts chiffrés au démarrage, démarrage plus robuste, préparation directe du test physique vers Mamie et libellés TTS honnêtes sur la lecture locale.
+- Commit code : '664df40bcc02dc6adaa9501bba13d823e2981276' ; CI en attente de vérification. Aucun essai matériel POCO revendiqué.
 - Build preview 1.8.4 : CI #50986397056 réussie ; commit de code `fd949ee0b3e99e8e16f6198193733b4a51cfbb57` ; APK 53 987 350 octets ; SHA-256 `e227935ac8c5fc216d766d39517c84629b0e0821fa4e78672f189e3c831e4ff3`.
 - Artefact ZIP `17516777148`, 26 556 894 octets ; SHA-256 `ba8119054c1a87f3aaf26361711363afdf1db8cf618ac8a70a60bcbb7147e046`.
 - Run CI : https://github.com/casertalino83-sketch/Senshin-ia-/actions/runs/50986397056
@@ -20,9 +21,20 @@ Dernière mise à jour : 22 décembre 2026 — chantier 1.8.4
 - Historique précédent : version preview 1.8.3, CI #50976233735 réussie.
 - APK preview : 53 970 385 octets ; SHA-256 `cb2c6b77d1390c578ff1c034342844c68f609aec38efdf6e6b20ad846899092e` ; archive et manifeste vérifiés.
 - Artefact ZIP CI : 26 527 574 octets ; SHA-256 `81f64c47a6d09314e56645b6f84509ba6f9143e3a895b10ee0772d88ec78986b` ; ID `17510201986`.
-- `versionCode` : **52**
+- `versionCode` : **53**
 - Variante de test : `fr.senshin.ia.preview`
 - CI : workflow `.github/workflows/android.yml`, déclenché sur chaque push à `android-native`.
+
+## Correctifs 1.8.5 — code poussé, CI et essais matériels en attente
+
+- **Préavis de ronde :** presets 0/5/10/15/20/25/30 minutes uniquement ; toujours inférieur à l'intervalle réel. La cadence ne bouge pas. Les anciennes valeurs 45/60 de la 1.8.4 sont migrées vers le preset valide le plus haut (30 si intervalle ≥31) lors de la reprise du planning.
+- **Contacts :** retrait du nettoyage `LaunchedEffect(Unit)` qui supprimait `contacts_gcm`, `personal_contacts_gcm` et les anciennes préférences trust à chaque ouverture. Les données sauvegardées ne sont plus supprimées à chaque démarrage.
+- **Démarrage :** exceptions de lancement du service écouteurs et restauration du rappel ponctuel journalisées sans faire échouer le démarrage de l'écran principal ; erreurs de restauration du planning affichées dans l'état Senshinia.
+- **Test Mamie :** bouton dédié dans le panneau Urgences. Il arme un seul maintien Volume + de cinq secondes vers le numéro enregistré de Mamie, après confirmation et uniquement si le rôle Téléphone `ROLE_DIALER` est détenu. Il envoie le SMS marqué TEST et désarme après le geste ; aucun numéro de secours n'est accepté.
+- **Téléphone par défaut :** si Senshinia a perdu `ROLE_DIALER`, le panneau propose de redemander ce rôle via Android. Après installation de l'APK preview, vérifier/réactiver explicitement ce rôle si nécessaire ; le rôle n'est pas garanti par la compilation.
+- **Annonce TTS :** libellés corrigés : la lecture est locale sur le haut-parleur ; le système ne confirme pas que la personne distante l'entend. Les APIs publiques `InCallService` contrôlent la route audio et le mute, pas l'injection audio numérique directe dans le flux montant.
+- **ChatGPT :** ouverture native avec repli navigateur si l'application n'est pas lançable. Les plantages de ChatGPT restent hors de portée du rapport de crash Senshinia ; les plantages Senshinia non interceptés sont partageables depuis Paramètres > Stabilité.
+- CI #50986397056 de 1.8.4 reste la dernière CI vérifiée ; CI 1.8.5 à lancer et APK à vérifier.
 
 ## Correctifs 1.8.3 — à vérifier sur POCO X7 Pro
 ## Correctifs 1.8.4 — compilation réussie, validations POCO encore requises

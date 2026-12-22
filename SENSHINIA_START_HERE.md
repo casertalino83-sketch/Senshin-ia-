@@ -32,11 +32,21 @@ Au début de chaque fichier source important modifié, conserver un court commen
 
 - Dépôt : `casertalino83-sketch/Senshin-ia-`.
 - Branche : `android-native` uniquement ; ne jamais modifier `main`.
-- Version actuelle : **1.8.4**, `versionCode 52` ; commit code `fd949ee0b3e99e8e16f6198193733b4a51cfbb57` ; CI #50986397056 réussie.
+- Version actuelle : **1.8.5**, `versionCode 53` ; commit code `664df40bcc02dc6adaa9501bba13d823e2981276` ; CI en attente.
 - APK preview : 53 987 350 octets ; SHA-256 `e227935ac8c5fc216d766d39517c84629b0e0821fa4e78672f189e3c831e4ff3` ; ZIP artifact `17516777148`, 26 556 894 octets ; SHA-256 `ba8119054c1a87f3aaf26361711363afdf1db8cf618ac8a70a60bcbb7147e046`.
 - Run CI : https://github.com/casertalino83-sketch/Senshin-ia-/actions/runs/50986397056
 
 ### Diagnostic assistant Android — version 1.8.3
+### Correctifs 1.8.5 — code poussé, vérifications à faire
+- Préavis limité à 0/5/10/15/20/25/30 minutes ; les anciennes valeurs 45/60 sont normalisées vers le dernier preset autorisé selon l'intervalle de ronde.
+- Suppression du nettoyage des préférences chiffrées de contacts exécuté à chaque ouverture ; la configuration ne doit plus disparaître au démarrage.
+- Démarrage plus défensif : échec du service écouteurs ou de la restauration de rappel logué sans fermer l'écran principal ; erreur de restauration des rondes signalée.
+- Bouton direct pour armer le test physique vers le numéro de grand-mère, après confirmation ; un seul maintien Volume + de cinq secondes déclenche l'appel personnel et un SMS TEST. Nécessite Senshinia comme application Téléphone par défaut et le service Accessibilité activé.
+- Réactivation de ROLE_DIALER proposée dans le panneau Urgences si Android/HyperOS a remplacé le téléphone par défaut.
+- Les statuts d'annonce précisent que la voix est lue localement sur le haut-parleur. L'audibilité distante n'est pas garantie par les API publiques Android.
+- ChatGPT reste une application tierce : le rapport de crash Senshinia ne peut pas diagnostiquer ses fermetures. L'ouverture de ChatGPT dispose d'un repli navigateur.
+- CI 1.8.5 et APK preview en attente ; test POCO X7 Pro obligatoire.
+
 ### Correctifs 1.8.4 — à tester sur POCO X7 Pro
 - L'écran Rondes propose les avances 0/5/10/15/20/25/30/45/60 min ; le préavis doit rester inférieur à l'intervalle et la vraie cadence reste inchangée. À 45 minutes d'intervalle, le préavis maximal possible est 30 minutes.
 - « Fais une ronde dans deux minutes » crée un seul rappel ponctuel et ne touche pas aux rondes répétitives.

@@ -17,6 +17,35 @@ Ce journal est la trace de référence des modifications techniques. Après chaq
 Le dépôt GitHub est public. Ce journal n'est pas secret et ne doit contenir aucune clé, mot de passe, numéro personnel, note opérationnelle réelle ni donnée sensible. Il est hors du source-set Android et n'est pas embarqué dans l'APK.
 
 
+## Version 1.8.5 — préavis 30 min max, contacts persistants, test Mamie et diagnostic annonce TTS (22 décembre 2026)
+
+### Demande utilisateur et diagnostic
+- Préavis de ronde : conserver la cadence demandée (ex. toutes les 45 min) et déclencher l'alerte 5 min avant ; limite finale demandée : 30 min maximum. Une ronde ponctuelle dans X minutes reste séparée du planning récurrent.
+- Test physique pour la grand-mère : la sélection vocale a été difficile ; besoin d'un bouton direct et confirmable vers le numéro personnel déjà enregistré.
+- Appels entrants : l'utilisateur a observé un retour au composeur Android malgré la sélection précédente. Il faut vérifier le rôle Téléphone après chaque mise à jour de la variante preview, et offrir de le redemander.
+- Annonce TTS : retour réel précédent, la personne qui utilise le téléphone entendait la voix dans l'écouteur alors que le correspondant distant ne l'entendait pas. Distinguer strictement lecture locale et réception distante.
+- Fermetures Senshinia et ChatGPT : le rapport local Senshinia ne peut pas lire les erreurs de l'application ChatGPT.
+
+### Modifications code
+- MainActivity.kt : ROUND_ADVANCE_OPTIONS limité à 0/5/10/15/20/25/30 ; MAX_ROUND_ADVANCE_MINUTES=30. Le préavis reste strictement inférieur à l'intervalle, et le timestamp cible de ronde reste inchangé. Les anciennes valeurs stockées 45/60 sont normalisées au redémarrage vers le preset valide le plus haut.
+- MainActivity.kt : suppression du LaunchedEffect(Unit) qui effaçait contacts_gcm, personal_contacts_gcm et les anciennes préférences de confiance à chaque lancement. Les contacts chiffrés ne sont plus purgés au démarrage.
+- MainActivity.kt : exceptions de démarrage du service écouteurs et restauration du rappel ponctuel interceptées/loguées ; restauration du planning protégée avec message d'état en cas d'erreur.
+- MainActivity.kt : openChatGpt essaie d'abord le package natif, puis ouvre https://chatgpt.com si le package ne peut pas être lancé. Il ne peut pas réparer un crash asynchrone ou lire les journaux du processus ChatGPT.
+- EmergencySupport.kt : bouton direct « Préparer un test physique vers Mamie », dialogue de confirmation, appel à armOneShotPhysicalTest uniquement vers grandmotherPhone configuré. Le geste reste Volume + cinq secondes, une seule fois ; l'envoi appelle uniquement le numéro personnel indiqué et envoie un SMS marqué TEST. Nécessite ROLE_DIALER ; bouton de redemande du rôle ajouté si absent.
+- EmergencySupport.kt : libellés du test TTS corrigés : lecture locale haut-parleur, confirmation distante demandée. Pas de promesse que le correspondant reçoit la voix.
+- PhoneCallSupport.kt : statuts TTS distinguent lecture locale sur haut-parleur et réception par le correspondant ; micro reste ouvert.
+- app/build.gradle.kts : versionCode 53, versionName 1.8.5.
+
+### Vérifications et limites
+- Commit code : 664df40bcc02dc6adaa9501bba13d823e2981276 ; CI push déclenchée / en attente au moment de ce journal.
+- Aucun APK 1.8.5 n'est déclaré vérifié avant succès CI, extraction, contrôle du manifeste et inspection du DEX.
+- Le rôle ROLE_DIALER est géré par Android ; re-vérifier Paramètres > Applications par défaut > Téléphone après installation preview. La présence de l'écran Téléphone dans Senshinia ne suffit pas à prouver que le rôle est accordé.
+- InCallService expose le routage audio vers speaker/Bluetooth/earpiece et l'état mute. Il ne donne pas aux applications ordinaires une API d'injection de voix numérique directe dans l'uplink cellulaire. La TTS est lue localement sur le haut-parleur ; l'audibilité distante dépend de la captation acoustique par le micro et de la suppression d'écho. Test personnel obligatoire. En urgence réelle, parler directement au correspondant.
+- Un test physique ne doit être armé que vers un numéro personnel correct, jamais 15/17/18/112/114. Sans test armé, Volume + cinq secondes lance le vrai scénario d'urgence. Le geste n'est pas testé par CI.
+- Le rapport crash Senshinia couvre les exceptions JVM non interceptées de Senshinia seulement. Il ne capture pas ChatGPT, ANR ni crash natifs.
+- Tests matériels POCO X7 Pro encore requis : rôle Téléphone, appel entrant, test Mamie, annonce entendue par le correspondant, rappel 45 min / préavis 5 min, rappel ponctuel, démarrage/contacts conservés.
+
+
 ## Version 1.8.4 — rondes, appels entrants, annonce sur haut-parleur et stabilité (22 décembre 2026)
 
 ### Demande utilisateur

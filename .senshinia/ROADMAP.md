@@ -3,9 +3,19 @@
 Statut : feuille de route vivante ; distinguer les fonctions codées, compilées, testées et validées sur appareil.
 Date : 22 décembre 2026.
 Branche Android native : `android-native`.
-Version de travail : 1.8.4 / versionCode 52 ; rondes, téléphone, TTS haut-parleur, rapport crash ; CI #50986397056 réussie ; essais matériels encore requis.
+Version de travail : 1.8.5 / versionCode 53 ; préavis 30 min maximum, contacts conservés, bouton test Mamie, diagnostic audio TTS ; CI en attente, essais matériels encore requis.
 
 Cette feuille de route privilégie l'assistant mains libres, une interface minimaliste et des fonctions qui apportent une utilité quotidienne réelle. Elle n'autorise pas à elle seule l'implémentation des nouvelles fonctions : discuter et valider le périmètre avec l'utilisateur d'abord.
+
+## Correctifs 1.8.5 — code poussé, CI et validation matérielle en attente
+- Préavis de ronde réduit aux presets 0/5/10/15/20/25/30 ; le temps de ronde reste identique et le rappel se déclenche à cible−préavis.
+- Anciennes valeurs 45/60 normalisées vers un préavis maximum 30 min et toujours inférieur à la fréquence.
+- Suppression du nettoyage destructif des préférences de contacts chiffrés exécuté à chaque démarrage.
+- Démarrage plus défensif des services écouteurs / rappel unique et gestion visible des erreurs de restauration du planning.
+- Bouton direct pour armer un seul test Volume + vers le numéro enregistré de Mamie après dialogue de confirmation ; rôle Téléphone requis et re-demande proposée.
+- Les statuts du message TTS identifient la lecture locale, sans prétendre que la personne distante l'a reçue. Le routage haut-parleur doit être testé physiquement.
+- openChatGpt retente par le navigateur si le package Android ne peut pas être démarré ; les crashs propres à ChatGPT restent hors de portée.
+- CI 1.8.5 à confirmer.
 
 ## Correctifs 1.8.4 — implémentés, validations matérielles en attente
 - Préavis de ronde en presets 0/5/10/15/20/25/30/45/60, inférieur à l'intervalle réel ; une ronde unique dans X minutes n'affecte pas le planning répétitif.
