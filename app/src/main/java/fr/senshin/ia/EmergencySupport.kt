@@ -641,9 +641,9 @@ internal fun EmergencySettingsCard(context: Context) {
 
             Text(
                 if (EmergencySupport.isEmergencyKeyServiceEnabled(context))
-                    "Raccourcis physiques : service d'accessibilité activé."
+                    "Volume + du téléphone : service d'accessibilité activé. Pause écouteurs : maintien de 3 secondes via Bluetooth."
                 else
-                    "Raccourcis physiques : service d'accessibilité à activer manuellement dans Android.",
+                    "Pause écouteurs : maintien de 3 secondes via Bluetooth. Volume + du téléphone : service d'accessibilité à activer manuellement.",
                 color = if (EmergencySupport.isEmergencyKeyServiceEnabled(context)) Color(0xFF42C982) else Color(0xFFFFC46B),
                 style = MaterialTheme.typography.bodySmall
             )
@@ -652,23 +652,23 @@ internal fun EmergencySettingsCard(context: Context) {
                 onClick = {
                     val openedDirectly = EmergencySupport.openEmergencyKeyAccessibilitySettings(context)
                     status = if (openedDirectly) {
-                        "Écran Senshinia — raccourcis d'urgence ouvert. Active « Utiliser le service », puis confirme. Android exige cette validation manuelle."
+                        "Écran Senshinia — raccourci Volume + ouvert. Active « Utiliser le service », puis confirme. Android exige cette validation manuelle."
                     } else {
                         "Dans Accessibilité > Applications installées, ouvre « Senshinia — bouton d'urgence », active « Utiliser le service », puis confirme. Reviens ici et vérifie l'activation."
                     }
                 },
                 modifier = Modifier.fillMaxWidth()
-            ) { Text(if (EmergencySupport.isEmergencyKeyServiceEnabled(context)) "Modifier les raccourcis physiques" else "Activer les raccourcis — Senshinia") }
+            ) { Text(if (EmergencySupport.isEmergencyKeyServiceEnabled(context)) "Modifier le service Volume +" else "Activer Volume + — Senshinia") }
 
             OutlinedButton(
                 onClick = {
                     status = if (EmergencySupport.isEmergencyKeyServiceEnabled(context))
-                        "Le service est actif. Volume + et les touches de piste externes compatibles sont surveillés pendant cinq secondes."
+                        "Le service Volume + du téléphone est actif. Le bouton pause des écouteurs est géré séparément : maintien de 3 secondes si le Bluetooth transmet l'événement."
                     else
                         "Le service n’est pas activé. Ouvre Accessibilité > Applications installées > Senshinia — bouton d’urgence, puis active « Utiliser le service »."
                 },
                 modifier = Modifier.fillMaxWidth()
-            ) { Text("Vérifier les raccourcis physiques") }
+            ) { Text("Vérifier l'activation de Volume +") }
 
             OutlinedButton(
                 onClick = {
@@ -686,7 +686,7 @@ internal fun EmergencySettingsCard(context: Context) {
             ) { Text("Vérifier l'autorisation de localisation en arrière-plan") }
 
             if (EmergencySupport.isOneShotPhysicalTestArmed()) {
-                Text("UN SEUL TEST PHYSIQUE EST ARMÉ. Volume + ou une touche de piste externe compatible peut déclencher le test après cinq secondes ; pause et alimentation sont exclues. Le test s’efface ensuite automatiquement.", color = Color(0xFFFFC46B), style = MaterialTheme.typography.bodySmall)
+                Text("UN SEUL TEST PHYSIQUE EST ARMÉ. Le bouton pause des écouteurs (3 secondes) ou Volume + du téléphone (5 secondes) peut déclencher le test. Le bouton d'alimentation n'est jamais utilisé. Le test s'efface ensuite automatiquement.", color = Color(0xFFFFC46B), style = MaterialTheme.typography.bodySmall)
                 TextButton(onClick = {
                     EmergencySupport.disarmOneShotPhysicalTest()
                     status = "Test physique annulé. Le prochain maintien déclenchera le vrai mode urgence."
