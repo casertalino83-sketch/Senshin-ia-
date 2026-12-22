@@ -3,6 +3,8 @@
 // and .senshinia/CONTINUITY.md. Keep the detailed history in those documents.
 package fr.senshin.ia
 
+import android.content.ComponentName
+import android.content.Context
 import android.content.Intent
 import android.os.Bundle
 import android.os.Handler
@@ -18,15 +20,43 @@ class SenshinVoiceInteractionService : VoiceInteractionService() {
         private const val WAKE_REQUEST_ID = "fr.senshin.ia.WAKE_REQUEST_ID"
         private const val WAKE_FALLBACK_DELAY_MS = 900L
         private const val WAKE_FAILURE_TIMEOUT_MS = 8_000L
+        private const val WAKE_READY_WAIT_MS = 8_000L
+        private const val WAKE_READY_RETRY_MS = 250L
+        private val readinessHandler = Handler(Looper.getMainLooper())
 
         @Volatile private var activeInstance: SenshinVoiceInteractionService? = null
 
-        fun showWakeSession(): Boolean {
-            val service = activeInstance ?: run {
-                Log.w("SenshiniaWake", "VoiceInteractionService inactif : Senshinia n'est pas l'assistant système sélectionné.")
-                return false
+        fun showWakeSession(context: Context): Boolean {
+            val requestId = SystemClock.elapsedRealtimeNanos().coerceAtLeast(1L)
+            val readyService = activeInstance
+            if (readyService?.systemReady == true) return readyService.requestWakeSession(requestId)
+            val appContext = context.applicationContext
+            val deadline = SystemClock.elapsedRealtime() + WAKE_READY_WAIT_MS
+            val retry = object : Runnable {
+                override fun run() {
+                    val service = activeInstance
+                    if (service?.systemReady == true) {
+                        service.requestWakeSession(requestId)
+                        return
+                    }
+                    if (SystemClock.elapsedRealtime() >= deadline) {
+                        val selectedByAndroid = try {
+                            VoiceInteractionService.isActiveService(appContext, ComponentName(appContext, SenshinVoiceInteractionService::class.java))
+                        } catch (_: Exception) { false }
+                        val detail = if (selectedByAndroid) {
+                            "Android a sélectionné Senshinia, mais n'a pas terminé le démarrage de son service Assistant vocal."
+                        } else {
+                            "Android affiche Senshinia dans les réglages, mais son service Assistant vocal n'est pas actif."
+                        }
+                        Log.e("SenshiniaWake", detail)
+                        WakeWordService.reportWakeActivityFailed(appContext, detail)
+                        return
+                    }
+                    readinessHandler.postDelayed(this, WAKE_READY_RETRY_MS)
+                }
             }
-            return service.requestWakeSession()
+            readinessHandler.post(retry)
+            return true
         }
 
         fun acknowledgeWakeActivityLaunched(context: android.content.Context, requestId: Long) {
@@ -50,12 +80,13 @@ class SenshinVoiceInteractionService : VoiceInteractionService() {
     }
 
     private val wakeHandler = Handler(Looper.getMainLooper())
+    @Volatile private var systemReady = false
     @Volatile private var pendingWakeRequestId = 0L
     private var fallbackRunnable: Runnable? = null
     private var failureTimeoutRunnable: Runnable? = null
 
-    private fun requestWakeSession(): Boolean {
-        val requestId = SystemClock.elapsedRealtimeNanos().coerceAtLeast(1L)
+    private fun requestWakeSession(requestId: Long): Boolean {
+        if (!systemReady) return false
         pendingWakeRequestId = requestId
         val args = Bundle().apply {
             putBoolean(WAKE_SESSION_ARG, true)
@@ -136,9 +167,17 @@ class SenshinVoiceInteractionService : VoiceInteractionService() {
         if (requestId > 0L) launchWakeActivityFallback(requestId)
     }
 
+    override fun onCreate() {
+        super.onCreate()
+        activeInstance = this
+        Log.i("SenshiniaWake", "VoiceInteractionService créé ; attente du signal Android onReady().")
+    }
+
     override fun onReady() {
         super.onReady()
+        systemReady = true
         activeInstance = this
+        Log.i("SenshiniaWake", "Android a confirmé que le service Assistant peut afficher une session.")
         try {
             HeadsetButtonService.start(this)
         } catch (error: Exception) {
@@ -183,6 +222,7 @@ class SenshinVoiceInteractionService : VoiceInteractionService() {
     }
 
     override fun onShutdown() {
+        systemReady = false
         fallbackRunnable?.let(wakeHandler::removeCallbacks)
         failureTimeoutRunnable?.let(wakeHandler::removeCallbacks)
         fallbackRunnable = null

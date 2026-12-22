@@ -36,6 +36,7 @@ class HeadsetButtonService : Service() {
     companion object {
         private const val TAG = "SenshinHeadset"
         private const val CHANNEL_ID = "senshin_headset_controls"
+        private const val LAUNCH_ALERT_CHANNEL_ID = "senshin_headset_launch_alerts_v2"
         private const val NOTIFICATION_ID = 2711
         private const val DOUBLE_TAP_WINDOW_MS = 500L
         @Volatile private var suppressMediaTapCallbacksUntil = 0L
@@ -453,7 +454,8 @@ class HeadsetButtonService : Service() {
             },
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
-        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
+        createLaunchAlertNotificationChannel()
+        val notification = NotificationCompat.Builder(this, LAUNCH_ALERT_CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle("Senshin IA")
             .setContentText("Appui des écouteurs détecté. Appuie ici pour ouvrir le microphone.")
@@ -462,6 +464,18 @@ class HeadsetButtonService : Service() {
             .setPriority(NotificationCompat.PRIORITY_MAX)
             .build()
         getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID + 1, notification)
+    }
+
+    private fun createLaunchAlertNotificationChannel() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+            getSystemService(NotificationManager::class.java).createNotificationChannel(
+                SenshinNotificationAudio.channel(
+                    LAUNCH_ALERT_CHANNEL_ID,
+                    "Alertes Senshinia",
+                    "Notifications sonores ponctuelles Senshinia, indépendantes du volume des médias."
+                )
+            )
+        }
     }
 
     private fun createNotificationChannel() {

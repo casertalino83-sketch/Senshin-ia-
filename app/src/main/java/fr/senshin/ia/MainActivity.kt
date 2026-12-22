@@ -3127,7 +3127,7 @@ private fun formatDayMinute(minutes: Int): String =
 private const val KEY_ONE_SHOT_TEXT = "one_shot_reminder_text"
 private const val KEY_ONE_SHOT_AT = "one_shot_reminder_at"
 private const val ONE_SHOT_REQUEST_CODE = 2
-private const val ONE_SHOT_CHANNEL_ID = "senshin_one_shot"
+private const val ONE_SHOT_CHANNEL_ID = "senshin_one_shot_v2"
 
 private fun scheduleOneShotReminder(context: Context, minutes: Int, message: String) {
     val triggerAt = System.currentTimeMillis() + TimeUnit.MINUTES.toMillis(minutes.toLong())
@@ -3179,7 +3179,11 @@ class OneShotReminderReceiver : BroadcastReceiver() {
         prefs.edit().remove(KEY_ONE_SHOT_AT).remove(KEY_ONE_SHOT_TEXT).apply()
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             context.getSystemService(NotificationManager::class.java).createNotificationChannel(
-                NotificationChannel(ONE_SHOT_CHANNEL_ID, "Rappels personnels Senshin", NotificationManager.IMPORTANCE_HIGH)
+                SenshinNotificationAudio.channel(
+                    ONE_SHOT_CHANNEL_ID,
+                    "Rappels personnels Senshin",
+                    "Rappels sonores Senshinia utilisant le volume des notifications Android."
+                )
             )
         }
         val openApp = PendingIntent.getActivity(

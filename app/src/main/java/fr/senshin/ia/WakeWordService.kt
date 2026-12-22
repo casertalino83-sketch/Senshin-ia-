@@ -461,10 +461,10 @@ class WakeWordService : Service() {
         releaseRecorder()
         updateNotification("« Senshin » reconnu. Ouverture et démarrage du micro de conversation…")
         mainHandler.post {
-            val requested = SenshinVoiceInteractionService.showWakeSession()
+            val requested = SenshinVoiceInteractionService.showWakeSession(this)
             if (!requested) {
-                Log.w("SenshiniaWake", "Session Assistant indisponible : vérifie que Senshinia est l'assistant Android.")
-                updateNotification("Réveil bloqué : Senshinia n'est pas l'assistant Android actif. Le micro de veille reprend.")
+                Log.w("SenshiniaWake", "Session Assistant non demandée : le service vocal Android est indisponible.")
+                updateNotification("Réveil bloqué : Android n'a pas activé le service Assistant vocal Senshinia. Le micro de veille reprend.")
                 paused = false
                 startWorkerIfNeeded()
             }
