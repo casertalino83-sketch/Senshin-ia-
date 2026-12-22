@@ -275,7 +275,7 @@ private fun SenshinScreen(context: Context) {
     var pendingEmergencyTestRecipientCommand by remember { mutableStateOf("") }
     val notes = remember { mutableStateListOf<QuickNote>().apply { addAll(loadNotes(context)) } }
     val chat = remember {
-        mutableStateListOf(ChatMessage(false, "Bonjour. Je suis Senshin. Je peux gérer tes rondes, tes notes et quelques commandes vocales."))
+        mutableStateListOf(ChatMessage(false, "Bonjour. Je suis Senshinia. Je peux gérer tes rondes, tes notes et plusieurs commandes vocales."))
     }
     var spokenReply by remember { mutableStateOf("Je suis prête. Dis « Senshin » ou utilise le double appui de tes écouteurs pour me parler.") }
     val aiScope = rememberCoroutineScope()
@@ -600,6 +600,31 @@ private fun SenshinScreen(context: Context) {
         val command = message.lowercase(Locale.FRANCE).replace(Regex("[’]"), "'")
             .replace(Regex("^(?:hey|hé)?\\s*senshin(?:\\s*ia)?[, :]*"), "").trim()
             .trimEnd('.', '!', '?', ',')
+        val normalizedQuestion = normalizeContactName(command)
+        val asksCreator = listOf(
+            "qui est ton createur", "qui est le createur", "qui t a cree",
+            "qui t a concu", "qui t a developpe", "ton createur", "ton developpeur"
+        ).any { normalizedQuestion.contains(it) }
+        if (asksCreator) {
+            status = "Mon créateur est Cesar Talino. Je suis Senshinia, son assistant vocal personnel."
+            chat.add(ChatMessage(false, status))
+            speak(status)
+            return
+        }
+
+        val asksIntroduction = listOf(
+            "presente toi", "presente senshinia", "fais ta presentation", "parle de toi",
+            "qui es tu", "qu est ce que tu es", "c est quoi senshinia", "a quoi tu sers",
+            "que fais tu", "explique senshinia", "explique ton fonctionnement",
+            "comment tu fonctionnes", "comment fonctionne senshinia"
+        ).any { normalizedQuestion.contains(it) }
+        if (asksIntroduction) {
+            status = "Je suis Senshinia, l'assistante vocale personnelle conçue par Cesar Talino. Je suis là pour aider à organiser le service : je peux programmer les rondes sur une plage horaire et arrêter les rappels à l'heure de fin, prendre des notes pour la main courante, créer des rappels et gérer une liste de tâches. Avec les autorisations nécessaires, je peux aussi consulter l'agenda, passer des appels après confirmation, ouvrir un itinéraire et contrôler la musique. Je peux répondre à des questions grâce au modèle d'intelligence artificielle local du téléphone lorsqu'il est disponible. Certaines fonctions dépendent des réglages, des autorisations et de la compatibilité Android. Je suis un outil d'assistance : je ne remplace ni les consignes du site ni les services de secours."
+            chat.add(ChatMessage(false, status))
+            speak(status)
+            return
+        }
+
         // Accept natural variants such as "test appel d'urgence",
         // "fais un test d'appel d'urgence" and "teste le bouton d'urgence".
         val mentionsTest = command.split(Regex("[^a-z0-9]+"))
@@ -705,7 +730,7 @@ private fun SenshinScreen(context: Context) {
             awaitingEmergencyTestRecipient = !armed
             voiceSessionActive = !armed
             status = if (armed) {
-                "Test prêt pour $targetLabel. Le prochain maintien de cinq secondes sur Volume + du téléphone appellera uniquement ce numéro et lui enverra un SMS de test. Le test s'effacera après ce geste. Les écouteurs ne déclenchent plus le mode urgence. Aucun secours ne sera contacté. Pour annuler, dis « annule le test »."
+                "Test prêt pour $targetLabel. Le prochain maintien de cinq secondes sur Volume + du téléphone, ou sur Piste suivante/précédente d’écouteurs compatibles si Android transmet bien le maintien, appellera uniquement ce numéro et lui enverra un SMS de test. Le bouton pause et le bouton d’alimentation des écouteurs restent désactivés pour éviter de les éteindre. Aucun secours ne sera contacté. Pour annuler, dis « annule le test »."
             } else {
                 "Je n'ai pas armé le test. Le numéro doit être un numéro personnel valide, jamais un numéro de secours. Choisis un autre contact ou dicte un autre numéro."
             }
@@ -2061,7 +2086,7 @@ private fun HomePage(
                 ) {
                     Column(Modifier.fillMaxWidth().heightIn(max = 168.dp).verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 13.dp)) {
                         Text(
-                            "RÉPONSE DE SENSHIN",
+                            "RÉPONSE DE SENSHINIA",
                             color = Color(0xFF8492A6),
                             fontSize = 10.sp,
                             fontWeight = FontWeight.Bold,
@@ -2163,7 +2188,7 @@ private fun RoundsDashboard(
                     }
                 }
                 Text(if (active) "Les rappels sont programmés pour cette plage." else "Aucun rappel de ronde n'est actuellement actif.", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
-                Text("\${formatDayMinute(startMinute)} → \${formatDayMinute(endMinute)}", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+                Text("${formatDayMinute(startMinute)} → ${formatDayMinute(endMinute)}", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
                 Text("Toutes les $interval minutes", color = Color(0xFF75C9FF), fontSize = 15.sp, fontWeight = FontWeight.SemiBold)
                 if (active && nextRoundTarget > 0L) {
                     val nextText = SimpleDateFormat("HH:mm", Locale.FRANCE).format(Date(nextRoundTarget))
