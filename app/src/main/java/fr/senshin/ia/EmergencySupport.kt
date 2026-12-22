@@ -1,3 +1,6 @@
+// PROJECT CONTINUITY — before modifying this file, read SENSHINIA_START_HERE.md.
+// Log each new change/test in .senshinia/CHANGE_LOG.md and update PROJECT_STATUS.md
+// plus .senshinia/CONTINUITY.md. Keep the detailed history in those docs, not here.
 package fr.senshin.ia
 
 import android.Manifest
