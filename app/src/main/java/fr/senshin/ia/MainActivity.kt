@@ -606,7 +606,7 @@ private fun SenshinScreen(context: Context) {
             "qui t a concu", "qui t a developpe", "ton createur", "ton developpeur"
         ).any { normalizedQuestion.contains(it) }
         if (asksCreator) {
-            status = "Mon créateur est Cesar Talino, également connu sous le nom de Lino Caserta. Je suis Senshinia, son assistante vocale personnelle."
+            status = "Mon créateur est Caserta Lino. Je suis Senshinia, son assistante vocale personnelle."
             chat.add(ChatMessage(false, status))
             speak(status)
             return
@@ -620,7 +620,30 @@ private fun SenshinScreen(context: Context) {
             "comment tu fonctionnes", "comment fonctionne senshinia"
         ).any { normalizedQuestion.contains(it) }
         if (asksIntroduction) {
-            status = "Je suis Senshinia, l'assistante vocale personnelle conçue par Cesar Talino, également connu sous le nom de Lino Caserta. Je suis là pour aider à organiser le service : je peux programmer les rondes sur une plage horaire et arrêter les rappels à l'heure de fin, prendre des notes pour la main courante, créer des rappels et gérer une liste de tâches. Avec les autorisations nécessaires, je peux aussi consulter l'agenda, passer des appels après confirmation, ouvrir un itinéraire et contrôler la musique. Je peux répondre à des questions grâce au modèle d'intelligence artificielle local du téléphone lorsqu'il est disponible. Certaines fonctions dépendent des réglages, des autorisations et de la compatibilité Android. Je suis un outil d'assistance : je ne remplace ni les consignes du site ni les services de secours."
+            status = "Je suis Senshinia, l'assistante vocale personnelle conçue par Caserta Lino. Je suis là pour aider à organiser le service : je peux programmer les rondes sur une plage horaire et arrêter les rappels à l'heure de fin, prendre des notes pour la main courante, créer des rappels et gérer une liste de tâches. Avec les autorisations nécessaires, je peux aussi consulter l'agenda, passer des appels après confirmation, ouvrir un itinéraire et contrôler la musique. Je peux répondre à des questions grâce au modèle d'intelligence artificielle local du téléphone lorsqu'il est disponible. Certaines fonctions dépendent des réglages, des autorisations et de la compatibilité Android. Je suis un outil d'assistance : je ne remplace ni les consignes du site ni les services de secours."
+            chat.add(ChatMessage(false, status))
+            speak(status)
+            return
+        }
+
+        val asksEmergencyMessagePreview =
+            (normalizedQuestion.contains("message") &&
+                (normalizedQuestion.contains("17") ||
+                    normalizedQuestion.contains("force de l ordre") ||
+                    normalizedQuestion.contains("urgence"))) ||
+                normalizedQuestion.contains("qu est ce que tu dis aux forces de l ordre") ||
+                normalizedQuestion.contains("que diras tu aux forces de l ordre") ||
+                normalizedQuestion.contains("fais ecouter le message du 17") ||
+                normalizedQuestion.contains("fais moi ecouter le message d urgence") ||
+                normalizedQuestion.contains("lis le message du 17")
+        if (asksEmergencyMessagePreview) {
+            val silentPreview = !normalizedQuestion.contains("vocal")
+            val announcement = EmergencySupport.emergencyAnnouncementPreview(silentPreview)
+            status = if (silentPreview) {
+                "Préécoute du message prévu pour le 17 en cas de déclenchement physique silencieux. Aucun appel ni SMS ne sera lancé. $announcement"
+            } else {
+                "Préécoute du message prévu pour le 17 en cas de déclenchement vocal. Aucun appel ni SMS ne sera lancé. $announcement"
+            }
             chat.add(ChatMessage(false, status))
             speak(status)
             return
@@ -731,7 +754,7 @@ private fun SenshinScreen(context: Context) {
             awaitingEmergencyTestRecipient = !armed
             voiceSessionActive = !armed
             status = if (armed) {
-                "Test prêt pour $targetLabel. Le prochain maintien de cinq secondes sur Volume + du téléphone, ou sur Piste suivante/précédente d’écouteurs compatibles si Android transmet bien le maintien, appellera uniquement ce numéro et lui enverra un SMS de test. Le bouton pause et le bouton d’alimentation des écouteurs restent désactivés pour éviter de les éteindre. Aucun secours ne sera contacté. Pour annuler, dis « annule le test »."
+                "Test prêt pour $targetLabel. Le prochain maintien de trois secondes sur le bouton pause des écouteurs, ou de cinq secondes sur Volume + du téléphone, appellera uniquement ce numéro et lui enverra un SMS de test. Le bouton d’alimentation des écouteurs n'est jamais utilisé. Aucun secours ne sera contacté. Pour annuler, dis « annule le test »."
             } else {
                 "Je n'ai pas armé le test. Le numéro doit être un numéro personnel valide, jamais un numéro de secours. Choisis un autre contact ou dicte un autre numéro."
             }
