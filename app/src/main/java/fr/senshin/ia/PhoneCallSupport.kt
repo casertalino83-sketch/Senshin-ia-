@@ -1,8 +1,13 @@
 package fr.senshin.ia
 
 import android.Manifest
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.role.RoleManager
+import android.content.BroadcastReceiver
 import android.content.ContentUris
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.net.Uri
@@ -12,6 +17,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.ContactsContract
 import android.telecom.Call
+import android.telecom.CallAudioState
 import android.telecom.InCallService
 import android.telecom.TelecomManager
 import android.telecom.VideoProfile
@@ -61,6 +67,8 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.core.app.NotificationCompat
+import androidx.core.app.Person
 import androidx.core.content.ContextCompat
 import kotlinx.coroutines.delay
 import java.util.Locale
@@ -71,6 +79,14 @@ private val PhoneMuted = Color(0xFF9EADB8)
 private val PhoneGreen = Color(0xFF20B66A)
 private val PhoneRed = Color(0xFFE44848)
 private val PhoneBlue = Color(0xFF69A9F5)
+
+private const val CALL_NOTIFICATION_CHANNEL = "senshin_ongoing_calls"
+private const val CALL_NOTIFICATION_ID = 4810
+private const val ACTION_CALL_ANSWER = "fr.senshin.ia.action.CALL_ANSWER"
+private const val ACTION_CALL_REJECT = "fr.senshin.ia.action.CALL_REJECT"
+private const val ACTION_CALL_TOGGLE_MUTE = "fr.senshin.ia.action.CALL_TOGGLE_MUTE"
+private const val ACTION_CALL_TOGGLE_SPEAKER = "fr.senshin.ia.action.CALL_TOGGLE_SPEAKER"
+private const val ACTION_CALL_END = "fr.senshin.ia.action.CALL_END"
 
 internal object SenshinCallUi {
     var currentCall: Call? by mutableStateOf(null)
@@ -85,6 +101,126 @@ internal object SenshinCallUi {
 
 class SenshinInCallService : InCallService() {
     private val callbacks = mutableMapOf<Call, Call.Callback>()
+
+    private fun ensureCallNotificationChannel() {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) return
+        val manager = getSystemService(NotificationManager::class.java) ?: return
+        if (manager.getNotificationChannel(CALL_NOTIFICATION_CHANNEL) == null) {
+            manager.createNotificationChannel(
+                NotificationChannel(
+                    CALL_NOTIFICATION_CHANNEL,
+                    "Appel en cours — Senshinia",
+                    NotificationManager.IMPORTANCE_LOW
+                ).apply {
+                    description = "Accès rapide à l'appel en cours, avec son correspondant et sa durée."
+                    setSound(null, null)
+                    enableVibration(false)
+                }
+            )
+        }
+    }
+
+    private fun callActionPendingIntent(action: String, requestCode: Int): PendingIntent {
+        val intent = Intent(this, SenshinCallNotificationReceiver::class.java).setAction(action)
+        return PendingIntent.getBroadcast(
+            this,
+            requestCode,
+            intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+    }
+
+    private fun refreshOngoingCallNotification(call: Call? = SenshinCallUi.currentCall) {
+        val manager = getSystemService(NotificationManager::class.java) ?: return
+        if (call == null || call.state == Call.STATE_DISCONNECTED) {
+            manager.cancel(CALL_NOTIFICATION_ID)
+            return
+        }
+        if (Build.VERSION.SDK_INT >= 33 &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.POST_NOTIFICATIONS) != PackageManager.PERMISSION_GRANTED
+        ) {
+            android.util.Log.w("SenshinPhone", "Notification d'appel non affichée : autorisation POST_NOTIFICATIONS absente.")
+            return
+        }
+        ensureCallNotificationChannel()
+
+        val active = call.state == Call.STATE_ACTIVE
+        val openCall = Intent(this, SenshinCallActivity::class.java).apply {
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+        }
+        val openPending = PendingIntent.getActivity(
+            this, 4810, openCall,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val status = when (call.state) {
+            Call.STATE_RINGING -> "Appel entrant"
+            Call.STATE_DIALING -> "Appel sortant"
+            Call.STATE_CONNECTING -> "Connexion en cours"
+            Call.STATE_ACTIVE -> "Appel en cours"
+            Call.STATE_HOLDING -> "Appel en attente"
+            else -> "Appel"
+        }
+        val builder = NotificationCompat.Builder(this, CALL_NOTIFICATION_CHANNEL)
+            .setSmallIcon(android.R.drawable.sym_action_call)
+            .setContentTitle(SenshinCallUi.callerLabel.ifBlank { "Appel" })
+            .setContentText(status)
+            .setCategory(NotificationCompat.CATEGORY_CALL)
+            .setPriority(NotificationCompat.PRIORITY_LOW)
+            .setVisibility(NotificationCompat.VISIBILITY_PRIVATE)
+            .setOngoing(true)
+            .setAutoCancel(false)
+            .setOnlyAlertOnce(true)
+            .setLocalOnly(true)
+            .setContentIntent(openPending)
+
+        if (active && SenshinCallUi.connectedAt > 0L) {
+            builder.setWhen(SenshinCallUi.connectedAt)
+                .setShowWhen(true)
+                .setUsesChronometer(true)
+        } else {
+            builder.setShowWhen(false)
+        }
+
+        val person = Person.Builder()
+            .setName(SenshinCallUi.callerLabel.ifBlank { "Correspondant" })
+            .setImportant(true)
+            .build()
+        if (call.state == Call.STATE_RINGING) {
+            builder.setStyle(
+                NotificationCompat.CallStyle.forIncomingCall(
+                    person,
+                    callActionPendingIntent(ACTION_CALL_REJECT, 4812),
+                    callActionPendingIntent(ACTION_CALL_ANSWER, 4811)
+                )
+            )
+        } else {
+            if (active) {
+                builder.setStyle(
+                    NotificationCompat.CallStyle.forOngoingCall(
+                        person,
+                        callActionPendingIntent(ACTION_CALL_END, 4815)
+                    )
+                )
+            } else {
+                builder.addAction(
+                    android.R.drawable.ic_menu_close_clear_cancel,
+                    "Annuler l'appel",
+                    callActionPendingIntent(ACTION_CALL_END, 4815)
+                )
+            }
+            builder.addAction(
+                android.R.drawable.ic_lock_silent_mode_off,
+                if (SenshinCallUi.muted) "Activer micro" else "Couper micro",
+                callActionPendingIntent(ACTION_CALL_TOGGLE_MUTE, 4813)
+            )
+            builder.addAction(
+                android.R.drawable.ic_lock_silent_mode_off,
+                if (SenshinCallUi.speaker) "Désactiver HP" else "Haut-parleur",
+                callActionPendingIntent(ACTION_CALL_TOGGLE_SPEAKER, 4814)
+            )
+        }
+        manager.notify(CALL_NOTIFICATION_ID, builder.build())
+    }
     private val announcedEmergencyCalls = mutableSetOf<Call>()
     private var emergencyTts: android.speech.tts.TextToSpeech? = null
     private val announcementHandler = Handler(Looper.getMainLooper())
@@ -125,6 +261,8 @@ class SenshinInCallService : InCallService() {
         SenshinCallUi.service = this
         SenshinCallUi.currentCall = call
         syncCall(call)
+        ensureCallNotificationChannel()
+        refreshOngoingCallNotification(call)
         val callback = object : Call.Callback() {
             override fun onStateChanged(call: Call, state: Int) = syncCall(call)
             override fun onDetailsChanged(call: Call, details: Call.Details) = syncCall(call)
@@ -153,8 +291,10 @@ class SenshinInCallService : InCallService() {
             SenshinCallUi.connectedAt = 0L
             SenshinCallUi.muted = false
             SenshinCallUi.speaker = false
+            getSystemService(NotificationManager::class.java)?.cancel(CALL_NOTIFICATION_ID)
         }
         if (SenshinCallUi.currentCall == null) {
+            SenshinCallUi.service = null
             emergencyTts?.stop()
             emergencyTts?.shutdown()
             emergencyTts = null
@@ -190,6 +330,7 @@ class SenshinInCallService : InCallService() {
     }
 
     private fun announceEmergencyOnSpeaker(call: Call, script: String) {
+        refreshOngoingCallNotification(call)
         if (call.state != Call.STATE_ACTIVE) return
         try {
             setAudioRoute(android.telecom.CallAudioState.ROUTE_SPEAKER)
@@ -250,6 +391,13 @@ class SenshinInCallService : InCallService() {
         }
     }
 
+    override fun onCallAudioStateChanged(audioState: CallAudioState) {
+        super.onCallAudioStateChanged(audioState)
+        SenshinCallUi.speaker = audioState.route == CallAudioState.ROUTE_SPEAKER
+        SenshinCallUi.muted = audioState.isMuted
+        SenshinCallUi.currentCall?.let(::refreshOngoingCallNotification)
+    }
+
     fun answerCurrentCall() {
         SenshinCallUi.currentCall?.answer(VideoProfile.STATE_AUDIO_ONLY)
     }
@@ -266,12 +414,14 @@ class SenshinInCallService : InCallService() {
         val next = !SenshinCallUi.muted
         setMuted(next)
         SenshinCallUi.muted = next
+        refreshOngoingCallNotification()
     }
 
     fun toggleSpeaker() {
         val next = !SenshinCallUi.speaker
         setAudioRoute(if (next) android.telecom.CallAudioState.ROUTE_SPEAKER else android.telecom.CallAudioState.ROUTE_EARPIECE)
         SenshinCallUi.speaker = next
+        refreshOngoingCallNotification()
     }
 
     fun toggleHold() {
@@ -280,6 +430,19 @@ class SenshinInCallService : InCallService() {
             if (call.state == Call.STATE_HOLDING) call.unhold() else call.hold()
         } catch (error: Exception) {
             android.util.Log.w("SenshinPhone", "Mise en attente indisponible.", error)
+        }
+    }
+}
+
+class SenshinCallNotificationReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val service = SenshinCallUi.service ?: return
+        when (intent.action) {
+            ACTION_CALL_ANSWER -> service.answerCurrentCall()
+            ACTION_CALL_REJECT -> service.rejectCurrentCall()
+            ACTION_CALL_TOGGLE_MUTE -> service.toggleMute()
+            ACTION_CALL_TOGGLE_SPEAKER -> service.toggleSpeaker()
+            ACTION_CALL_END -> service.endCurrentCall()
         }
     }
 }
