@@ -7,6 +7,7 @@ Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. I
 ## Reprise
 - Dépôt : https://github.com/casertalino83-sketch/Senshin-ia-
 - Branche : `android-native`
+- HEAD de reprise après mise à jour documentaire : `49cb1d591f9e8caf9f8c4f318089d2fce8ca168d`.
 - Version de travail : **1.7.8 / versionCode 46** ; CI #337 réussie ; APK preview vérifiée. SHA-256 APK : `db334f9cf526d3875bcc33fe55281e379eda6831bf2250a5331108ac0b5ebf09`.
 - Objectif prioritaire : fiabiliser le mot de réveil « Senshin » et le maintien de deux secondes sur le bouton pause Bluetooth.
 - **Entrée unique de reprise :** `SENSHINIA_START_HERE.md` ; journal détaillé : `.senshinia/CHANGE_LOG.md` ; état courant : `PROJECT_STATUS.md` ; feuille de route : `.senshinia/ROADMAP.md`
@@ -39,7 +40,7 @@ Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. I
 8. Configurer les numéros de maman, papa, Anna et un contact de test directement sur l'appareil ; ne jamais écrire ces numéros dans GitHub.
 9. Préparer les autorisations avant la mission : CALL_PHONE ; SEND_SMS si Android permet de l'accorder ; localisation au premier plan puis « Toujours autoriser » ; activer « Senshinia — bouton d'urgence » dans Accessibilité.
 10. Tester le SMS de test vers le contact test et vérifier la réception. Tester l'appel vocal vers le contact de test et demander si le message TTS complet est bien audible dans l'appel.
-11. Pour le test physique, dire « test appel d'urgence », choisir un numéro personnel, puis vérifier vocalement que le test est armé. En 1.7.7, le maintien casque visé est de deux secondes ; Volume + du téléphone reste à cinq secondes. Le test reste armé en mémoire jusqu'au geste, à une annulation ou à l'arrêt du processus.
+11. Pour le test physique, dire « test appel d'urgence », choisir un numéro personnel, puis vérifier vocalement que le test est armé. En 1.7.8, le maintien casque visé est de deux secondes via MediaSession et filtre d'accessibilité (si Android le transmet) ; Volume + du téléphone reste à cinq secondes. Le test reste armé en mémoire jusqu'au geste, à une annulation ou à l'arrêt du processus.
 12. Vérifier que le test appelle uniquement le destinataire choisi, envoie un SMS marqué TEST, ne contacte ni le 17 ni le 114, et se désarme après le premier maintien. Pour annuler, dire « annule le test » ou utiliser le bouton d'annulation dans Paramètres si le test est armé.
 13. Dans Paramètres > Mode urgence, activer Volume + : le bouton doit ouvrir directement la fiche Senshinia si le logiciel constructeur le permet. Sinon suivre Accessibilité > Applications installées > Senshinia — bouton d'urgence > Utiliser le service. Revenir dans Senshinia et toucher « Vérifier l'activation de Volume + ».
 14. Vérifier les appels 1.6.1 : notification avec contact et chronomètre, tap pour revenir à l'écran d'appel, commandes haut-parleur / micro / raccrocher, et réapparition après suppression pendant un appel. Tester Bluetooth uniquement quand Android expose cette route.
