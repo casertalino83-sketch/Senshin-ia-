@@ -166,8 +166,10 @@ class WakeWordService : Service() {
             if (minBuffer <= 0) throw IllegalStateException("Taille de tampon microphone invalide.")
             val buffer = ByteArray(maxOf(minBuffer * 2, 8_192))
 
+            var utteranceAudioBytes = 0L
             while (running.get()) {
                 if (paused) {
+                    utteranceAudioBytes = 0L
                     Thread.sleep(100)
                     continue
                 }
@@ -194,9 +196,15 @@ class WakeWordService : Service() {
                     throw IllegalStateException("Erreur de lecture du microphone (code $count).")
                 }
                 if (count == 0) continue
+                utteranceAudioBytes += count.toLong()
 
                 val isFinal = recognizer.acceptWaveForm(buffer, count)
                 if (!isFinal) continue
+
+                val utteranceDurationMs = (
+                    utteranceAudioBytes * 1_000L / (SAMPLE_RATE.toLong() * 2L)
+                ).toInt()
+                utteranceAudioBytes = 0L
 
                 // Never activate from a partial hypothesis: wait until the complete short
                 // utterance is closed, then inspect all decoder alternatives and confidences.
@@ -209,12 +217,18 @@ class WakeWordService : Service() {
                     )
                     updateNotification("Entendu : « $spoken ». En attente de « Senshin ».")
                 }
-                val wakeMatch = candidates.firstOrNull { isWakePhrase(it.text, it.confidence) }
+                val wakeMatch = candidates.firstOrNull {
+                    isWakePhrase(it.text, it.confidence, utteranceDurationMs)
+                }
                 if (wakeMatch != null) {
                     val now = System.currentTimeMillis()
                     if (now - lastWakeAt > 3_000) {
                         lastWakeAt = now
-                        Log.i("SenshiniaWake", "Mot de réveil reconnu : ${wakeMatch.text} (confiance ${wakeMatch.confidence})")
+                        Log.i(
+                            "SenshiniaWake",
+                            "Mot de réveil reconnu : ${wakeMatch.text} " +
+                                "(confiance ${wakeMatch.confidence}, durée ${utteranceDurationMs} ms)"
+                        )
                         paused = true
                         releaseRecorder()
                         updateNotification("« Senshin » reconnu. Ouverture de l'assistant…")
@@ -324,35 +338,38 @@ class WakeWordService : Service() {
         }
     }
 
-    private fun normalizeSpeech(value: String): String =
-        value.lowercase(Locale.FRENCH)
-            .replace("’", "'")
-            .replace(Regex("[^a-zà-ÿ']"), " ")
+    private fun normalizeSpeech(value: String): String {
+        val withoutAccents = java.text.Normalizer.normalize(
+            value.lowercase(Locale.FRENCH).replace("’", "'"),
+            java.text.Normalizer.Form.NFD
+        ).replace(Regex("\\p{Mn}+"), "")
+        return withoutAccents
+            .replace(Regex("[^a-z0-9']"), " ")
             .replace("'", " ")
             .replace(Regex("\\s+"), " ")
             .trim()
+    }
 
-    private fun isWakePhrase(value: String, confidence: Float?): Boolean {
+    private fun isWakePhrase(value: String, confidence: Float?, durationMs: Int): Boolean {
         val normalized = normalizeSpeech(value)
         if (normalized.isBlank()) return false
-
-        // Vosk can return the whole utterance (for example "hé Senshin, ouvre Spotify")
-        // rather than the wake word alone. Match the wake word as a token inside that
-        // short utterance, not only when the complete hypothesis equals the name.
         val tokens = normalized.split(" ").filter { it.isNotBlank() }
         val directNames = setOf("senshin", "senshine", "senshinia", "shenzhen")
         if (tokens.any { it in directNames } || normalized.contains("shen zhen")) {
-            return confidence == null || confidence >= 0.25f
+            return confidence == null || confidence >= 0.20f
         }
 
-        // Ambiguous French homophones stay exact-only and require a stronger score.
+        // Exact French homophones reported by the user; no substring matching.
         val phoneticAliases = setOf(
-            "une chine", "sans chien", "saint chien", "sein chien", "ce chien",
+            "une chine", "une scene",
+            "sans chien", "saint chien", "sein chien", "ce chien",
             "sens chine", "saint chine", "sans chin", "cinq chiens", "cinq chine",
-            "cinq chin", "cent chiens", "s en chine", "s enchaîne", "s en chain",
-            "s en chêne", "s en chienne", "ce chin"
+            "cinq chin", "cent chiens", "s en chine", "s enchaine", "s en chain",
+            "s en chene", "s en chienne", "ce chin"
         )
-        return normalized in phoneticAliases && confidence != null && confidence >= 0.55f
+        if (normalized !in phoneticAliases || durationMs !in 180..2_200) return false
+        if (confidence != null) return confidence >= 0.35f
+        return normalized in setOf("une chine", "une scene") && durationMs in 250..1_500
     }
 
     private fun releaseRecorder() {

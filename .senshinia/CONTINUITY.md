@@ -7,14 +7,16 @@ Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. I
 ## Reprise
 - Dépôt : https://github.com/casertalino83-sketch/Senshin-ia-
 - Branche : `android-native`
-- Version du chantier : 1.7.7 / versionCode 45
-- Objectif prioritaire : piloter Senshinia entièrement à la voix, téléphone en poche.
+- Version de travail : **1.7.8 / versionCode 46** ; CI de cette version à vérifier.
+- Objectif prioritaire : fiabiliser le mot de réveil « Senshin » et le maintien de deux secondes sur le bouton pause Bluetooth.
 - **Entrée unique de reprise :** `SENSHINIA_START_HERE.md` ; journal détaillé : `.senshinia/CHANGE_LOG.md` ; état courant : `PROJECT_STATUS.md` ; feuille de route : `.senshinia/ROADMAP.md`
 - Android : toujours modifier `android-native`, jamais `main`.
-- Dernière CI 1.7.7 connue : run #324, succès pour le code `2d3eebd26d7f95c5e274d5e40e306997b907e0e7`. La CI ne valide pas les gestes physiques.
-- **Retour matériel du 22/12/2026 :** double-clic écouteurs OK ; maintien 2 secondes pour le test d'urgence toujours KO. Le mot de réveil « Senshin » est également jugé non fonctionnel par l'utilisateur.
-- Prochaine action écouteurs : lire le dernier diagnostic Bluetooth dans Paramètres > Urgences après un test correctement armé ; déterminer si Android transmet des KeyEvent DOWN/UP avec durée ou uniquement un callback sans durée. Ne pas changer le seuil sans cette information.
-- Essai de maintien dangereux si le test ponctuel n'est pas armé : le mode réel peut contacter le 17. Vérifier vocalement l'état du test et utiliser un numéro personnel uniquement.
+- Dernière version connue avec CI vérifiée : 1.7.7, run #324, succès. 1.7.8 a des modifications de code et de documentation ; ne pas annoncer son build réussi avant résultat du workflow.
+- **Retour matériel initial :** double-clic écouteurs OK ; maintien 2 secondes pour test urgence KO ; reconnaissance « Senshin » mauvaise (« une Chine », « une scène »).
+- **Correctif 1.7.8 :** répétitions `ACTION_DOWN` traitées ; seconde voie de capture des touches média ajoutée à `EmergencyKeyAccessibilityService` (si service activé et Android expose les touches) ; historique horodaté des 12 derniers signaux ; rapprochement phonétique exact de « une chine » et « une scene » plus garde-fou de durée.
+- **Prochaine action :** compiler/vérifier CI, installer la preview, activer le service d'accessibilité Senshinia, armer le test ponctuel vers un numéro personnel, faire un seul maintien et lire l'historique horodaté. Tester séparément le mot de réveil dans le calme et le bruit.
+- **Limite :** aucune CI ne valide les écouteurs ni le micro physiques. Si Android ne transmet aucun KeyEvent brut et ne fournit que `onPause()`, la durée de maintien n'est pas mesurable par l'app.
+- **Sécurité :** sans test ponctuel armé et vérifié, le maintien déclenche le scénario réel pouvant contacter le 17. Ne jamais tester sur un numéro de secours.
 
 ## Fonctionnalités ciblées
 - Mot de réveil « Senshin » via Vosk et service micro en premier plan.

@@ -176,9 +176,17 @@ class HeadsetButtonService : Service() {
                     }
                     return handledKey
                 }
-                if (event.action != KeyEvent.ACTION_DOWN || event.repeatCount != 0) return handledKey
-
-                if (isEmergencyHoldKey(event.keyCode)) beginEmergencyHold(event)
+                if (event.action != KeyEvent.ACTION_DOWN) return handledKey
+                if (isEmergencyHoldKey(event.keyCode)) {
+                    // Android may repeat ACTION_DOWN while the physical button is held.
+                    // Keep the first downTime and evaluate elapsed duration on each repeat.
+                    if (headsetHoldDownTime != event.downTime) {
+                        beginEmergencyHold(event)
+                    } else if (event.eventTime - event.downTime >= HEADSET_EMERGENCY_HOLD_MS) {
+                        triggerEmergencyHold(event.downTime, "répétition DOWN après deux secondes")
+                    }
+                }
+                if (event.repeatCount != 0) return handledKey
                 when (event.keyCode) {
                     KeyEvent.KEYCODE_VOICE_ASSIST -> {
                         openSenshin("commande Assistant des écouteurs")
@@ -426,43 +434,36 @@ class HeadsetButtonService : Service() {
         val downTime = event.downTime
         headsetHoldDownTime = downTime
         emergencyHoldTriggered = false
-        val trigger = Runnable {
-            if (headsetHoldDownTime == downTime && !emergencyHoldTriggered) {
-                emergencyHoldTriggered = true
-                cancelPendingSingleTap()
-                lastEmergencyHandledDownTime = downTime
-                Log.w(TAG, "Maintien de deux secondes du bouton pause/piste des écouteurs détecté.")
-                EmergencySupport.triggerSilentEmergency(
-                    this@HeadsetButtonService,
-                    "maintien deux secondes du bouton pause des écouteurs"
-                )
-                // Some earbuds disconnect before Android sends ACTION_UP.
-                // Clear the stuck hold after a short grace period, while keeping
-                // its downTime guarded so a late ACTION_UP cannot trigger twice.
-                handler.postDelayed({
-                    if (headsetHoldDownTime == downTime && emergencyHoldTriggered) {
-                        cancelEmergencyHold()
-                    }
-                }, 10_000L)
-            }
-        }
+        val trigger = Runnable { triggerEmergencyHold(downTime, "temporisation après ACTION_DOWN") }
         pendingEmergencyHold = trigger
         val elapsed = (event.eventTime - downTime).coerceAtLeast(0L)
         handler.postDelayed(trigger, (HEADSET_EMERGENCY_HOLD_MS - elapsed).coerceAtLeast(0L))
+    }
+
+    private fun triggerEmergencyHold(downTime: Long, detectionPath: String) {
+        if (headsetHoldDownTime != downTime || emergencyHoldTriggered) return
+        emergencyHoldTriggered = true
+        cancelPendingSingleTap()
+        lastEmergencyHandledDownTime = downTime
+        EmergencySupport.recordHeadsetEvent(
+            this,
+            "HeadsetButtonService : maintien détecté après deux secondes ($detectionPath)."
+        )
+        Log.w(TAG, "Maintien de deux secondes du bouton des écouteurs détecté ($detectionPath).")
+        EmergencySupport.triggerSilentEmergency(
+            this,
+            "maintien deux secondes du bouton pause des écouteurs"
+        )
+        handler.postDelayed({
+            if (headsetHoldDownTime == downTime && emergencyHoldTriggered) cancelEmergencyHold()
+        }, 10_000L)
     }
 
     private fun finishEmergencyHold(event: KeyEvent) {
         val heldFor = (event.eventTime - event.downTime).coerceAtLeast(0L)
         val wasAlreadyTriggered = emergencyHoldTriggered
         if (heldFor >= HEADSET_EMERGENCY_HOLD_MS && !wasAlreadyTriggered) {
-            emergencyHoldTriggered = true
-            lastEmergencyHandledDownTime = event.downTime
-            cancelPendingSingleTap()
-            Log.w(TAG, "Maintien de deux secondes détecté à la libération du bouton écouteur.")
-            EmergencySupport.triggerSilentEmergency(
-                this,
-                "maintien deux secondes du bouton pause des écouteurs"
-            )
+            triggerEmergencyHold(event.downTime, "durée mesurée à ACTION_UP")
         } else if (!wasAlreadyTriggered) {
             // A normal short press keeps media control; a single next-track key
             // retains its previous shortcut to open Senshinia.

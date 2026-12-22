@@ -1,6 +1,6 @@
 # Senshinia — état du projet
 
-Dernière mise à jour : 22 décembre 2026
+Dernière mise à jour : 22 décembre 2026 — chantier 1.7.8
 
 ## Source de vérité
 - Dépôt : https://github.com/casertalino83-sketch/Senshin-ia-
@@ -10,26 +10,27 @@ Dernière mise à jour : 22 décembre 2026
 - Après chaque changement : lancer le workflow Android, lire les journaux, corriger tout échec, vérifier l'APK et actualiser ce fichier ainsi que le README.
 
 ## Dernière version livrée
-- Version de travail : **1.7.7** (versionCode 45) ; build preview CI #324 réussi le 22 décembre 2026.
-- Dernière version preview compilée et vérifiée : **1.7.7** (APK de test ; essais matériels encore requis)
-- `versionCode` de la version preview : **45**
+- Version de travail : **1.7.8** (versionCode 46) ; correctifs code et documentation poussés sur `android-native`, CI à vérifier.
+- Dernière version preview compilée et vérifiée : **1.7.7** ; la 1.7.8 n'est pas déclarée compilée tant que son workflow n'a pas terminé.
+- `versionCode` cible : **46**
 - Variante de test : `fr.senshin.ia.preview`
 - CI : workflow `.github/workflows/android.yml`, déclenché sur chaque push à `android-native`.
 
 ## Derniers retours matériels — 22 décembre 2026
 
-- Écouteurs : **double-clic fonctionnel ; maintien de deux secondes pour le test d'urgence non fonctionnel selon le dernier essai utilisateur**.
-- Le diagnostic déjà présent dans Paramètres > Urgences doit être lu après un essai du maintien : il faut récupérer le texte exact du dernier événement Bluetooth.
-- Si le diagnostic montre `KeyEvent ... DOWN` et `UP` avec une durée proche de 2 000 ms, corriger la logique de mesure/routage. S'il ne montre que `onPause()`, `onPlay()` ou `onSkipToNext()` sans durée, Android/le firmware ne fournit pas actuellement l'information nécessaire à ce chemin.
-- Le double-clic et le maintien long sont deux parcours distincts ; le succès du double-clic ne valide pas le maintien.
-- Mot de réveil « Senshin » : dernier retour utilisateur négatif ; reprendre ce chantier séparément. Ne pas le déclarer fiable.
+- Écouteurs — dernier retour matériel utilisateur : **double-clic fonctionnel ; maintien de deux secondes non fonctionnel**.
+- Correctif 1.7.8 : la détection traite les `ACTION_DOWN` répétés et ajoute un chemin indépendant par `AccessibilityService` pour les touches média Bluetooth, si Android les expose à ce filtre. Les événements ne sont pas consommés afin de préserver le lecteur.
+- Le service d'accessibilité Senshinia doit être activé manuellement pour utiliser cette seconde voie. La réception réelle des touches casque par le POCO/HyperOS n'est pas validée en CI.
+- Paramètres > Urgences conserve maintenant un historique horodaté des 12 derniers événements, pour distinguer les événements vus par `HeadsetButtonService` de ceux vus par `AccessibilityService`.
+- Mot de réveil « Senshin » : correctif 1.7.8 ajoute une normalisation sans accents, les alias exacts « une chine » / « une scene », une vérification de durée et un seuil plus accessible pour les autres homophones. Test micro réel encore obligatoire.
+- Le double-clic et le maintien long restent deux parcours distincts ; le double-clic confirmé ne valide pas le maintien.
 - **Sécurité :** avant un essai physique, armer le test ponctuel vers un numéro personnel et vérifier vocalement qu'il est actif. Sans test armé, le geste lance le scénario d'urgence réel. Ne jamais tester avec le 17 ou le 114.
 
 ## Téléphone
 - `SenshinDialerActivity` est le composeur natif Android et accepte ACTION_DIAL avec ou sans numéro initial.
 - `SenshinInCallService` et `SenshinCallActivity` gèrent l'interface d'appel entrant/en cours : répondre, refuser, raccrocher, muet, haut-parleur, Bluetooth lorsqu'il est disponible, pause, durée et DTMF. Une notification persistante affiche le contact et le chronomètre, ouvre directement l'écran d'appel, et propose haut-parleur / micro / raccrocher. Elle est republiée lorsqu'elle est supprimée pendant un appel actif.
 - Onglet `Rondes` : état actif/arrêté, horaires enregistrés, fréquence, prochaine alerte, activation et arrêt manuels. Valeurs initiales sur une nouvelle installation : 08:00–20:00, toutes les 60 minutes. Le planning ne redémarre pas seul le lendemain.
-- Le code 1.7.7 tente le maintien de deux secondes sur pause/multifonction via des KeyEvent bruts. **Retour matériel utilisateur du 22/12/2026 : le maintien ne déclenche toujours pas le test d'urgence ; le double-clic fonctionne.** Ne pas considérer le geste casque comme fiable tant que le diagnostic brut n'a pas confirmé la réception DOWN/UP avec durée.
+- Le code 1.7.8 tente le maintien de deux secondes sur pause/multifonction via la MediaSession et, si le filtre d'accessibilité est activé, une seconde voie indépendante de KeyEvent. **Retour matériel utilisateur antérieur : le maintien ne déclenchait pas le test ; la validation du nouveau chemin reste à faire sur le POCO.** Ne pas considérer le geste casque comme fiable tant que l'historique ne confirme pas une détection réelle.
 - Le nom du correspondant est résolu via ContactsContract PhoneLookup ; le numéro s'affiche dessous.
 - Le composeur donne accès à la recherche et la sélection de contacts par nom et numéro.
 - L'utilisateur doit accorder le rôle Android ROLE_DIALER pour que Senshinia remplace l'écran Téléphone système.

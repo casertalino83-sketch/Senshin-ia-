@@ -31,15 +31,32 @@ Au début de chaque fichier source important modifié, conserver un court commen
 ## Point de reprise confirmé — 22 décembre 2026
 
 - Dépôt : `casertalino83-sketch/Senshin-ia-`.
-- Branche de travail : `android-native`.
-- Version de code connue : **1.7.7**, `versionCode 45`.
-- Dernière CI connue pour le code 1.7.7 : run **#324**, succès pour le commit de code `2d3eebd26d7f95c5e274d5e40e306997b907e0e7`. Le commit documentaire qui précédait cette mise à jour était `b9d30033f93278b881ddecc377f307794bf02ec3`.
-- L'APK preview 1.7.7 a été construite et contrôlée ; la signature de production n'est pas configurée. Les tests matériels restent distincts de la CI.
-- **Écouteurs — retour utilisateur le plus récent :** le double-clic fonctionne ; le maintien de deux secondes pour le test d'urgence ne fonctionne toujours pas. Le code actuel sait déclencher le maintien uniquement si Android transmet des événements bruts `KeyEvent ACTION_DOWN/ACTION_UP) avec une durée exploitable. Les callbacks `onPlay()`, `onPause()` et `onSkipToNext()` seuls ne donnent pas la durée du maintien.
-- **Prochaine action écouteurs :** demander à l'utilisateur de lire le dernier événement Bluetooth dans Paramètres > Urgences après un seul essai correctement armé. Relever le texte exact : `KeyEvent ... DOWN/UP` et durée, ou callback sans durée. Ne pas modifier le seuil à l'aveugle.
-- **Mot de réveil « Senshin » :** retour utilisateur négatif ; chantier à reprendre séparément avec diagnostic des transcriptions Vosk, seuils et conditions d'écoute. Ne pas prétendre qu'il est fiable.
-- **Sécurité des essais :** avant tout maintien destiné au mode test, armer le test ponctuel avec un numéro personnel puis vérifier vocalement que le test est actif. Si le test n'est pas armé, le maintien est un déclenchement d'urgence réel vers le 17 et les messages prévus. Ne jamais tester avec le 17 ou le 114.
+- Branche de travail : `android-native` uniquement ; ne jamais modifier `main`.
+- Version de travail : **1.7.8**, `versionCode 46`. Code et documentation viennent d'être modifiés ; la compilation CI de cette version doit encore être vérifiée.
+- Version précédente compilée et testée en CI : **1.7.7**, run #324, succès pour le commit de code `2d3eebd26d7f95c5e274d5e40e306997b907e0e7`. Les essais physiques sont distincts.
+- Dernier retour matériel avant le correctif : le double-clic casque fonctionne ; le maintien de deux secondes pour le test d'urgence ne fonctionne pas. Le mot de réveil est souvent transcrit « une Chine » ou « une scène » et n'active pas l'assistant.
 
+### Correctifs 1.7.8 introduits dans le code
+- `HeadsetButtonService.kt` : prend désormais en compte les `ACTION_DOWN` répétés, conserve le `downTime` initial et regroupe le déclenchement dans une seule fonction anti-double déclenchement.
+- `EmergencyKeyAccessibilityService.kt` : seconde voie de capture des touches média Bluetooth (HEADSETHOOK, MEDIA_PLAY_PAUSE, MEDIA_PAUSE, MEDIA_PLAY, MEDIA_NEXT), en parallèle du service média. Le filtre retourne toujours `false` pour laisser passer la commande au lecteur. Cette voie exige d'activer manuellement le service d'accessibilité Senshinia ; Android/HyperOS peut ne pas exposer toutes les touches.
+- `EmergencySupport.kt` : les deux chemins de déclenchement sont synchronisés ; l'écran Urgences conserve maintenant les 12 derniers signaux horodatés, avec la source de réception.
+- `WakeWordService.kt` : normalisation insensible aux accents ; alias exacts « une chine » et « une scene » ; durée de l'énoncé mesurée ; acceptation sans confiance limitée à ces deux erreurs et aux séquences courtes. Les autres variantes gardent un seuil de confiance.
+- `app/build.gradle.kts` : version 1.7.8 / versionCode 46.
+- README, statut, continuité, feuille de route et journal des modifications mis à jour.
+
+### Ce qui reste impérativement à vérifier
+1. CI de la 1.7.8 : build preview réussi, logs lus et APK vérifiée avant livraison.
+2. Sur le POCO : activer Accessibilité > Applications installées > « Senshinia — bouton d'urgence » > « Utiliser le service ». Confirmer dans Paramètres > Urgences que le filtre est actif.
+3. Vérifier vocalement que le test physique ponctuel est armé une seule fois vers un numéro personnel (jamais 15/17/18/112/114). Sans test armé, un maintien de deux secondes déclenche le vrai scénario d'urgence. Ne jamais essayer ce geste sans avoir vérifié l'armement.
+4. Faire un seul maintien de deux secondes puis actualiser l'historique. Chercher `AccessibilityService KeyEvent ... DOWN/UP`, la durée, puis `maintien Bluetooth détecté`. Si seul un callback `onPause()` apparaît et aucun KeyEvent ne remonte, le firmware/casque masque l'événement brut et le logiciel tiers ne peut pas mesurer la durée par ce chemin.
+5. Pour le réveil, tester « Senshin » seul, dans le calme puis dans le bruit, et rapporter la notification « Entendu : … » ainsi que le délai réel d'activation. Ne pas le déclarer fiable sur la seule compilation.
+
+### Sécurité du test physique
+- Le maintien du bouton pause n'est pas un geste anodin : sans test ponctuel armé, le scénario réel peut contacter le 17 et les contacts configurés.
+- Le test ponctuel doit être armé vers un numéro personnel uniquement, et son état doit être vérifié avant le maintien. Ne jamais tester avec un numéro d'urgence.
+- Ne pas tester « active le mode urgence » : cette commande déclenche réellement le flux d'urgence.
+
+Dernière mise à jour : 22 décembre 2026.
 ## Fichiers source centraux
 
 - `HeadsetButtonService.kt` — session média Bluetooth, double-clic, réception des KeyEvent et mesure du maintien.

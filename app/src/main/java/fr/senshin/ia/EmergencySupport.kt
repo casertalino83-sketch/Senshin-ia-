@@ -72,6 +72,8 @@ internal object EmergencySupport {
     private const val NORMAL_PREFS = "senshin_local_data"
     private const val LAST_TRIGGER_AT = "emergency_last_trigger_at"
     private const val LAST_HEADSET_EVENT = "headset_last_key_event"
+    private const val LAST_HEADSET_EVENTS = "headset_key_event_history"
+    private val headsetDiagnosticLock = Any()
     private const val PENDING_CALL_NUMBER = "emergency_pending_call_number"
     private const val PENDING_ANNOUNCEMENT = "emergency_pending_announcement"
     private const val PENDING_ANNOUNCEMENT_AT = "emergency_pending_announcement_at"
@@ -226,6 +228,7 @@ internal object EmergencySupport {
         trigger(context, silent = false, source = "commande vocale")
     }
 
+    @Synchronized
     fun triggerSilentEmergency(context: Context, source: String) {
         val test = consumeOneShotPhysicalTest()
         if (test != null) {
@@ -258,16 +261,27 @@ internal object EmergencySupport {
     }
 
     fun recordHeadsetEvent(context: Context, description: String) {
-        context.getSharedPreferences(NORMAL_PREFS, Context.MODE_PRIVATE)
-            .edit()
-            .putString(LAST_HEADSET_EVENT, description.take(240))
-            .apply()
+        val prefs = context.getSharedPreferences(NORMAL_PREFS, Context.MODE_PRIVATE)
+        synchronized(headsetDiagnosticLock) {
+            val timestamp = java.text.SimpleDateFormat("HH:mm:ss", java.util.Locale.FRANCE)
+                .format(java.util.Date())
+            val entry = "$timestamp · ${description.replace("\n", " ").take(300)}"
+            val previous = prefs.getString(LAST_HEADSET_EVENTS, null).orEmpty()
+                .lineSequence().filter { it.isNotBlank() }.toList()
+            val history = (listOf(entry) + previous).take(12).joinToString("\n")
+            prefs.edit()
+                .putString(LAST_HEADSET_EVENT, description.take(240))
+                .putString(LAST_HEADSET_EVENTS, history)
+                .apply()
+        }
     }
 
-    fun headsetEventSummary(context: Context): String =
-        context.getSharedPreferences(NORMAL_PREFS, Context.MODE_PRIVATE)
-            .getString(LAST_HEADSET_EVENT, null)
+    fun headsetEventSummary(context: Context): String {
+        val prefs = context.getSharedPreferences(NORMAL_PREFS, Context.MODE_PRIVATE)
+        return prefs.getString(LAST_HEADSET_EVENTS, null)?.takeIf { it.isNotBlank() }
+            ?: prefs.getString(LAST_HEADSET_EVENT, null)
             ?: "Aucun événement Bluetooth reçu depuis cette installation."
+    }
 
     fun emergencyAnnouncementPreview(silent: Boolean): String =
         if (silent) {
@@ -693,39 +707,39 @@ internal fun EmergencySettingsCard(context: Context) {
 
             Text(
                 if (EmergencySupport.isEmergencyKeyServiceEnabled(context))
-                    "Volume + du téléphone : service d'accessibilité activé. Pause écouteurs : maintien de 2 secondes via Bluetooth."
+                    "Service d'accessibilité actif : il surveille Volume + et tente aussi de capter le maintien Bluetooth de deux secondes, sans bloquer Spotify."
                 else
-                    "Pause écouteurs : maintien de 2 secondes via Bluetooth. Volume + du téléphone : service d'accessibilité à activer manuellement.",
+                    "Active le service d'accessibilité Senshinia : il surveille Volume + et ajoute une seconde voie de capture du maintien Bluetooth. La transmission par Android/HyperOS reste à vérifier.",
                 color = if (EmergencySupport.isEmergencyKeyServiceEnabled(context)) Color(0xFF42C982) else Color(0xFFFFC46B),
                 style = MaterialTheme.typography.bodySmall
             )
 
             Text(
-                "Diagnostic Bluetooth : " + headsetDiagnostics,
+                "Historique des signaux physiques :\n" + headsetDiagnostics,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall
             )
             OutlinedButton(
                 onClick = { headsetDiagnostics = EmergencySupport.headsetEventSummary(context) },
                 modifier = Modifier.fillMaxWidth()
-            ) { Text("Actualiser le dernier signal écouteurs") }
+            ) { Text("Actualiser l'historique des signaux") }
 
             OutlinedButton(
                 onClick = {
                     val openedDirectly = EmergencySupport.openEmergencyKeyAccessibilitySettings(context)
                     status = if (openedDirectly) {
-                        "Écran Senshinia — raccourci Volume + ouvert. Active « Utiliser le service », puis confirme. Android exige cette validation manuelle."
+                        "Écran d'accessibilité Senshinia ouvert. Active « Utiliser le service », puis confirme. Cela autorise aussi la tentative de capture des touches média Bluetooth lorsqu'Android les transmet au filtre."
                     } else {
                         "Dans Accessibilité > Applications installées, ouvre « Senshinia — bouton d'urgence », active « Utiliser le service », puis confirme. Reviens ici et vérifie l'activation."
                     }
                 },
                 modifier = Modifier.fillMaxWidth()
-            ) { Text(if (EmergencySupport.isEmergencyKeyServiceEnabled(context)) "Modifier le service Volume +" else "Activer Volume + — Senshinia") }
+            ) { Text(if (EmergencySupport.isEmergencyKeyServiceEnabled(context)) "Modifier le service des boutons physiques" else "Activer les boutons physiques — Senshinia") }
 
             OutlinedButton(
                 onClick = {
                     status = if (EmergencySupport.isEmergencyKeyServiceEnabled(context))
-                        "Le service Volume + du téléphone est actif. Le bouton pause des écouteurs est géré séparément : maintien de 2 secondes si le Bluetooth transmet l'événement."
+                        "Le filtre d'accessibilité est actif. Il surveille Volume + et écoute aussi les événements bruts du bouton pause Bluetooth lorsqu'Android les expose ; il laisse passer les commandes vers le lecteur."
                     else
                         "Le service n’est pas activé. Ouvre Accessibilité > Applications installées > Senshinia — bouton d’urgence, puis active « Utiliser le service »."
                 },

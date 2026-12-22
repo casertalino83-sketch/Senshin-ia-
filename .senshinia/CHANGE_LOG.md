@@ -572,3 +572,32 @@ Le dépôt GitHub est public. Ce journal n'est pas secret et ne doit contenir au
 - Le mode test ponctuel doit être armé vers un numéro personnel et son état confirmé avant le geste. Sans test armé, `triggerSilentEmergency()` lance le scénario réel d'urgence.
 - Ne jamais essayer le geste sans vérification de l'armement ; ne pas utiliser le 17 ou le 114 pour tester.
 
+
+
+## Version 1.7.8 — maintien casque et réveil phonétique Senshin (22 décembre 2026)
+
+### Demande / diagnostic
+- Retour physique : double-clic écouteurs fonctionnel ; maintien deux secondes du bouton pause pour test d'urgence non fonctionnel.
+- Le mot « Senshin » est souvent transcrit « une Chine » ou « une scène » et n'active pas le détecteur.
+- Le service média ignorait les répétitions `ACTION_DOWN` ; le maintien dépendait surtout de la MediaSession. Le filtre d'accessibilité existant ne surveillait que Volume +.
+- Le normaliseur Vosk ne retirait pas les accents ; « une chine » exigeait une confiance >= 0,55 et « une scène » n'était pas un alias accepté.
+
+### Changements exacts
+1. `HeadsetButtonService.kt` : traiter les répétitions `ACTION_DOWN` sans perdre le premier `downTime`, vérifier les deux secondes et centraliser le déclenchement anti-double.
+2. `EmergencyKeyAccessibilityService.kt` : ajouter une seconde voie pour HEADSETHOOK, MEDIA_PLAY_PAUSE, MEDIA_PAUSE, MEDIA_PLAY et MEDIA_NEXT. Suivre DOWN/répétitions/UP et durée ; retourner toujours `false` pour laisser le lecteur recevoir ses commandes. Volume + cinq secondes conservé.
+3. `EmergencySupport.kt` : sérialiser le déclenchement issu des deux chemins ; enregistrer les 12 derniers événements physiques avec horodatage et origine ; actualiser les libellés de Paramètres > Urgences.
+4. `WakeWordService.kt` : normalisation Unicode sans accents ; alias exacts `une chine` et `une scene` ; mesure de la durée audio mono PCM16 ; alias limités à des séquences courtes et isolées ; seuil 0,35 pour les autres variantes phonétiques.
+5. `app/build.gradle.kts` : version 1.7.8 / versionCode 46.
+6. README, PROJECT_STATUS, SENSHINIA_START_HERE, CONTINUITY et ROADMAP : mise à jour du statut courant et des procédures de reprise ; aucun ancien historique supprimé.
+
+### Permissions / limites
+- Aucune nouvelle permission déclarée. La seconde voie utilise le service d'accessibilité existant (`canRequestFilterKeyEvents=true`) ; l'utilisateur doit l'activer manuellement.
+- Android/HyperOS peut ne pas exposer les touches Bluetooth au service d'accessibilité. Si seul `onPause()` / `onPlay()` sans KeyEvent est reçu, la durée de maintien ne peut pas être mesurée par un callback seul.
+- Les événements ne sont pas consommés (retour false), afin de préserver la commande du lecteur média.
+- « une scène » ou « une Chine » prononcé seul peut produire un faux réveil ; alias exacts et fenêtre audio courte limitent mais n'éliminent pas ce risque.
+- Aucune CI ne valide un casque ou un microphone physique ; test réel sur POCO X7 Pro requis.
+
+### Validation
+- Code et documentation préparés pour 1.7.8 ; compilation CI à vérifier après push.
+- Aucun test matériel du maintien ou du mot de réveil effectué par l'environnement de développement.
+- Test sûr : activer le service Accessibilité ; armer le test unique avec un numéro personnel et vérifier vocalement qu'il est armé ; faire un seul maintien ; vérifier appel/SMS TEST vers ce seul numéro. Sans armement, le geste déclenche le vrai flux et peut appeler le 17. Ne jamais utiliser un numéro d'urgence pour tester.

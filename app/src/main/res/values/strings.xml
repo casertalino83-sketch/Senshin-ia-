@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="senshin_emergency_accessibility_description">Maintien de Volume plus du telephone pendant cinq secondes pour declencher le mode urgence Senshinia. Le maintien de deux secondes du bouton pause des ecouteurs est gere par le service Bluetooth Senshinia.</string>
+    <string name="senshin_emergency_accessibility_description">Maintien de Volume plus du telephone pendant cinq secondes. Le service tente aussi de detecter deux secondes de maintien du bouton pause Bluetooth si Android transmet les touches au filtre d'accessibilite. Les evenements sont laisses au lecteur media.</string>
 </resources>

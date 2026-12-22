@@ -1,11 +1,20 @@
 # Senshinia — feuille de route proposée
 
 Statut : feuille de route vivante ; distinguer les fonctions codées, compilées, testées et validées sur appareil.
-Date : 21 décembre 2026.
+Date : 22 décembre 2026.
 Branche Android native : `android-native`.
-Version de référence : 1.5.9 / versionCode 35. Les versions 1.5.1–1.5.4 sont compilées ; 1.5.5–1.5.9 couvrent la base du mode urgence, le mot de réveil et le test physique explicite à usage unique. Le double appui casque est rapporté fonctionnel par l'utilisateur ; les maintiens d'urgence n'ont pas encore été testés sur matériel.
+Version de travail : 1.7.8 / versionCode 46 ; CI à vérifier. Les versions 1.5.1–1.5.4 sont compilées ; 1.5.5–1.5.9 couvrent la base du mode urgence, le mot de réveil et le test physique explicite à usage unique. Le double appui casque est rapporté fonctionnel par l'utilisateur ; les maintiens d'urgence n'ont pas encore été testés sur matériel.
 
 Cette feuille de route privilégie l'assistant mains libres, une interface minimaliste et des fonctions qui apportent une utilité quotidienne réelle. Elle n'autorise pas à elle seule l'implémentation des nouvelles fonctions : discuter et valider le périmètre avec l'utilisateur d'abord.
+
+
+## Urgences confirmées — version 1.7.8
+1. **Maintien de deux secondes sur le bouton pause Bluetooth :** les répétitions `ACTION_DOWN` sont traitées dans `HeadsetButtonService` et un second chemin de capture via le service d'accessibilité écoute les touches média lorsqu'Android les expose. Tester uniquement après armement explicite du test ponctuel vers un numéro personnel. Le double-clic reste distinct et doit rester opérationnel.
+2. **Mot de réveil « Senshin » :** normalisation sans accents, homophones exacts « une chine » / « une scene », durée de segment et seuil de confiance resserré. Vérifier les faux positifs dans la parole quotidienne.
+3. **Diagnostic casque :** conserver les 12 événements physiques récents, horodatés et étiquetés par source, afin de savoir si le système transmet des KeyEvent bruts ou seulement un callback MediaSession sans durée.
+
+Ces correctifs de code ne sont pas une validation matérielle. L'activation du service Accessibilité et le retour de test du POCO X7 Pro restent nécessaires.
+
 
 ## 1. Priorité absolue : réparer le dialogue vocal continu
 

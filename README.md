@@ -4,7 +4,7 @@
 
 ## Version
 
-- Version de travail : **1.7.7**
+- Version de travail : **1.7.8**
 - Application de test : `fr.senshin.ia.preview`
 - Nom affiché sous l'icône : **Senshinia**
 - Application de diffusion : `fr.senshin.ia`
@@ -30,7 +30,7 @@ La variante de test conserve le même identifiant et la même clé de signature 
 - Service d'appel entrant/en cours et pavé numérique.
 - Partage volontaire de la position uniquement à la demande.
 - Mode urgence vocal « active le mode urgence » avec tentative d'appel direct au 17 via TelecomManager, sans confirmation vocale.
-- Déclenchement silencieux par maintien de 2 secondes sur le bouton pause/multifonction des écouteurs via la session Bluetooth Senshinia, ou de 5 secondes sur Volume + du téléphone via Accessibilité. Le bouton d'alimentation des écouteurs n'est jamais utilisé. Un diagnostic en paramètres affiche le dernier événement Bluetooth effectivement reçu ; la compatibilité dépend toujours du firmware.
+- Déclenchement silencieux visé par maintien de 2 secondes sur le bouton pause/multifonction des écouteurs : Senshinia écoute les événements via la session média et, si son service d'accessibilité est activé et qu'Android les expose, via un second filtre de touches qui laisse passer les commandes au lecteur. Volume + du téléphone reste à 5 secondes via Accessibilité. Le bouton d'alimentation des écouteurs n'est jamais utilisé. Les diagnostics conservent les 12 derniers signaux reçus ; la validation physique Bluetooth reste obligatoire.
 - Trois contacts d'urgence et un contact de test configurables dans les paramètres ; numéros chiffrés localement. Le mode silencieux envoie aussi un SMS au 114.
 - Mode test physique : « test appel d'urgence » ouvre le choix du destinataire. Les commandes vocales permettent de vérifier si ce test ponctuel est armé et de le désarmer (« est-ce que le mode urgence test est activé ? », « désactive le mode urgence test »). Le prochain maintien de 2 secondes sur pause écouteurs ou de 5 secondes sur Volume + du téléphone consomme le test et appelle uniquement le numéro personnel choisi avec un SMS marqué TEST. Le bouton d'alimentation n'est pas utilisé ; l'état test reste en mémoire seulement.
 - Dès que Senshinia commence une écoute, et lors d'un déclenchement d'urgence/test physique, les sessions musicales externes sont mises en pause. Aucune reprise automatique : demander « reprends la musique ».
@@ -54,7 +54,7 @@ Pour activer le mode réveil :
 4. Autoriser le microphone.
 5. Activer « Écoute locale ».
 
-Pendant l'écoute, Android affiche une notification persistante avec une action pour désactiver le microphone. Le détecteur écoute localement le mot « Senshin » et accepte aussi quelques transcriptions phonétiques françaises proches, car un nom propre peut être retranscrit par le modèle comme des mots courants. Il suspend son microphone pendant la reconnaissance de la commande et la réponse vocale, puis reprend l'écoute.
+Pendant l'écoute, Android affiche une notification persistante avec une action pour désactiver le microphone. Le détecteur écoute localement le mot « Senshin ». La reconnaissance compare désormais sans tenir compte des accents, accepte les transcriptions homophones exactes les plus fréquemment rapportées (notamment « une Chine » et « une scène ») sur une courte séquence isolée, et conserve un seuil de confiance pour les autres variantes. La fiabilité réelle doit être vérifiée dans l'environnement où le téléphone est utilisé. Il suspend son microphone pendant la reconnaissance de la commande et la réponse vocale, puis reprend l'écoute.
 
 Le mode réveil nécessite le rôle Assistant Android actif pour bénéficier des exceptions Android applicables au service vocal en arrière-plan. Sans ce rôle, l'application reste utilisable au bouton central et conserve le rôle Téléphone par défaut si celui-ci est choisi.
 
