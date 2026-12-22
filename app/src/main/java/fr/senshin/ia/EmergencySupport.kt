@@ -137,7 +137,7 @@ internal object EmergencySupport {
         notify(
             context,
             "TEST PHYSIQUE ARMÉ — UNE FOIS",
-            "Le prochain maintien de cinq secondes sur Volume + ou sur Piste suivante/précédente d’écouteurs compatibles appellera uniquement $label. Le bouton pause et le bouton d’alimentation ne sont pas utilisés. Aucun secours ne sera contacté. Le test se désarme après ce geste."
+            "Le prochain maintien de trois secondes sur le bouton pause des écouteurs, ou de cinq secondes sur Volume + du téléphone, appellera uniquement $label et enverra un SMS de test. Le bouton d’alimentation n'est jamais utilisé. Aucun secours ne sera contacté. Le test se désarme après ce geste."
         )
         return true
     }
@@ -226,7 +226,7 @@ internal object EmergencySupport {
             val smsSent = sendSms(
                 context,
                 test.number,
-                "TEST SENSHINIA : le maintien physique de cinq secondes a été détecté. Ceci est uniquement un test. Aucun secours n'a été contacté."
+                "TEST SENSHINIA : le geste physique suivant a été détecté : $source. Ceci est uniquement un test. Aucun secours n'a été contacté."
             )
             queueAnnouncement(
                 context,
@@ -249,6 +249,13 @@ internal object EmergencySupport {
         trigger(context, silent = true, source = source)
     }
 
+    fun emergencyAnnouncementPreview(silent: Boolean): String =
+        if (silent) {
+            "Bonjour. Ceci est un message automatique de Senshinia. Une alerte d'urgence silencieuse vient d'être déclenchée par un maintien prolongé du bouton. La personne utilisant ce téléphone ne peut actuellement pas parler ni utiliser son téléphone. Je n'ai pas d'autres informations fiables sur la situation. Merci de vérifier cette alerte et d'envoyer une équipe si nécessaire. Je reste en ligne."
+        } else {
+            "Bonjour. Ceci est un message automatique de Senshinia. Une alerte d'urgence vient d'être déclenchée par commande vocale. La personne pourra vous expliquer ce qui se passe si elle est en mesure de parler. Je n'ai pas d'autres informations fiables. Merci de lui poser les questions nécessaires. Je reste en ligne."
+        }
+
     private fun trigger(context: Context, silent: Boolean, source: String) {
         val prefs = context.getSharedPreferences(NORMAL_PREFS, Context.MODE_PRIVATE)
         val now = System.currentTimeMillis()
@@ -259,11 +266,7 @@ internal object EmergencySupport {
         prefs.edit().putLong(LAST_TRIGGER_AT, now).apply()
         val config = loadConfig(context)
 
-        val script = if (silent) {
-            "Bonjour. Ceci est un message automatique de Senshinia. Une alerte d'urgence silencieuse vient d'être déclenchée par un maintien prolongé du bouton. La personne utilisant ce téléphone ne peut actuellement pas parler ni utiliser son téléphone. Je n'ai pas d'autres informations fiables sur la situation. Merci de vérifier cette alerte et d'envoyer une équipe si nécessaire. Je reste en ligne."
-        } else {
-            "Bonjour. Ceci est un message automatique de Senshinia. Une alerte d'urgence vient d'être déclenchée par commande vocale. La personne pourra vous expliquer ce qui se passe si elle est en mesure de parler. Je n'ai pas d'autres informations fiables. Merci de lui poser les questions nécessaires. Je reste en ligne."
-        }
+        val script = emergencyAnnouncementPreview(silent)
 
         queueAnnouncement(context, "17", script)
         val callStarted = placeCall(context, "17")
