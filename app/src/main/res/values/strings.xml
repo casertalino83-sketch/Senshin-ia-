@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="senshin_emergency_accessibility_description">Détecte un maintien de Volume + pendant cinq secondes pour déclencher le mode urgence Senshinia. Le volume continue de fonctionner normalement.</string>
+    <string name="senshin_emergency_accessibility_description">Détecte un maintien de Volume + ou, sur un appareil externe compatible, de Piste suivante/précédente pendant cinq secondes pour déclencher le mode urgence Senshinia. Les commandes pause et alimentation des écouteurs sont exclues. Les touches conservent leur comportement normal.</string>
 </resources>
