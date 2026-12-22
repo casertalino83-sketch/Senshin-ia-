@@ -144,7 +144,7 @@ class SenshinInCallService : InCallService() {
         }
         ensureCallNotificationChannel()
 
-        val active = call.state == Call.STATE_ACTIVE
+        val active = call.state == Call.STATE_ACTIVE || call.state == Call.STATE_HOLDING
         val openCall = Intent(this, SenshinCallActivity::class.java).apply {
             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP)
         }
@@ -327,6 +327,7 @@ class SenshinInCallService : InCallService() {
         if (call.state == Call.STATE_RINGING || call.state == Call.STATE_DIALING || call.state == Call.STATE_CONNECTING) {
             SenshinCallUi.connectedAt = 0L
         }
+        refreshOngoingCallNotification(call)
     }
 
     private fun announceEmergencyOnSpeaker(call: Call, script: String) {
@@ -645,7 +646,7 @@ class SenshinCallActivity : ComponentActivity() {
                 var elapsedSeconds by remember { mutableLongStateOf(0L) }
 
                 LaunchedEffect(call, state, SenshinCallUi.connectedAt) {
-                    if (state == Call.STATE_ACTIVE && SenshinCallUi.connectedAt > 0L) {
+                    if ((state == Call.STATE_ACTIVE || state == Call.STATE_HOLDING) && SenshinCallUi.connectedAt > 0L) {
                         while (true) {
                             elapsedSeconds = ((System.currentTimeMillis() - SenshinCallUi.connectedAt) / 1000L).coerceAtLeast(0L)
                             delay(1000)
@@ -682,7 +683,7 @@ class SenshinCallActivity : ComponentActivity() {
                                     Call.STATE_DIALING -> "Appel sortant"
                                     Call.STATE_CONNECTING -> "Connexion…"
                                     Call.STATE_ACTIVE -> formatCallDuration(elapsedSeconds)
-                                    Call.STATE_HOLDING -> "Appel en attente"
+                                    Call.STATE_HOLDING -> "En attente · ${formatCallDuration(elapsedSeconds)}"
                                     Call.STATE_DISCONNECTED -> "Appel terminé"
                                     else -> "Téléphone"
                                 },
