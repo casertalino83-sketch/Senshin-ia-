@@ -577,20 +577,21 @@ private fun SenshinScreen(context: Context) {
         val command = message.lowercase(Locale.FRANCE).replace(Regex("[’]"), "'")
             .replace(Regex("^(?:hey|hé)?\\s*senshin(?:\\s*ia)?[, :]*"), "").trim()
             .trimEnd('.', '!', '?', ',')
-        val asksPhysicalEmergencyTest = (
-            command.contains("mode test") || command.contains("test mode") ||
-                command.contains("fais un test") || command.contains("lance un test") ||
-                command.contains("teste le bouton")
-            ) && (
-                command.contains("urgence") || command.contains("appel") ||
-                    command.contains("bouton") || command.contains("volume") || command.contains("pause")
-            )
+        // Accept natural variants such as "test appel d'urgence",
+        // "fais un test d'appel d'urgence" and "teste le bouton d'urgence".
+        val mentionsTest = command.split(Regex("[^a-z0-9]+"))
+            .any { it in setOf("test", "tests", "tester", "teste", "testes") }
+        val mentionsEmergencyTestTarget = command.contains("urgence") ||
+            command.contains("appel") || command.contains("bouton") ||
+            command.contains("volume") || command.contains("pause")
+        val asksPhysicalEmergencyTest = mentionsTest && mentionsEmergencyTestTarget
         if (asksPhysicalEmergencyTest) {
             EmergencySupport.disarmOneShotPhysicalTest()
             awaitingEmergencyTestRecipient = true
+            pendingEmergencyTestRecipientCommand = ""
             pendingCall = null
             voiceSessionActive = true
-            status = "D'accord. On fait un test physique unique, sans contacter les secours. Avec qui veux-tu tester ? Dis Anna, Papa, Maman, le nom d'un contact enregistré, ou dicte directement son numéro."
+            status = "D'accord, c'est un test. Quel numéro veux-tu appeler pour le test ? Dis le nom d'un contact enregistré, comme Anna, Maman ou Papa, ou dicte directement un numéro, y compris le tien."
             chat.add(ChatMessage(false, status))
             speak(status)
             return
@@ -681,7 +682,7 @@ private fun SenshinScreen(context: Context) {
             awaitingEmergencyTestRecipient = !armed
             voiceSessionActive = !armed
             status = if (armed) {
-                "Test prêt pour $targetLabel. Tu as une minute pour faire un seul maintien de cinq secondes sur Volume plus ou sur le bouton pause des écouteurs. Senshinia appellera uniquement ce numéro et enverra un SMS de test. Aucun secours ne sera contacté. Pour recommencer, redemande un mode test."
+                "Test prêt pour $targetLabel. Le prochain maintien de cinq secondes sur Volume plus ou sur le bouton pause des écouteurs appellera uniquement ce numéro et lui enverra un SMS de test. Le test s'effacera après ce geste. Aucun secours ne sera contacté. Pour annuler, dis « annule le test »."
             } else {
                 "Je n'ai pas armé le test. Le numéro doit être un numéro personnel valide, jamais un numéro de secours. Choisis un autre contact ou dicte un autre numéro."
             }
