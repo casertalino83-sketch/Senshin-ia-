@@ -201,7 +201,9 @@ private fun SenshinScreen(context: Context) {
     val roleManager = if (Build.VERSION.SDK_INT >= 29) context.getSystemService(RoleManager::class.java) else null
     var assistantRoleEnabled by remember { mutableStateOf(roleManager?.isRoleHeld(RoleManager.ROLE_ASSISTANT) == true) }
     var dialerRoleEnabled by remember { mutableStateOf(Build.VERSION.SDK_INT >= 29 && roleManager?.isRoleHeld(RoleManager.ROLE_DIALER) == true) }
+    var mediaControlAccessEnabled by remember { mutableStateOf(SenshinDeviceActions.hasMediaAccess(context)) }
     LaunchedEffect(resumeCounter) {
+        mediaControlAccessEnabled = SenshinDeviceActions.hasMediaAccess(context)
         restoreRoundAlarm(context)
         active = prefs.getBoolean(KEY_ACTIVE, false)
         interval = prefs.getInt(KEY_INTERVAL, 60)
@@ -280,6 +282,9 @@ private fun SenshinScreen(context: Context) {
     }
     var spokenReply by remember { mutableStateOf("Je suis prête. Dis « Senshin » ou utilise le double appui de tes écouteurs pour me parler.") }
     var assistantSpeaking by remember { mutableStateOf(false) }
+    var speechSequence by remember { mutableLongStateOf(0L) }
+    var activeUtteranceId by remember { mutableStateOf("") }
+    var preserveMusicForActiveSpeech by remember { mutableStateOf(false) }
     val aiScope = rememberCoroutineScope()
     val localAi = remember { SenshinLocalAi(context) }
     var aiBusy by remember { mutableStateOf(false) }
@@ -292,58 +297,61 @@ private fun SenshinScreen(context: Context) {
     DisposableEffect(localAi) {
         onDispose { localAi.close() }
     }
+    fun finishAssistantSpeech(utteranceId: String?, interrupted: Boolean) {
+        if (utteranceId.isNullOrBlank() || utteranceId != activeUtteranceId) return
+        assistantSpeaking = false
+        activeUtteranceId = ""
+        if (!preserveMusicForActiveSpeech) {
+            SenshinDeviceActions.pauseMediaAfterAssistantSpeech(context)
+        }
+        preserveMusicForActiveSpeech = false
+        if (interrupted) {
+            // A stopped utterance must never execute a deferred action (for example,
+            // a pending call). Keep the music paused and resume the listener only.
+            deferredActionAfterSpeech = null
+            pendingCall = null
+        } else {
+            val deferred = deferredActionAfterSpeech
+            deferredActionAfterSpeech = null
+            deferred?.invoke()
+        }
+        afterTtsCallback?.invoke()
+    }
+
     LaunchedEffect(tts) {
         tts.language = Locale.FRANCE
         tts.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {
-                if (utteranceId == "senshin-reply") {
+                if (utteranceId == activeUtteranceId) {
                     context.mainExecutor.execute { assistantSpeaking = true }
                 }
             }
             override fun onDone(utteranceId: String?) {
-                if (utteranceId == "senshin-reply") {
-                    context.mainExecutor.execute {
-                        assistantSpeaking = false
-                        val deferred = deferredActionAfterSpeech
-                        deferredActionAfterSpeech = null
-                        deferred?.invoke()
-                        afterTtsCallback?.invoke()
-                    }
+                if (utteranceId == activeUtteranceId) {
+                    context.mainExecutor.execute { finishAssistantSpeech(utteranceId, interrupted = false) }
                 }
             }
             override fun onStop(utteranceId: String?, interrupted: Boolean) {
-                if (utteranceId == "senshin-reply") {
-                    context.mainExecutor.execute {
-                        assistantSpeaking = false
-                        if (interrupted) {
-                            // A stopped utterance must never execute a deferred action
-                            // (for example, a pending call). Resume listening through
-                            // the same callback used after a normally completed reply.
-                            deferredActionAfterSpeech = null
-                            pendingCall = null
-                            afterTtsCallback?.invoke()
-                        }
-                    }
+                if (utteranceId == activeUtteranceId && interrupted) {
+                    context.mainExecutor.execute { finishAssistantSpeech(utteranceId, interrupted = true) }
                 }
             }
             @Deprecated("Deprecated in Java")
             override fun onError(utteranceId: String?) {
-                if (utteranceId == "senshin-reply") {
-                    context.mainExecutor.execute {
-                        assistantSpeaking = false
-                        val deferred = deferredActionAfterSpeech
-                        deferredActionAfterSpeech = null
-                        deferred?.invoke()
-                        afterTtsCallback?.invoke()
-                    }
+                if (utteranceId == activeUtteranceId) {
+                    context.mainExecutor.execute { finishAssistantSpeech(utteranceId, interrupted = false) }
                 }
             }
         })
     }
-    fun speak(message: String) {
+    fun speak(message: String, keepExternalMusicPlaying: Boolean = false) {
         spokenReply = message
+        speechSequence += 1L
+        val utteranceId = "senshin-reply-$speechSequence"
+        activeUtteranceId = utteranceId
+        preserveMusicForActiveSpeech = keepExternalMusicPlaying
         val result = if (ttsLanguageReady) {
-            tts.speak(message, TextToSpeech.QUEUE_FLUSH, null, "senshin-reply")
+            tts.speak(message, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
         } else {
             TextToSpeech.ERROR
         }
@@ -351,10 +359,9 @@ private fun SenshinScreen(context: Context) {
         if (result == TextToSpeech.ERROR) {
             aiScope.launch {
                 kotlinx.coroutines.delay(900)
-                val deferred = deferredActionAfterSpeech
-                deferredActionAfterSpeech = null
-                deferred?.invoke()
-                afterTtsCallback?.invoke()
+                if (activeUtteranceId == utteranceId) {
+                    finishAssistantSpeech(utteranceId, interrupted = false)
+                }
             }
         }
     }
@@ -1076,9 +1083,13 @@ private fun SenshinScreen(context: Context) {
                 isMusicPlay -> SenshinMediaCommand.PLAY
                 else -> SenshinMediaCommand.TOGGLE
             }
+            val musicWasPlaying = SenshinDeviceActions.isSpotifyPlaying(context)
             status = SenshinDeviceActions.controlSpotify(context, mediaCommand)
             chat.add(ChatMessage(false, status))
-            speak(status)
+            val userExplicitlyRequestedPlayback =
+                mediaCommand == SenshinMediaCommand.PLAY ||
+                    (mediaCommand == SenshinMediaCommand.TOGGLE && !musicWasPlaying)
+            speak(status, keepExternalMusicPlaying = userExplicitlyRequestedPlayback)
             return
         }
 
@@ -2038,6 +2049,12 @@ private fun SenshinScreen(context: Context) {
                     wakeWordEnabled = wakeWordEnabled,
                     wakeModelReady = wakeModelReady,
                     modelDownloading = modelDownloading,
+                    mediaControlAccessEnabled = mediaControlAccessEnabled,
+                    onOpenMediaAccessSettings = {
+                        if (!SenshinDeviceActions.openMediaAccessSettings(context)) {
+                            status = "Impossible d'ouvrir l'accès aux notifications Android. Ouvre les paramètres de Senshinia manuellement."
+                        }
+                    },
                     onOpenPhone = {
                         try {
                             context.startActivity(Intent(context, SenshinDialerActivity::class.java))
@@ -2485,6 +2502,8 @@ private fun ToolsPage(
     wakeWordEnabled: Boolean,
     wakeModelReady: Boolean,
     modelDownloading: Boolean,
+    mediaControlAccessEnabled: Boolean,
+    onOpenMediaAccessSettings: () -> Unit,
     onOpenPhone: () -> Unit,
     onDial: (String) -> Unit,
     onShareLocation: () -> Unit,
@@ -2556,6 +2575,28 @@ private fun ToolsPage(
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 11.sp
                 )
+            }
+        }
+
+        Card(
+            Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF141D2A)),
+            shape = RoundedCornerShape(20.dp)
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("MUSIQUE ET ÉCOUTEURS", color = Color.White, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text(
+                    if (mediaControlAccessEnabled) {
+                        "Accès aux notifications activé. Senshinia peut identifier les sessions média, contrôler Spotify et reprendre la priorité des boutons d'écouteurs."
+                    } else {
+                        "Accès aux notifications nécessaire pour cibler Spotify et récupérer les boutons d'écouteurs lorsque Spotify prend la priorité. Sans cet accès, seules les commandes média générales sont disponibles."
+                    },
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 12.sp
+                )
+                OutlinedButton(onClick = onOpenMediaAccessSettings, modifier = Modifier.fillMaxWidth()) {
+                    Text(if (mediaControlAccessEnabled) "Gérer l'accès aux notifications" else "Activer l'accès aux notifications")
+                }
             }
         }
 

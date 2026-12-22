@@ -5,11 +5,13 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
 import android.content.pm.ServiceInfo
 import android.media.AudioManager
 import android.media.session.MediaSession
+import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
 import android.os.Build
 import android.os.Handler
@@ -35,9 +37,33 @@ class HeadsetButtonService : Service() {
         private const val DOUBLE_TAP_WINDOW_MS = 500L
         private const val HEADSET_EMERGENCY_HOLD_MS = 2_000L
         @Volatile private var suppressMediaTapCallbacksUntil = 0L
+        @Volatile private var runningInstance: HeadsetButtonService? = null
 
-        fun suppressProgrammaticMediaCallbacks(durationMs: Long = 1_200L) {
+        fun suppressProgrammaticMediaCallbacks(durationMs: Long = 1_800L) {
             suppressMediaTapCallbacksUntil = android.os.SystemClock.uptimeMillis() + durationMs
+        }
+
+        /**
+         * Sends a media command to the external player, temporarily yielding
+         * Senshinia's own media session so the synthetic key cannot be swallowed
+         * by Senshinia's headset listener.
+         */
+        fun dispatchMediaKeyToExternalPlayer(context: Context, keyCode: Int): Boolean {
+            val service = runningInstance
+            if (service != null && !service.serviceDestroyed) {
+                return service.dispatchMediaKeyToExternalPlayer(keyCode)
+            }
+            return try {
+                val audioManager = context.getSystemService(AudioManager::class.java) ?: return false
+                suppressProgrammaticMediaCallbacks()
+                val now = android.os.SystemClock.uptimeMillis()
+                audioManager.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0))
+                audioManager.dispatchMediaKeyEvent(KeyEvent(now, now + 20L, KeyEvent.ACTION_UP, keyCode, 0))
+                true
+            } catch (error: Exception) {
+                Log.w(TAG, "Impossible d'envoyer la commande au lecteur externe.", error)
+                false
+            }
         }
 
         fun isProgrammaticMediaCallbackSuppressed(): Boolean =
@@ -53,6 +79,12 @@ class HeadsetButtonService : Service() {
 
     private val handler = Handler(Looper.getMainLooper())
     private var mediaSession: MediaSession? = null
+    private var mediaSessionManager: MediaSessionManager? = null
+    private var activeSessionsListener: MediaSessionManager.OnActiveSessionsChangedListener? = null
+    private var mediaKeySessionListener: MediaSessionManager.OnMediaKeyEventSessionChangedListener? = null
+    private var forwardingSingleTap = false
+    private var promotionInProgress = false
+    private var lastSessionPromotionAt = 0L
     private var pendingSingleTap: Runnable? = null
     private var lastWakeAt = 0L
     private var headsetHoldDownTime = 0L
@@ -64,6 +96,7 @@ class HeadsetButtonService : Service() {
     override fun onBind(intent: Intent?): IBinder? = null
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        runningInstance = this
         createNotificationChannel()
         try {
             val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -185,6 +218,7 @@ class HeadsetButtonService : Service() {
             }
 
             override fun onSkipToNext() {
+                if (isProgrammaticMediaCallbackSuppressed()) return
                 EmergencySupport.recordHeadsetEvent(this@HeadsetButtonService, "Callback MediaSession onSkipToNext() reçu ; aucun temps de maintien disponible.")
                 cancelPendingSingleTap()
                 if (headsetHoldDownTime == 0L) {
@@ -214,7 +248,167 @@ class HeadsetButtonService : Service() {
         )
         session.isActive = true
         mediaSession = session
+        registerMediaSessionPriorityMonitor()
         Log.i(TAG, "Session écouteurs active, indépendante du mot de réveil.")
+    }
+
+    /**
+     * Android routes headset keys to one media-key session. When Spotify takes
+     * that role, Senshinia re-promotes its listener so it can distinguish a short
+     * click from a held button, then forwards short clicks to the external player.
+     * This requires Senshinia's notification-listener access on stock Android.
+     */
+    private fun registerMediaSessionPriorityMonitor() {
+        val manager = getSystemService(MediaSessionManager::class.java) ?: return
+        mediaSessionManager = manager
+        val listenerComponent = ComponentName(this, SenshinMediaNotificationListener::class.java)
+
+        val activeListener = MediaSessionManager.OnActiveSessionsChangedListener { controllers ->
+            if (serviceDestroyed || forwardingSingleTap) return@OnActiveSessionsChangedListener
+            val externalPlaying = controllers.orEmpty().any { controller ->
+                controller.packageName != packageName &&
+                    (controller.playbackState?.state == PlaybackState.STATE_PLAYING ||
+                        controller.playbackState?.state == PlaybackState.STATE_BUFFERING)
+            }
+            if (externalPlaying) {
+                handler.postDelayed({
+                    ensureSenshinMediaKeyPriority("lecteur externe actif")
+                }, 120L)
+            }
+        }
+
+        try {
+            manager.addOnActiveSessionsChangedListener(activeListener, listenerComponent, handler)
+            activeSessionsListener = activeListener
+            val current = manager.getActiveSessions(listenerComponent)
+            if (current.any {
+                    it.packageName != packageName &&
+                        (it.playbackState?.state == PlaybackState.STATE_PLAYING ||
+                            it.playbackState?.state == PlaybackState.STATE_BUFFERING)
+                }
+            ) {
+                handler.postDelayed({ ensureSenshinMediaKeyPriority("lecteur déjà actif") }, 120L)
+            }
+        } catch (error: SecurityException) {
+            EmergencySupport.recordHeadsetEvent(
+                this,
+                "Accès aux sessions média manquant : autorise Senshinia dans Accès aux notifications."
+            )
+            Log.w(TAG, "Accès aux sessions média requis pour recevoir les boutons avant Spotify.", error)
+        } catch (error: Exception) {
+            Log.w(TAG, "Surveillance des sessions média indisponible.", error)
+        }
+
+        if (Build.VERSION.SDK_INT >= 33) {
+            val keyListener = MediaSessionManager.OnMediaKeyEventSessionChangedListener { ownerPackage, _ ->
+                if (serviceDestroyed) return@OnMediaKeyEventSessionChangedListener
+                EmergencySupport.recordHeadsetEvent(
+                    this,
+                    "Session propriétaire des boutons média Android : ${ownerPackage.ifBlank { "aucune" }}."
+                )
+                if (ownerPackage.isNotBlank() && ownerPackage != packageName && !forwardingSingleTap) {
+                    handler.postDelayed({
+                        ensureSenshinMediaKeyPriority("Android a confié les boutons à $ownerPackage")
+                    }, 120L)
+                }
+            }
+            try {
+                manager.addOnMediaKeyEventSessionChangedListener(mainExecutor, keyListener)
+                mediaKeySessionListener = keyListener
+                val currentOwner = manager.mediaKeyEventSessionPackageName
+                if (currentOwner.isNotBlank() && currentOwner != packageName) {
+                    handler.postDelayed({
+                        ensureSenshinMediaKeyPriority("session média initiale : $currentOwner")
+                    }, 120L)
+                }
+            } catch (error: SecurityException) {
+                EmergencySupport.recordHeadsetEvent(
+                    this,
+                    "Android refuse la lecture du propriétaire des boutons média : accès notifications à activer."
+                )
+                Log.w(TAG, "Accès notification requis pour suivre le propriétaire des touches média.", error)
+            } catch (error: Exception) {
+                Log.w(TAG, "Impossible de suivre le propriétaire des boutons média.", error)
+            }
+        }
+    }
+
+    private fun ensureSenshinMediaKeyPriority(reason: String) {
+        if (serviceDestroyed || forwardingSingleTap || promotionInProgress) return
+        val session = mediaSession ?: return
+        val now = android.os.SystemClock.elapsedRealtime()
+        if (now - lastSessionPromotionAt < 1_000L) return
+
+        val manager = mediaSessionManager ?: getSystemService(MediaSessionManager::class.java) ?: return
+        if (Build.VERSION.SDK_INT >= 33) {
+            try {
+                if (manager.mediaKeyEventSessionPackageName == packageName) return
+            } catch (error: SecurityException) {
+                Log.w(TAG, "Impossible de vérifier le propriétaire actuel des boutons média.", error)
+            }
+        }
+
+        promotionInProgress = true
+        lastSessionPromotionAt = now
+        try {
+            val playing = getSystemService(AudioManager::class.java)?.isMusicActive == true
+            session.setPlaybackState(
+                PlaybackState.Builder()
+                    .setState(
+                        if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
+                        0L,
+                        if (playing) 1f else 0f
+                    )
+                    .setActions(
+                        PlaybackState.ACTION_PLAY_PAUSE or
+                            PlaybackState.ACTION_PLAY or
+                            PlaybackState.ACTION_PAUSE or
+                            PlaybackState.ACTION_SKIP_TO_NEXT
+                    )
+                    .build()
+            )
+            session.isActive = false
+            session.isActive = true
+            Log.i(TAG, "Session Senshinia repassée prioritaire : $reason")
+            EmergencySupport.recordHeadsetEvent(this, "Senshinia a repris la priorité des boutons média après : $reason.")
+        } catch (error: Exception) {
+            Log.w(TAG, "Impossible de reprendre la priorité des boutons média.", error)
+        } finally {
+            handler.postDelayed({ promotionInProgress = false }, 250L)
+        }
+    }
+
+    private fun dispatchMediaKeyToExternalPlayer(keyCode: Int): Boolean {
+        val audioManager = getSystemService(AudioManager::class.java) ?: return false
+        val session = mediaSession
+        forwardingSingleTap = true
+        suppressProgrammaticMediaCallbacks(1_800L)
+        try {
+            // Yield the current media-key role before sending the synthetic event.
+            session?.isActive = false
+            val now = android.os.SystemClock.uptimeMillis()
+            audioManager.dispatchMediaKeyEvent(KeyEvent(now, now, KeyEvent.ACTION_DOWN, keyCode, 0))
+            audioManager.dispatchMediaKeyEvent(KeyEvent(now, now + 20L, KeyEvent.ACTION_UP, keyCode, 0))
+            handler.postDelayed({
+                if (!serviceDestroyed) {
+                    try {
+                        session?.isActive = true
+                    } catch (error: Exception) {
+                        Log.w(TAG, "Impossible de réactiver la session écouteurs.", error)
+                    }
+                    forwardingSingleTap = false
+                    ensureSenshinMediaKeyPriority("après transmission d'une commande média")
+                } else {
+                    forwardingSingleTap = false
+                }
+            }, 350L)
+            return true
+        } catch (error: Exception) {
+            forwardingSingleTap = false
+            try { session?.isActive = true } catch (_: Exception) { }
+            Log.w(TAG, "Impossible d'envoyer la commande au lecteur externe.", error)
+            return false
+        }
     }
 
     private fun isEmergencyHoldKey(keyCode: Int): Boolean =
@@ -308,40 +502,7 @@ class HeadsetButtonService : Service() {
     }
 
     private fun forwardSingleTap(keyCode: Int) {
-        val session = mediaSession ?: return
-        try {
-            session.isActive = false
-            val audioManager = getSystemService(AudioManager::class.java)
-            if (audioManager != null) {
-                val down = android.os.SystemClock.uptimeMillis()
-                audioManager.dispatchMediaKeyEvent(KeyEvent(down, down, KeyEvent.ACTION_DOWN, keyCode, 0))
-                audioManager.dispatchMediaKeyEvent(KeyEvent(down, down + 1L, KeyEvent.ACTION_UP, keyCode, 0))
-            }
-        } catch (error: Exception) {
-            Log.w(TAG, "Impossible de transmettre l'appui simple au lecteur musical.", error)
-        } finally {
-            handler.postDelayed({
-                if (!serviceDestroyed) {
-                    session.isActive = true
-                    val playing = getSystemService(AudioManager::class.java)?.isMusicActive == true
-                    session.setPlaybackState(
-                        PlaybackState.Builder()
-                            .setState(
-                                if (playing) PlaybackState.STATE_PLAYING else PlaybackState.STATE_PAUSED,
-                                0L,
-                                if (playing) 1f else 0f
-                            )
-                            .setActions(
-                                PlaybackState.ACTION_PLAY_PAUSE or
-                                    PlaybackState.ACTION_PLAY or
-                                    PlaybackState.ACTION_PAUSE or
-                                    PlaybackState.ACTION_SKIP_TO_NEXT
-                            )
-                            .build()
-                    )
-                }
-            }, 250L)
-        }
+        dispatchMediaKeyToExternalPlayer(keyCode)
     }
 
     private fun openSenshin(source: String) {
@@ -428,11 +589,24 @@ class HeadsetButtonService : Service() {
         serviceDestroyed = true
         cancelPendingSingleTap()
         cancelEmergencyHold()
+        activeSessionsListener?.let { listener ->
+            try { mediaSessionManager?.removeOnActiveSessionsChangedListener(listener) } catch (_: Exception) { }
+        }
+        mediaKeySessionListener?.let { listener ->
+            if (Build.VERSION.SDK_INT >= 33) {
+                try { mediaSessionManager?.removeOnMediaKeyEventSessionChangedListener(listener) } catch (_: Exception) { }
+            }
+        }
+        activeSessionsListener = null
+        mediaKeySessionListener = null
+        mediaSessionManager = null
         mediaSession?.let {
             try { it.isActive = false } catch (_: Exception) {}
             try { it.release() } catch (_: Exception) {}
         }
         mediaSession = null
+        forwardingSingleTap = false
+        if (runningInstance === this) runningInstance = null
         super.onDestroy()
     }
 }

@@ -7,6 +7,8 @@ import android.media.AudioManager
 import android.media.MediaMetadata
 import android.media.session.MediaSessionManager
 import android.media.session.PlaybackState
+import android.os.Handler
+import android.os.Looper
 import android.os.SystemClock
 import android.view.KeyEvent
 import android.net.Uri
@@ -60,11 +62,16 @@ object SenshinDeviceActions {
 
     fun openSpotify(context: Context): String = launchPackage(context, SPOTIFY_PACKAGE, "Spotify")
 
+    private val mediaHandler = Handler(Looper.getMainLooper())
+    private var speechPauseRevision = 0L
+
+    private fun dispatchMediaKey(context: Context, keyCode: Int): Boolean =
+        HeadsetButtonService.dispatchMediaKeyToExternalPlayer(context, keyCode)
+
     /**
-     * Pause every active media session when Senshinia starts listening.
-     * Notification access gives exact session control; the global media key is
-     * used as a fallback on devices where that permission is unavailable.
-     * Playback is never resumed automatically.
+     * Pause active players without toggling an already-paused player.
+     * If notification access is enabled, an existing external session is authoritative:
+     * when it is already paused, do not send a global key that could undo the pause.
      */
     fun pauseAllActiveMedia(context: Context): Int {
         var pausedSessions = 0
@@ -74,6 +81,7 @@ object SenshinDeviceActions {
                 val listener = ComponentName(context, SenshinMediaNotificationListener::class.java)
                 val sessions = manager?.getActiveSessions(listener).orEmpty()
                     .filter { it.packageName != context.packageName }
+
                 sessions.forEach { controller ->
                     val playback = controller.playbackState?.state
                     if (playback == PlaybackState.STATE_PLAYING ||
@@ -83,37 +91,104 @@ object SenshinDeviceActions {
                         pausedSessions++
                     }
                 }
+
+                // An external session exists but is already paused. Never send a
+                // global MEDIA_PAUSE in that case: some players/firmware map it to toggle.
+                if (sessions.isNotEmpty()) return pausedSessions
             } catch (error: Exception) {
-                android.util.Log.w("SenshinMedia", "Pause des sessions actives impossible ; tentative de la touche média globale.", error)
+                android.util.Log.w(
+                    "SenshinMedia",
+                    "Pause par session impossible ; tentative de la touche média globale.",
+                    error
+                )
             }
         }
 
-        if (pausedSessions == 0) {
-            try {
-                val audioManager = context.getSystemService(AudioManager::class.java)
-                if (audioManager != null) {
-                    HeadsetButtonService.suppressProgrammaticMediaCallbacks()
-                    val downTime = SystemClock.uptimeMillis()
-                    audioManager.dispatchMediaKeyEvent(
-                        KeyEvent(downTime, downTime, KeyEvent.ACTION_DOWN, KeyEvent.KEYCODE_MEDIA_PAUSE, 0)
-                    )
-                    audioManager.dispatchMediaKeyEvent(
-                        KeyEvent(downTime, downTime + 40L, KeyEvent.ACTION_UP, KeyEvent.KEYCODE_MEDIA_PAUSE, 0)
-                    )
-                    pausedSessions = 1
-                }
-            } catch (error: Exception) {
-                android.util.Log.w("SenshinMedia", "Touche média pause non transmise.", error)
-            }
+        val audioManager = context.getSystemService(AudioManager::class.java) ?: return pausedSessions
+        // MEDIA_PAUSE is idempotent, but avoid sending it when no music is playing.
+        if (audioManager.isMusicActive && dispatchMediaKey(context, KeyEvent.KEYCODE_MEDIA_PAUSE)) {
+            pausedSessions = 1
         }
         return pausedSessions
     }
 
-    fun controlSpotify(context: Context, command: SenshinMediaCommand): String {
-        if (!hasMediaAccess(context)) {
-            openMediaAccessSettings(context)
-            return "Autorise Senshinia dans « Accès aux notifications » pour contrôler Spotify. Reviens ensuite me dire lecture, pause ou morceau suivant."
+    /**
+     * Some players automatically resume after a transient speech/audio-focus loss.
+     * Pause again after TTS finishes, including short delayed checks after Android
+     * has restored the previous audio focus. An explicit music command invalidates
+     * these delayed checks so a requested PLAY is never undone.
+     */
+    fun pauseMediaAfterAssistantSpeech(context: Context) {
+        val revision = synchronized(this) {
+            speechPauseRevision += 1L
+            speechPauseRevision
         }
+        pauseAllActiveMedia(context)
+        listOf(350L, 900L, 1_600L).forEach { delayMs ->
+            mediaHandler.postDelayed({
+                val stillCurrent = synchronized(this) { speechPauseRevision == revision }
+                if (stillCurrent) pauseAllActiveMedia(context)
+            }, delayMs)
+        }
+    }
+
+    fun isSpotifyPlaying(context: Context): Boolean {
+        if (hasMediaAccess(context)) {
+            try {
+                val manager = context.getSystemService(MediaSessionManager::class.java)
+                val listener = ComponentName(context, SenshinMediaNotificationListener::class.java)
+                val spotify = manager?.getActiveSessions(listener)
+                    ?.firstOrNull { it.packageName == SPOTIFY_PACKAGE }
+                if (spotify != null) {
+                    val state = spotify.playbackState?.state
+                    return state == PlaybackState.STATE_PLAYING ||
+                        state == PlaybackState.STATE_BUFFERING
+                }
+            } catch (error: Exception) {
+                android.util.Log.w("SenshinMedia", "État Spotify indisponible.", error)
+            }
+        }
+        return context.getSystemService(AudioManager::class.java)?.isMusicActive == true
+    }
+
+    fun controlSpotify(context: Context, command: SenshinMediaCommand): String {
+        // Any explicit media command supersedes delayed pause checks from the last reply.
+        synchronized(this) { speechPauseRevision += 1L }
+
+        if (!hasMediaAccess(context)) {
+            if (command == SenshinMediaCommand.NOW) {
+                openMediaAccessSettings(context)
+                return "Pour identifier le titre exact, autorise Senshinia dans « Accès aux notifications ». Les commandes lecture/pause restent disponibles via le lecteur multimédia actif."
+            }
+            val keyCode = when (command) {
+                SenshinMediaCommand.TOGGLE ->
+                    if (isSpotifyPlaying(context)) KeyEvent.KEYCODE_MEDIA_PAUSE else KeyEvent.KEYCODE_MEDIA_PLAY
+                SenshinMediaCommand.PLAY -> KeyEvent.KEYCODE_MEDIA_PLAY
+                SenshinMediaCommand.PAUSE -> KeyEvent.KEYCODE_MEDIA_PAUSE
+                SenshinMediaCommand.NEXT -> KeyEvent.KEYCODE_MEDIA_NEXT
+                SenshinMediaCommand.PREVIOUS -> KeyEvent.KEYCODE_MEDIA_PREVIOUS
+                SenshinMediaCommand.NOW -> return "Le titre exact nécessite l'accès aux notifications Android."
+            }
+            return if (dispatchMediaKey(context, keyCode)) {
+                when (command) {
+                    SenshinMediaCommand.TOGGLE ->
+                        if (keyCode == KeyEvent.KEYCODE_MEDIA_PAUSE) "Je mets le lecteur en pause."
+                        else "J'envoie la commande lecture au lecteur actif."
+                    SenshinMediaCommand.PLAY -> "J'envoie la commande lecture au lecteur actif."
+                    SenshinMediaCommand.PAUSE -> "Je demande la pause au lecteur actif."
+                    SenshinMediaCommand.NEXT -> "Je demande le morceau suivant."
+                    SenshinMediaCommand.PREVIOUS -> "Je demande le morceau précédent."
+                    SenshinMediaCommand.NOW -> ""
+                } + " Pour cibler Spotify précisément, active l'accès aux notifications de Senshinia dans Paramètres."
+            } else {
+                if (command == SenshinMediaCommand.PLAY || command == SenshinMediaCommand.TOGGLE) {
+                    openSpotify(context)
+                } else {
+                    "Aucun lecteur multimédia n'a reçu la commande."
+                }
+            }
+        }
+
         return try {
             val manager = context.getSystemService(MediaSessionManager::class.java)
                 ?: return "Le contrôle média Android n'est pas disponible."
@@ -121,19 +196,23 @@ object SenshinDeviceActions {
             val sessions = manager.getActiveSessions(listener)
             val controller = sessions.firstOrNull { it.packageName == SPOTIFY_PACKAGE }
             if (controller == null) {
-                return if (command == SenshinMediaCommand.TOGGLE || command == SenshinMediaCommand.PLAY) openSpotify(context)
-                else "Aucune lecture Spotify n'est active. Dis « ouvre Spotify » pour lancer l'application."
+                return if (command == SenshinMediaCommand.TOGGLE || command == SenshinMediaCommand.PLAY) {
+                    openSpotify(context)
+                } else {
+                    "Aucune session Spotify active. Ouvre Spotify puis réessaie."
+                }
             }
 
             val controls = controller.transportControls
             when (command) {
                 SenshinMediaCommand.TOGGLE -> {
-                    if (controller.playbackState?.state == PlaybackState.STATE_PLAYING) {
+                    val state = controller.playbackState?.state
+                    if (state == PlaybackState.STATE_PLAYING || state == PlaybackState.STATE_BUFFERING) {
                         controls.pause()
-                        "Je mets la musique en pause."
+                        "Je mets Spotify en pause."
                     } else {
                         controls.play()
-                        "Je relance la musique."
+                        "Je relance Spotify."
                     }
                 }
                 SenshinMediaCommand.PLAY -> {
