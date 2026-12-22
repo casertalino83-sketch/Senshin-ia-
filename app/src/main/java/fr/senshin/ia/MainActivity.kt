@@ -1359,7 +1359,10 @@ private fun SenshinScreen(context: Context) {
             } else {
                 interval = minutes
                 custom = minutes.toString()
-                if (advance >= interval) advance = (interval - 1).coerceAtLeast(0)
+                val maxAdvance = minOf(60, (interval - 1).coerceAtLeast(0))
+                if (advance !in ROUND_ADVANCE_OPTIONS || advance > maxAdvance) {
+                    advance = ROUND_ADVANCE_OPTIONS.lastOrNull { it <= maxAdvance } ?: 0
+                }
                 prefs.edit().putInt(KEY_INTERVAL, interval).putInt(KEY_ADVANCE, advance).apply()
                 status = "Intervalle réglé sur $interval minutes. Pour programmer une seule mission, précise aussi les heures de début et de fin, par exemple : « toutes les 45 minutes de 20 heures à 8 heures du matin »."
             }
