@@ -138,7 +138,7 @@ internal object EmergencySupport {
         notify(
             context,
             "TEST PHYSIQUE ARMÉ — UNE FOIS",
-            "Le prochain maintien de deux secondes sur le bouton pause des écouteurs, ou de cinq secondes sur Volume + du téléphone, appellera uniquement $label et enverra un SMS de test. Le bouton d’alimentation n'est jamais utilisé. Aucun secours ne sera contacté. Le test se désarme après ce geste."
+            "Le prochain maintien de deux secondes sur le bouton pause des écouteurs, ou de cinq secondes sur Volume + du téléphone, appellera uniquement $label et enverra un SMS de test. Le bouton d'alimentation n'est jamais utilisé. Aucun secours ne sera contacté. Le test se désarme après ce geste."
         )
         return true
     }
@@ -654,9 +654,9 @@ internal fun EmergencySettingsCard(context: Context) {
 
             Text(
                 if (EmergencySupport.isEmergencyKeyServiceEnabled(context))
-                    "Volume + du téléphone : service d'accessibilité activé. Pause écouteurs : maintien de 3 secondes via Bluetooth."
+                    "Volume + du téléphone : service d'accessibilité activé. Pause écouteurs : maintien de 2 secondes via Bluetooth."
                 else
-                    "Pause écouteurs : maintien de 3 secondes via Bluetooth. Volume + du téléphone : service d'accessibilité à activer manuellement.",
+                    "Pause écouteurs : maintien de 2 secondes via Bluetooth. Volume + du téléphone : service d'accessibilité à activer manuellement.",
                 color = if (EmergencySupport.isEmergencyKeyServiceEnabled(context)) Color(0xFF42C982) else Color(0xFFFFC46B),
                 style = MaterialTheme.typography.bodySmall
             )
@@ -676,7 +676,7 @@ internal fun EmergencySettingsCard(context: Context) {
             OutlinedButton(
                 onClick = {
                     status = if (EmergencySupport.isEmergencyKeyServiceEnabled(context))
-                        "Le service Volume + du téléphone est actif. Le bouton pause des écouteurs est géré séparément : maintien de 3 secondes si le Bluetooth transmet l'événement."
+                        "Le service Volume + du téléphone est actif. Le bouton pause des écouteurs est géré séparément : maintien de 2 secondes si le Bluetooth transmet l'événement."
                     else
                         "Le service n’est pas activé. Ouvre Accessibilité > Applications installées > Senshinia — bouton d’urgence, puis active « Utiliser le service »."
                 },
@@ -699,7 +699,7 @@ internal fun EmergencySettingsCard(context: Context) {
             ) { Text("Vérifier l'autorisation de localisation en arrière-plan") }
 
             if (EmergencySupport.isOneShotPhysicalTestArmed()) {
-                Text("UN SEUL TEST PHYSIQUE EST ARMÉ. Le bouton pause des écouteurs (3 secondes) ou Volume + du téléphone (5 secondes) peut déclencher le test. Le bouton d'alimentation n'est jamais utilisé. Le test s'efface ensuite automatiquement.", color = Color(0xFFFFC46B), style = MaterialTheme.typography.bodySmall)
+                Text("UN SEUL TEST PHYSIQUE EST ARMÉ. Le bouton pause des écouteurs (2 secondes) ou Volume + du téléphone (5 secondes) peut déclencher le test. Le bouton d'alimentation n'est jamais utilisé. Le test s'efface ensuite automatiquement.", color = Color(0xFFFFC46B), style = MaterialTheme.typography.bodySmall)
                 TextButton(onClick = {
                     EmergencySupport.disarmOneShotPhysicalTest()
                     status = "Test physique annulé. Le prochain maintien déclenchera le vrai mode urgence."
