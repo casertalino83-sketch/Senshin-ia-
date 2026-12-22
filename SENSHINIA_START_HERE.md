@@ -32,7 +32,7 @@ Au début de chaque fichier source important modifié, conserver un court commen
 
 - Dépôt : `casertalino83-sketch/Senshin-ia-`.
 - Branche de travail : `android-native` uniquement ; ne jamais modifier `main`.
-- Version de travail : **1.7.8**, `versionCode 46`. Code et documentation viennent d'être modifiés ; la compilation CI de cette version doit encore être vérifiée.
+- Version de travail : **1.7.8**, `versionCode 46`, commit `c10e973b21ac726f0be8e3bbfbe61a19e6645caf` (correctif code + restauration de la ressource XML précédente).
 - Version précédente compilée et testée en CI : **1.7.7**, run #324, succès pour le commit de code `2d3eebd26d7f95c5e274d5e40e306997b907e0e7`. Les essais physiques sont distincts.
 - Dernier retour matériel avant le correctif : le double-clic casque fonctionne ; le maintien de deux secondes pour le test d'urgence ne fonctionne pas. Le mot de réveil est souvent transcrit « une Chine » ou « une scène » et n'active pas l'assistant.
 
@@ -42,10 +42,10 @@ Au début de chaque fichier source important modifié, conserver un court commen
 - `EmergencySupport.kt` : les deux chemins de déclenchement sont synchronisés ; l'écran Urgences conserve maintenant les 12 derniers signaux horodatés, avec la source de réception.
 - `WakeWordService.kt` : normalisation insensible aux accents ; alias exacts « une chine » et « une scene » ; durée de l'énoncé mesurée ; acceptation sans confiance limitée à ces deux erreurs et aux séquences courtes. Les autres variantes gardent un seuil de confiance.
 - `app/build.gradle.kts` : version 1.7.8 / versionCode 46.
-- README, statut, continuité, feuille de route et journal des modifications mis à jour.
+- README, statut, continuité, feuille de route et journal des modifications mis à jour. CI #337 réussie sur `c10e973b21ac726f0be8e3bbfbe61a19e6645caf`; geste casque et microphone restent à valider physiquement.
 
 ### Ce qui reste impérativement à vérifier
-1. CI de la 1.7.8 : build preview réussi, logs lus et APK vérifiée avant livraison.
+1. **CI 1.7.8 terminée avec succès :** run #337, APK produite, extraite et vérifiée (archive ZIP et manifeste). SHA-256 APK : `db334f9cf526d3875bcc33fe55281e379eda6831bf2250a5331108ac0b5ebf09`. Release signée ignorée faute de secrets privés.
 2. Sur le POCO : activer Accessibilité > Applications installées > « Senshinia — bouton d'urgence » > « Utiliser le service ». Confirmer dans Paramètres > Urgences que le filtre est actif.
 3. Vérifier vocalement que le test physique ponctuel est armé une seule fois vers un numéro personnel (jamais 15/17/18/112/114). Sans test armé, un maintien de deux secondes déclenche le vrai scénario d'urgence. Ne jamais essayer ce geste sans avoir vérifié l'armement.
 4. Faire un seul maintien de deux secondes puis actualiser l'historique. Chercher `AccessibilityService KeyEvent ... DOWN/UP`, la durée, puis `maintien Bluetooth détecté`. Si seul un callback `onPause()` apparaît et aucun KeyEvent ne remonte, le firmware/casque masque l'événement brut et le logiciel tiers ne peut pas mesurer la durée par ce chemin.

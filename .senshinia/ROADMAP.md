@@ -3,7 +3,7 @@
 Statut : feuille de route vivante ; distinguer les fonctions codées, compilées, testées et validées sur appareil.
 Date : 22 décembre 2026.
 Branche Android native : `android-native`.
-Version de travail : 1.7.8 / versionCode 46 ; CI à vérifier. Les versions 1.5.1–1.5.4 sont compilées ; 1.5.5–1.5.9 couvrent la base du mode urgence, le mot de réveil et le test physique explicite à usage unique. Le double appui casque est rapporté fonctionnel par l'utilisateur ; les maintiens d'urgence n'ont pas encore été testés sur matériel.
+Version de travail : 1.7.8 / versionCode 46 ; CI #337 réussie, APK preview vérifiée. Tests matériels encore requis.
 
 Cette feuille de route privilégie l'assistant mains libres, une interface minimaliste et des fonctions qui apportent une utilité quotidienne réelle. Elle n'autorise pas à elle seule l'implémentation des nouvelles fonctions : discuter et valider le périmètre avec l'utilisateur d'abord.
 

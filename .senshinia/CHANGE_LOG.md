@@ -601,3 +601,14 @@ Le dépôt GitHub est public. Ce journal n'est pas secret et ne doit contenir au
 - Code et documentation préparés pour 1.7.8 ; compilation CI à vérifier après push.
 - Aucun test matériel du maintien ou du mot de réveil effectué par l'environnement de développement.
 - Test sûr : activer le service Accessibilité ; armer le test unique avec un numéro personnel et vérifier vocalement qu'il est armé ; faire un seul maintien ; vérifier appel/SMS TEST vers ce seul numéro. Sans armement, le geste déclenche le vrai flux et peut appeler le 17. Ne jamais utiliser un numéro d'urgence pour tester.
+
+
+### Validation de livraison — 1.7.8 (22 décembre 2026)
+- Premier run de correction #336, commit `87ca269d8746e9aeccae43cf48daf5e7e2aac397`, en échec avant compilation Kotlin : AAPT2 a signalé `Invalid unicode escape sequence` sur `senshin_emergency_accessibility_description`.
+- Correction : la seule modification de `app/src/main/res/values/strings.xml` a été annulée et la valeur précédente restaurée dans le commit `c10e973b21ac726f0be8e3bbfbe61a19e6645caf`. Les explications nouvelles restent dans l'interface d'urgence ; cette ressource n'était pas nécessaire.
+- Run final #337 : **succès** sur `c10e973b21ac726f0be8e3bbfbe61a19e6645caf`. `assembleDebug` et téléversement `senshin-ia-preview-debug-apk` terminés avec succès.
+- Artefact ZIP ID `17506561323`, taille 26 525 248 octets, SHA-256 `cf0f9bfcb1b18931dec31a94943b3f4d7af3a4d91b1d4ce554ee4bd06dda87e9`.
+- APK extraite : `Senshinia-1.7.8-preview.apk`, 53 970 385 octets, SHA-256 `db334f9cf526d3875bcc33fe55281e379eda6831bf2250a5331108ac0b5ebf09`. Contrôle ZIP sans erreur ; `AndroidManifest.xml` présent.
+- Build release signé ignoré car les secrets de signature privée ne sont pas configurés.
+- CI prouve que le code compile et que l'APK est produite ; elle ne valide ni le geste de deux secondes, ni les boutons du casque, ni la reconnaissance vocale sur le téléphone. Ces tests restent explicitement ouverts.
+- Workflow : https://github.com/casertalino83-sketch/Senshin-ia-/actions/runs/50960863574

@@ -10,9 +10,11 @@ Dernière mise à jour : 22 décembre 2026 — chantier 1.7.8
 - Après chaque changement : lancer le workflow Android, lire les journaux, corriger tout échec, vérifier l'APK et actualiser ce fichier ainsi que le README.
 
 ## Dernière version livrée
-- Version de travail : **1.7.8** (versionCode 46) ; correctifs code et documentation poussés sur `android-native`, CI à vérifier.
-- Dernière version preview compilée et vérifiée : **1.7.7** ; la 1.7.8 n'est pas déclarée compilée tant que son workflow n'a pas terminé.
-- `versionCode` cible : **46**
+- Version de travail : **1.7.8** (versionCode 46) ; correctifs enregistrés sur `android-native`.
+- Dernière version preview compilée et vérifiée : **1.7.8** ; workflow CI #337 réussi le 22 décembre 2026.
+- APK preview : 53 970 385 octets ; SHA-256 `db334f9cf526d3875bcc33fe55281e379eda6831bf2250a5331108ac0b5ebf09` ; manifeste présent et archive vérifiée.
+- Artefact ZIP CI : SHA-256 `cf0f9bfcb1b18931dec31a94943b3f4d7af3a4d91b1d4ce554ee4bd06dda87e9`.
+- `versionCode` : **46**
 - Variante de test : `fr.senshin.ia.preview`
 - CI : workflow `.github/workflows/android.yml`, déclenché sur chaque push à `android-native`.
 
@@ -43,7 +45,7 @@ Dernière mise à jour : 22 décembre 2026 — chantier 1.7.8
 - Le mot de réveil local reste distinct du bouton de parole et du raccourci assistant Android. Tester sur POCO/HyperOS.
 
 ## Vérifications après compilation
-1. Le workflow `Build Senshin IA Android` doit terminer en succès et produire `senshin-ia-preview-debug-apk`.
+1. **CI 1.7.8 vérifiée :** workflow #337 réussi, APK `senshin-ia-preview-debug-apk` produite et vérifiée. Build de release signé ignoré car les secrets de signature privés ne sont pas configurés.
 2. Sur le POCO, définir Senshinia comme application Téléphone par défaut depuis le composeur.
 3. Autoriser Contacts, puis appeler un contact enregistré par nom et vérifier le nom sur le composeur et l'écran d'appel.
 4. Tester « appelle [contact] », attendre la confirmation et répondre uniquement « oui ».

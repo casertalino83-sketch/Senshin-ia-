@@ -7,14 +7,14 @@ Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. I
 ## Reprise
 - Dépôt : https://github.com/casertalino83-sketch/Senshin-ia-
 - Branche : `android-native`
-- Version de travail : **1.7.8 / versionCode 46** ; CI de cette version à vérifier.
+- Version de travail : **1.7.8 / versionCode 46** ; CI #337 réussie ; APK preview vérifiée. SHA-256 APK : `db334f9cf526d3875bcc33fe55281e379eda6831bf2250a5331108ac0b5ebf09`.
 - Objectif prioritaire : fiabiliser le mot de réveil « Senshin » et le maintien de deux secondes sur le bouton pause Bluetooth.
 - **Entrée unique de reprise :** `SENSHINIA_START_HERE.md` ; journal détaillé : `.senshinia/CHANGE_LOG.md` ; état courant : `PROJECT_STATUS.md` ; feuille de route : `.senshinia/ROADMAP.md`
 - Android : toujours modifier `android-native`, jamais `main`.
-- Dernière version connue avec CI vérifiée : 1.7.7, run #324, succès. 1.7.8 a des modifications de code et de documentation ; ne pas annoncer son build réussi avant résultat du workflow.
+- Dernière version connue avec CI vérifiée : **1.7.8, run #337, succès** (https://github.com/casertalino83-sketch/Senshin-ia-/actions/runs/50960863574). L'APK preview est extraite et vérifiée ; la release signée a été ignorée faute de secrets privés.
 - **Retour matériel initial :** double-clic écouteurs OK ; maintien 2 secondes pour test urgence KO ; reconnaissance « Senshin » mauvaise (« une Chine », « une scène »).
 - **Correctif 1.7.8 :** répétitions `ACTION_DOWN` traitées ; seconde voie de capture des touches média ajoutée à `EmergencyKeyAccessibilityService` (si service activé et Android expose les touches) ; historique horodaté des 12 derniers signaux ; rapprochement phonétique exact de « une chine » et « une scene » plus garde-fou de durée.
-- **Prochaine action :** compiler/vérifier CI, installer la preview, activer le service d'accessibilité Senshinia, armer le test ponctuel vers un numéro personnel, faire un seul maintien et lire l'historique horodaté. Tester séparément le mot de réveil dans le calme et le bruit.
+- **Prochaine action :** installer la preview, activer le service d'accessibilité Senshinia, vérifier/activer le test ponctuel vers un numéro personnel, faire un seul maintien et lire l'historique horodaté. Tester séparément le mot de réveil dans le calme et le bruit.
 - **Limite :** aucune CI ne valide les écouteurs ni le micro physiques. Si Android ne transmet aucun KeyEvent brut et ne fournit que `onPause()`, la durée de maintien n'est pas mesurable par l'app.
 - **Sécurité :** sans test ponctuel armé et vérifié, le maintien déclenche le scénario réel pouvant contacter le 17. Ne jamais tester sur un numéro de secours.
 
