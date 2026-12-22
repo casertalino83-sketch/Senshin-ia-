@@ -758,7 +758,7 @@ private fun SenshinScreen(context: Context) {
             awaitingEmergencyTestRecipient = !armed
             voiceSessionActive = !armed
             status = if (armed) {
-                "Test prêt pour $targetLabel. Le prochain maintien de trois secondes sur le bouton pause des écouteurs, ou de cinq secondes sur Volume + du téléphone, appellera uniquement ce numéro et lui enverra un SMS de test. Le bouton d’alimentation des écouteurs n'est jamais utilisé. Aucun secours ne sera contacté. Pour annuler, dis « annule le test »."
+                "Test prêt pour $targetLabel. Le prochain maintien de deux secondes sur le bouton pause des écouteurs, ou de cinq secondes sur Volume + du téléphone, appellera uniquement ce numéro et lui enverra un SMS de test. Le bouton d'alimentation des écouteurs n'est jamais utilisé. Aucun secours ne sera contacté. Pour annuler, dis « annule le test »."
             } else {
                 "Je n'ai pas armé le test. Le numéro doit être un numéro personnel valide, jamais un numéro de secours. Choisis un autre contact ou dicte un autre numéro."
             }
