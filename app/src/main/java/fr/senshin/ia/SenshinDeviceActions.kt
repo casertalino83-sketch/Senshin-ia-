@@ -65,29 +65,54 @@ object SenshinDeviceActions {
     fun openSpotify(context: Context): String = launchPackage(context, SPOTIFY_PACKAGE, "Spotify")
 
     /**
-     * Opens an exact playlist URI, or Spotify search for a spoken playlist name.
-     * Spoken names are not auto-played: they need an exact playlist URI or an
-     * authenticated Spotify App Remote integration to choose and start a match.
+     * Requests Spotify to resolve and play a spoken playlist name through Android's
+     * standard MEDIA_PLAY_FROM_SEARCH contract. If Spotify doesn't expose that action,
+     * fall back to its official web search link. Exact playlist links open the playlist.
      */
     fun openSpotifyPlaylistOrSearch(context: Context, query: String): String {
         val value = query.trim()
         if (value.isBlank()) return "Dis-moi le nom de la playlist à lancer."
         val exactPlaylist = value.startsWith("spotify:playlist:") ||
-            Regex("""^https?://open\.spotify\.com/playlist/[A-Za-z0-9]+""", RegexOption.IGNORE_CASE)
+            Regex("""^https?://open\\.spotify\\.com/playlist/[A-Za-z0-9]+""", RegexOption.IGNORE_CASE)
                 .containsMatchIn(value)
-        val uri = if (exactPlaylist) Uri.parse(value)
-            else Uri.parse("https://open.spotify.com/search/" + Uri.encode(value))
+        if (exactPlaylist) {
+            return try {
+                context.startActivity(
+                    Intent(Intent.ACTION_VIEW, Uri.parse(value))
+                        .setPackage(SPOTIFY_PACKAGE)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+                "J'ouvre cette playlist dans Spotify."
+            } catch (error: Exception) {
+                android.util.Log.e("SenshinMedia", "Ouverture de playlist Spotify impossible.", error)
+                "Je n'arrive pas à ouvrir cette playlist. Vérifie que Spotify est installé."
+            }
+        }
+
+        val playSearch = Intent(MediaStore.INTENT_ACTION_MEDIA_PLAY_FROM_SEARCH).apply {
+            setPackage(SPOTIFY_PACKAGE)
+            putExtra(MediaStore.EXTRA_MEDIA_FOCUS, MediaStore.Audio.Playlists.ENTRY_CONTENT_TYPE)
+            putExtra("android.intent.extra.playlist", value)
+            putExtra(android.app.SearchManager.QUERY, value)
+            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
         return try {
-            context.startActivity(
-                Intent(Intent.ACTION_VIEW, uri)
-                    .setPackage(SPOTIFY_PACKAGE)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            )
-            if (exactPlaylist) "J'ouvre cette playlist dans Spotify."
-            else "J'ouvre Spotify sur les résultats pour « $value ». Choisis la bonne playlist si plusieurs correspondent."
-        } catch (error: Exception) {
-            android.util.Log.e("SenshinMedia", "Ouverture de playlist Spotify impossible.", error)
-            "Je n'arrive pas à ouvrir cette playlist dans Spotify. Vérifie que Spotify est installé."
+            context.startActivity(playSearch)
+            "J'ai envoyé à Spotify la commande de recherche et de lecture pour la playlist « $value »."
+        } catch (searchError: Exception) {
+            android.util.Log.w("SenshinMedia", "Spotify n'accepte pas la commande de lecture par recherche ; ouverture des résultats.", searchError)
+            try {
+                val searchUri = Uri.parse("https://open.spotify.com/search/" + Uri.encode(value))
+                context.startActivity(
+                    Intent(Intent.ACTION_VIEW, searchUri)
+                        .setPackage(SPOTIFY_PACKAGE)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                )
+                "Spotify n'a pas accepté la commande de lecture vocale. J'ouvre ses résultats pour « $value »."
+            } catch (openError: Exception) {
+                android.util.Log.e("SenshinMedia", "Recherche Spotify impossible.", openError)
+                "Je n'arrive pas à ouvrir Spotify. Vérifie que l'application est installée."
+            }
         }
     }
 
@@ -741,9 +766,10 @@ fun parseCalendarEventRequest(text: String): SenshinCalendarDraft? {
         )
         .replace(Regex("""(?i)^(?:dans|à|a)\s+(?:mon|l')?\s*agenda\s*"""), "")
         .replace(
-            Regex("""(?i)\b(?:et\s+)?(?:rappelle(?:[- ]moi)?|préviens(?:[- ]moi)?|previens(?:[- ]moi)?|rappel|alerte)\b.*$"""),
+            Regex("""(?i)\b(?:(?:et|avec)\s+(?:un\s+)?)?(?:rappelle(?:[- ]moi)?|préviens(?:[- ]moi)?|previens(?:[- ]moi)?|rappel|alerte)\b.*$"""),
             ""
         )
+        .replace(Regex("""(?i)\s+(?:s'il te plaît|s il te plait|stp|svp)$"""), "")
     val dateTimePatterns = listOf(
         Regex("""(?i)\b(?:aujourd'hui|aujourd hui|demain|après-demain|apres-demain|apres demain|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\b"""),
         Regex("""(?i)\b(?:le )?\d{1,2}(?:er)?\s+(?:janvier|février|fevrier|mars|avril|mai|juin|juillet|août|aout|septembre|octobre|novembre|décembre|decembre)\b"""),
@@ -751,7 +777,7 @@ fun parseCalendarEventRequest(text: String): SenshinCalendarDraft? {
         Regex("""(?i)(?:à|a|vers)?\s*\b(?:[01]?\d|2[0-3])\s*(?:h|:|heures?)\s*[0-5]?\d?\b""")
     )
     dateTimePatterns.forEach { pattern -> title = title.replace(pattern, " ") }
-    title = title.replace(Regex("""(?i)\b(?:le|pour|à|a|vers|de)\b"""), " ")
+    title = title.replace(Regex("""(?i)^\s*(?:pour|à|a|le|de)\s+"""), " ")
         .replace(Regex("""[^\p{L}\p{N}' -]+"""), " ")
         .trim(' ', '-', ',', '.', ':')
         .replace(Regex("""\s+"""), " ")

@@ -1129,7 +1129,8 @@ private fun SenshinScreen(context: Context) {
 
         val isCalendarCreateRequest = listOf(
             "ajoute un événement", "ajoute un evenement",
-            "ajoute un rendez-vous", "ajoute un rendez vous", "ajoute rendez-vous", "ajoute rdv",
+            "ajoute un rendez-vous", "ajoute un rendez vous", "ajoute rendez-vous", "ajoute rdv", "ajoute un rdv",
+            "ajoute à mon agenda", "ajoute a mon agenda", "ajoute dans mon agenda",
             "crée un événement", "cree un evenement", "crée un rendez-vous", "cree un rendez vous",
             "planifie un rendez-vous", "planifie un rendez vous", "planifie un événement", "planifie un evenement",
             "programme un rendez-vous", "programme un rendez vous",
@@ -1185,12 +1186,12 @@ private fun SenshinScreen(context: Context) {
                 command.startsWith("itineraire waze pour ") ||
                 command.startsWith("itinéraire waze pour ") ||
                 command.startsWith("ouvre waze vers ") ||
-                command.endsWith(" avec waze") || command.endsWith(" sur waze")
+                command.contains(" avec waze") || command.contains(" sur waze")
             val destination = message.replace(
                 Regex("(?i)^(?:navigue sur waze vers|navigue vers|emmène-moi à|emmene-moi a|conduis-moi à|conduis-moi a|itinéraire waze pour|itineraire waze pour|itinéraire pour|itineraire pour|ouvre maps vers|ouvre google maps vers|ouvre waze vers)\\s*"),
                 ""
-            ).replace(Regex("(?i)\\s+(?:avec|sur)\\s+waze$"), "")
-                .replace(Regex("(?i)\\s+(?:s'il te plaît|s il te plait|stp|svp)$"), "")
+            ).replace(Regex("(?i)\\s+(?:s'il te plaît|s il te plait|stp|svp)$"), "")
+                .replace(Regex("(?i)\\s+(?:avec|sur)\\s+waze$"), "")
                 .trim()
             status = if (preferWaze) "Je prépare l'itinéraire dans Waze vers $destination."
                 else "Je prépare l'itinéraire vers $destination."
@@ -1210,6 +1211,7 @@ private fun SenshinScreen(context: Context) {
             .find(command)
         val playlistQuery = (playlistMatch?.groupValues?.get(1) ?: spokenPlaylistUri?.groupValues?.get(1))
             ?.replace(Regex("""\s+(?:sur|dans|de)\s+spotify$"""), "")
+            ?.replace(Regex("""\s+(?:s'il te plait|s il te plait|stp|svp)$"""), "")
             ?.trim()
         if (!playlistQuery.isNullOrBlank()) {
             status = if (playlistQuery.startsWith("spotify:playlist:") || playlistQuery.contains("/playlist/")) {
