@@ -7,14 +7,16 @@ Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. I
 ## Reprise
 - Dépôt : https://github.com/casertalino83-sketch/Senshin-ia-
 - Branche : `android-native` uniquement ; ne jamais modifier `main`.
-- Version de travail : **1.8.2 / versionCode 50** ; CI #347 réussie ; APK preview vérifiée. SHA-256 APK : `cb2c6b77d1390c578ff1c034342844c68f609aec38efdf6e6b20ad846899092e`.
+- Version de travail : **1.8.3 / versionCode 51** ; correctif de métadonnées VoiceInteractionService et flux de notification `USAGE_NOTIFICATION` ; CI en attente, test matériel requis.
 - Code source : `0b33c7b623cf5d5e10ba6077f0380286561f9d3c` ; run #347 : https://github.com/casertalino83-sketch/Senshin-ia-/actions/runs/50970281652
 - **Entrée unique de reprise :** `SENSHINIA_START_HERE.md` ; état : `PROJECT_STATUS.md` ; journal détaillé : `.senshinia/CHANGE_LOG.md` ; feuille de route : `.senshinia/ROADMAP.md`.
+- **Réveil 1.8.3 :** le XML de `VoiceInteractionService` manquait `android:recognitionService`, attribut obligatoire ; l'AOSP indique que son absence peut réinitialiser l'assistant système. Ajout d'un service de reconnaissance relais vers le moteur vocal externe, d'un délai d'attente du signal `onReady()` et de diagnostics distincts. Essai POCO X7 Pro en attente.
+- **Notifications 1.8.3 :** les alertes/rappels audibles sont configurés `AudioAttributes.USAGE_NOTIFICATION` et suivent le curseur cloche Notifications. Les notifications persistantes de service restent silencieuses.
 - **Urgence physique :** seul Volume + du téléphone pendant cinq secondes, via `EmergencyKeyAccessibilityService`. Service Accessibilité à activer manuellement. Aucun maintien long écouteurs pour urgence ; double-appui écouteurs conservé pour ouvrir Senshin.
 - **SMS 114 :** en mode silencieux, texte explicite danger / impossibilité d'utiliser le téléphone ou de répondre / appel 17 tenté / position si disponible. Notification d'envoi n'est qu'une acceptation par Android, pas une preuve de livraison ou d'intervention. Le 114 cible notamment sourds, malentendants et aphasiques et peut poser des questions.
 - **Appel 17 :** tentative indépendante via composeur d'urgence Android ; pas de détection fiable du décroché ni d'injection TTS ; aucun délai arbitraire.
 - **Réveil 1.8.1/1.8.2 :** 512 graphies phonétiques générées ; phrases exactes des captures acceptées sans score, autres alias soumis à score N-best >=0,38 ; deux lectures partielles identiques peuvent déclencher le réveil. Conversation confirmée seulement après `SpeechRecognizer.onReadyForSpeech`, sinon reprise de la veille.
-- **Prochaine action obligatoire :** tests matériels POCO X7 Pro : activer le service Accessibilité ; armer le test ponctuel vers un numéro personnel ; tester Volume + 5 secondes ; tester le double-appui écouteurs ; tester « Senshin » au calme et vérifier que le micro de conversation devient prêt.
+- **Prochaine action obligatoire :** installer 1.8.3 ; tester « Senshin » jusqu'à l'ouverture réelle de la conversation et au microphone prêt ; confirmer les alertes sur le curseur Notifications. Puis tester Volume + cinq secondes uniquement avec test ponctuel vers un numéro personnel.
 - **Sécurité :** sans test ponctuel armé et vérifié, le maintien Volume + déclenche le vrai scénario. Ne jamais tester sur 15/17/18/112/114.
 - **Historique CI :** 1.8.1 run #346 succès ; 1.8.2 run #347 succès. La CI ne remplace pas les essais physiques.
 ## Fonctionnalités ciblées
