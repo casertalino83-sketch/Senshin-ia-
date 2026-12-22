@@ -108,6 +108,10 @@ class HeadsetButtonService : Service() {
                     mediaButtonIntent.getParcelableExtra(Intent.EXTRA_KEY_EVENT) as? KeyEvent
                 } ?: return super.onMediaButtonEvent(mediaButtonIntent)
 
+                // Do not mistake Senshinia's own global MEDIA_PAUSE command for a
+                // physical headset press or a two-second emergency hold.
+                if (isProgrammaticMediaCallbackSuppressed()) return true
+
                 val device = InputDevice.getDevice(event.deviceId)
                 val actionLabel = if (event.action == KeyEvent.ACTION_DOWN) "DOWN" else if (event.action == KeyEvent.ACTION_UP) "UP" else event.action.toString()
                 val eventHoldMs = (event.eventTime - event.downTime).coerceAtLeast(0L)
