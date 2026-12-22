@@ -612,3 +612,52 @@ Le dépôt GitHub est public. Ce journal n'est pas secret et ne doit contenir au
 - Build release signé ignoré car les secrets de signature privée ne sont pas configurés.
 - CI prouve que le code compile et que l'APK est produite ; elle ne valide ni le geste de deux secondes, ni les boutons du casque, ni la reconnaissance vocale sur le téléphone. Ces tests restent explicitement ouverts.
 - Workflow : https://github.com/casertalino83-sketch/Senshin-ia-/actions/runs/50960863574
+
+
+## Version 1.7.9 — corrections réveil Vosk, long press Android et appel d'urgence (22 décembre 2026)
+
+### Retours réels ayant motivé le changement
+- Les captures d'écran POCO montrent les transcriptions « sunshine », « la sunshine », « scène chine » et « une Chine » ; malgré les nombreux essais signalés, aucun réveil n'a été activé.
+- Le maintien physique de deux secondes sur le bouton pause reste non fonctionnel après la 1.7.8.
+- L'utilisateur demande si l'annonce TTS d'urgence doit attendre 10/15 secondes ou détecter le « bonjour » de l'opérateur.
+
+### Modifications code
+1. `WakeWordService.kt`
+   - Ajout d'alias stricts pour `sunshine`, `la sunshine`, `sun shine`, `la sun shine`, `scene chine`, `la scene chine`, `une scene chine`.
+   - Ces variantes sont prises en compte sans score minimal Vosk, uniquement lorsque la transcription complète est isolée et que la durée du segment reste comprise entre 180 et 5 000 ms.
+   - La notification de veille affiche désormais la durée de la transcription observée pour aider au diagnostic des faux négatifs.
+   - Les autres homophones conservent une correspondance exacte et un seuil de confiance.
+   - Risque résiduel : prononcer séparément « sunshine » ou « une Chine » peut réveiller Senshinia ; les limites de durée et de phrase réduisent sans supprimer ce risque.
+2. `HeadsetButtonService.kt`
+   - `KEYCODE_VOICE_ASSIST` rejoint les clés surveillées pour le maintien long.
+   - L'appui court du code Voice Assist est différé jusqu'à la libération et conserve l'ouverture de Senshin ; un maintien de deux secondes est traité comme geste d'urgence.
+3. `EmergencyKeyAccessibilityService.kt`
+   - Ajout de `KEYCODE_VOICE_ASSIST` au filtre de touches à surveiller lorsqu'Android l'expose.
+4. `SenshinVoiceInteractionService.kt`
+   - `onLaunchVoiceAssistFromKeyguard()` est utilisé comme voie système de maintien long lorsque le système invoque l'Assistant depuis l'écran verrouillé, au lieu de simplement ouvrir la session vocale.
+   - Le service journalise la source et appelle le même traitement d'urgence/test ponctuel.
+   - Cette route est définie par Android et dépend du comportement matériel ; elle ne prouve pas qu'HyperOS transmettra le maintien de cet écouteur.
+5. `EmergencySupport.kt`
+   - La notification précise qu'aucun timer arbitraire de 10/15 secondes ni TTS automatique n'est utilisé pour l'appel au 17 ; l'utilisateur est invité à parler dès que l'opérateur répond.
+   - En mode silencieux, le SMS au 114 et les alertes aux contacts restent des traitements séparés de l'appel au 17.
+6. `app/build.gradle.kts`
+   - Version **1.7.9 / versionCode 47**.
+
+### Analyse appel d'urgence / annonce
+- Les appels ordinaires pris en charge par `SenshinInCallService` sont déjà annoncés après l'état `Call.STATE_ACTIVE`, suivi d'une courte marge de 1,2 seconde. Cet événement représente un appel actif, pas la simple fin de sonnerie.
+- Pour les appels d'urgence, Android utilise toujours le composeur préinstallé, même si Senshinia détient le rôle Téléphone par défaut. Le `InCallService` de Senshinia ne reçoit donc pas nécessairement l'événement `STATE_ACTIVE` pour le 17.
+- Aucun délai 10 ou 15 secondes ne permet de garantir qu'un opérateur a répondu ; aucune statistique officielle moyenne de décroché n'est publiée dans les sources officielles consultées.
+- L'app ne peut pas détecter de façon fiable le mot « bonjour » prononcé par le correspondant dans le flux audio de l'appel d'urgence préinstallé. Aucune écoute distante ou injection TTS n'est ajoutée.
+- Le comportement conservé est volontairement sûr : appel direct au 17 via Android ; pas de parole automatique avant ou pendant la sonnerie ; SMS/localisation vers les contacts ; SMS au 114 dans le scénario silencieux ; l'utilisateur parle directement dès que l'opérateur répond.
+
+### Validation CI / APK
+- Run #341 : succès ; commit code/documentation de cette livraison : `195778e01a2639d125a8d6116d2c338555025385`.
+- Artefact ZIP ID `17506429629`, 26 524 460 octets, SHA-256 `d1df4ebdfb621d3b9170336112cef6ea30f84457456064be228fe87f5f39bb40`.
+- APK extraite : `Senshinia-1.7.9-preview.apk`, 53 970 385 octets, SHA-256 `0fb3f283bcb48a9283404fb52d103380333da65eddd56e7a3d25fb5e6c4493c4`. Test ZIP sans erreur ; `AndroidManifest.xml` présent.
+- Release signée ignorée faute de secrets de signature privés.
+- Workflow : https://github.com/casertalino83-sketch/Senshin-ia-/actions/runs/50963978668
+
+### Essais physiques restant à faire
+- POCO/HyperOS : réveil avec les transcriptions réelles ; maintien brut `KEYCODE_MEDIA_PLAY_PAUSE` ; raccourci `KEYCODE_VOICE_ASSIST` ; callback `onLaunchVoiceAssistFromKeyguard` ; comportement du double-clic non régressé.
+- Test long press : armer uniquement le mode test ponctuel vers un numéro personnel et vérifier à voix haute qu'il est armé avant toute pression. Sans ce mode, le geste contacte le véritable flux d'urgence. Ne jamais utiliser un numéro d'urgence comme destinataire de test.
+- CI valide uniquement la compilation et l'archive APK, pas le microphone ni le geste physique.

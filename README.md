@@ -4,7 +4,7 @@
 
 ## Version
 
-- Version de travail : **1.7.8**
+- Version de travail : **1.7.9**
 - Application de test : `fr.senshin.ia.preview`
 - Nom affiché sous l'icône : **Senshinia**
 - Application de diffusion : `fr.senshin.ia`
@@ -30,8 +30,8 @@ La variante de test conserve le même identifiant et la même clé de signature 
 - Service d'appel entrant/en cours et pavé numérique.
 - Partage volontaire de la position uniquement à la demande.
 - Mode urgence vocal « active le mode urgence » avec tentative d'appel direct au 17 via TelecomManager, sans confirmation vocale.
-- Déclenchement silencieux visé par maintien de 2 secondes sur le bouton pause/multifonction des écouteurs : Senshinia écoute les événements via la session média et, si son service d'accessibilité est activé et qu'Android les expose, via un second filtre de touches qui laisse passer les commandes au lecteur. Volume + du téléphone reste à 5 secondes via Accessibilité. Le bouton d'alimentation des écouteurs n'est jamais utilisé. Les diagnostics conservent les 12 derniers signaux reçus ; la validation physique Bluetooth reste obligatoire.
-- Trois contacts d'urgence et un contact de test configurables dans les paramètres ; numéros chiffrés localement. Le mode silencieux envoie aussi un SMS au 114.
+- Déclenchement silencieux visé par maintien de 2 secondes sur le bouton pause/multifonction : détection via MediaSession, touches brutes ACCESSIBILITY et raccourci Assistant Android depuis l'écran verrouillé si Android le transmet. Les transcriptions exactes Vosk observées (« sunshine », « la sunshine », « scène chine », « une Chine ») sont reconnues sur une courte séquence isolée. Volume + du téléphone reste à 5 secondes. La validation physique sur POCO/HyperOS reste obligatoire.
+- Trois contacts d'urgence et un contact de test configurables dans les paramètres ; numéros chiffrés localement. Le mode silencieux tente aussi un SMS au 114. Pour l'appel au 17, Android utilise le composeur d'urgence préinstallé : Senshinia ne peut pas détecter son décroché ni les paroles de l'opérateur. Aucun délai arbitraire de 10/15 secondes ni annonce vocale automatique n'est utilisé ; parle dès qu'un opérateur répond.
 - Mode test physique : « test appel d'urgence » ouvre le choix du destinataire. Les commandes vocales permettent de vérifier si ce test ponctuel est armé et de le désarmer (« est-ce que le mode urgence test est activé ? », « désactive le mode urgence test »). Le prochain maintien de 2 secondes sur pause écouteurs ou de 5 secondes sur Volume + du téléphone consomme le test et appelle uniquement le numéro personnel choisi avec un SMS marqué TEST. Le bouton d'alimentation n'est pas utilisé ; l'état test reste en mémoire seulement.
 - Dès que Senshinia commence une écoute, et lors d'un déclenchement d'urgence/test physique, les sessions musicales externes sont mises en pause. Aucune reprise automatique : demander « reprends la musique ».
 - La voix de Senshinia dispose d'un bouton de pause sur l'accueil ; couper le micro arrête aussi immédiatement la synthèse vocale.

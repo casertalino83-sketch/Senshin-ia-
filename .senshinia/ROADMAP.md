@@ -3,9 +3,16 @@
 Statut : feuille de route vivante ; distinguer les fonctions codées, compilées, testées et validées sur appareil.
 Date : 22 décembre 2026.
 Branche Android native : `android-native`.
-Version de travail : 1.7.8 / versionCode 46 ; CI #337 réussie, APK preview vérifiée. Tests matériels encore requis.
+Version de travail : 1.7.9 / versionCode 47 ; CI #341 réussie, APK preview vérifiée. Tests matériels encore requis.
 
 Cette feuille de route privilégie l'assistant mains libres, une interface minimaliste et des fonctions qui apportent une utilité quotidienne réelle. Elle n'autorise pas à elle seule l'implémentation des nouvelles fonctions : discuter et valider le périmètre avec l'utilisateur d'abord.
+
+
+
+## Urgences confirmées — version 1.7.9
+1. **Réveil « Senshin » :** transcriptions réelles « sunshine », « la sunshine », « scène chine », « une Chine » reconnues comme correspondances complètes et courtes, même sans score Vosk exploitable ; surveiller les faux positifs.
+2. **Maintien de deux secondes :** ajouter le routage `KEYCODE_VOICE_ASSIST` à la détection media/accessibilité et exploiter le callback système Assistant depuis l'écran verrouillé. Vérifier le routage réel du casque POCO/HyperOS et conserver le double-appui.
+3. **Appel au 17 :** ne jamais utiliser une minuterie 10/15 s ni parler avant la réponse réelle. Android utilise le composeur d'urgence préinstallé ; Senshinia ne peut pas observer son `Call.STATE_ACTIVE` ni entendre le « bonjour » distant. Les SMS 114/contacts restent séparés de l'appel. Les appels normaux Senshinia gardent leur annonce après `STATE_ACTIVE`.
 
 
 ## Urgences confirmées — version 1.7.8

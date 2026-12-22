@@ -32,29 +32,36 @@ Au début de chaque fichier source important modifié, conserver un court commen
 
 - Dépôt : `casertalino83-sketch/Senshin-ia-`.
 - Branche de travail : `android-native` uniquement ; ne jamais modifier `main`.
-- Version de travail : **1.7.8**, `versionCode 46`, code livré au commit `c10e973b21ac726f0be8e3bbfbe61a19e6645caf`. Avant toute nouvelle modification, relire le HEAD actuel de `android-native`.
-- Version précédente compilée et testée en CI : **1.7.7**, run #324, succès pour le commit de code `2d3eebd26d7f95c5e274d5e40e306997b907e0e7`. Les essais physiques sont distincts.
-- Dernier retour matériel avant le correctif : le double-clic casque fonctionne ; le maintien de deux secondes pour le test d'urgence ne fonctionne pas. Le mot de réveil est souvent transcrit « une Chine » ou « une scène » et n'active pas l'assistant.
+- Version de travail : **1.7.9**, `versionCode 47`, code au commit `195778e01a2639d125a8d6116d2c338555025385`. Documentation et dernier HEAD à relire avant la prochaine modification.
+- Version précédente : **1.7.8**, workflow #337 réussi.
+- Retour matériel : le mot « Senshin » a été transcrit par Vosk comme « sunshine », « la sunshine », « scène chine » et « une Chine » ; aucun réveil après de nombreux essais. Le maintien de deux secondes sur pause reste non fonctionnel.
 
-### Correctifs 1.7.8 introduits dans le code
-- `HeadsetButtonService.kt` : prend désormais en compte les `ACTION_DOWN` répétés, conserve le `downTime` initial et regroupe le déclenchement dans une seule fonction anti-double déclenchement.
-- `EmergencyKeyAccessibilityService.kt` : seconde voie de capture des touches média Bluetooth (HEADSETHOOK, MEDIA_PLAY_PAUSE, MEDIA_PAUSE, MEDIA_PLAY, MEDIA_NEXT), en parallèle du service média. Le filtre retourne toujours `false` pour laisser passer la commande au lecteur. Cette voie exige d'activer manuellement le service d'accessibilité Senshinia ; Android/HyperOS peut ne pas exposer toutes les touches.
-- `EmergencySupport.kt` : les deux chemins de déclenchement sont synchronisés ; l'écran Urgences conserve maintenant les 12 derniers signaux horodatés, avec la source de réception.
-- `WakeWordService.kt` : normalisation insensible aux accents ; alias exacts « une chine » et « une scene » ; durée de l'énoncé mesurée ; acceptation sans confiance limitée à ces deux erreurs et aux séquences courtes. Les autres variantes gardent un seuil de confiance.
-- `app/build.gradle.kts` : version 1.7.8 / versionCode 46.
-- README, statut, continuité, feuille de route et journal des modifications mis à jour. CI #337 réussie sur `c10e973b21ac726f0be8e3bbfbe61a19e6645caf`; geste casque et microphone restent à valider physiquement.
+### Correctifs 1.7.9
+- `WakeWordService.kt` : ajout exact des transcriptions Vosk constatées ; variantes acceptées sur une fenêtre audio courte et isolée même si le score Vosk est bas/absent. Affichage de la durée audio dans la notification pour les diagnostics. Faux réveils à surveiller.
+- `HeadsetButtonService.kt` : `KEYCODE_VOICE_ASSIST` participe désormais au maintien de deux secondes ; l'appui court reste l'ouverture de Senshin après libération.
+- `EmergencyKeyAccessibilityService.kt` : tentative de capture de `KEYCODE_VOICE_ASSIST` en plus des autres touches média.
+- `SenshinVoiceInteractionService.kt` : le callback Android `onLaunchVoiceAssistFromKeyguard()` est traité comme le raccourci système du maintien long depuis l'écran verrouillé. Cette voie dépend du routage Android/HyperOS et doit être testée matériellement.
+- `EmergencySupport.kt` : aucune minuterie fixe de 10/15 secondes ni annonce TTS automatique sur l'appel au 17 ; la notification explique la limite Android.
 
-### Ce qui reste impérativement à vérifier
-1. **CI 1.7.8 terminée avec succès :** run #337, APK produite, extraite et vérifiée (archive ZIP et manifeste). SHA-256 APK : `db334f9cf526d3875bcc33fe55281e379eda6831bf2250a5331108ac0b5ebf09`. Release signée ignorée faute de secrets privés.
-2. Sur le POCO : activer Accessibilité > Applications installées > « Senshinia — bouton d'urgence » > « Utiliser le service ». Confirmer dans Paramètres > Urgences que le filtre est actif.
-3. Vérifier vocalement que le test physique ponctuel est armé une seule fois vers un numéro personnel (jamais 15/17/18/112/114). Sans test armé, un maintien de deux secondes déclenche le vrai scénario d'urgence. Ne jamais essayer ce geste sans avoir vérifié l'armement.
-4. Faire un seul maintien de deux secondes puis actualiser l'historique. Chercher `AccessibilityService KeyEvent ... DOWN/UP`, la durée, puis `maintien Bluetooth détecté`. Si seul un callback `onPause()` apparaît et aucun KeyEvent ne remonte, le firmware/casque masque l'événement brut et le logiciel tiers ne peut pas mesurer la durée par ce chemin.
-5. Pour le réveil, tester « Senshin » seul, dans le calme puis dans le bruit, et rapporter la notification « Entendu : … » ainsi que le délai réel d'activation. Ne pas le déclarer fiable sur la seule compilation.
+### Appel au 17 : comportement réel
+- Android utilise toujours le composeur d'urgence préinstallé, même si Senshinia est l'application Téléphone par défaut. Senshinia ne reçoit donc pas nécessairement les événements Telecom `Call.STATE_ACTIVE` du 17.
+- Les appels ordinaires réellement gérés par Senshinia attendent `Call.STATE_ACTIVE` avant leur annonce. Ne pas présenter cette capacité comme active sur le 17.
+- Aucun délai fixe ne garantit qu'un opérateur a décroché ; ne pas lancer de message après 10/15 secondes. Senshinia ne peut pas entendre le « bonjour » distant à travers le composeur d'urgence préinstallé.
+- En mode silencieux, l'appel au 17 et les SMS/localisation vers les contacts sont tentés séparément, ainsi que le SMS au 114. En cas d'appel vocal, parler directement à l'opérateur dès qu'il répond.
 
-### Sécurité du test physique
-- Le maintien du bouton pause n'est pas un geste anodin : sans test ponctuel armé, le scénario réel peut contacter le 17 et les contacts configurés.
-- Le test ponctuel doit être armé vers un numéro personnel uniquement, et son état doit être vérifié avant le maintien. Ne jamais tester avec un numéro d'urgence.
-- Ne pas tester « active le mode urgence » : cette commande déclenche réellement le flux d'urgence.
+### Livraison 1.7.9
+- CI #341 terminée avec succès : https://github.com/casertalino83-sketch/Senshin-ia-/actions/runs/50963978668
+- APK : 53 970 385 octets ; SHA-256 `0fb3f283bcb48a9283404fb52d103380333da65eddd56e7a3d25fb5e6c4493c4`.
+- Artefact ZIP : ID `17506429629`, SHA-256 `d1df4ebdfb621d3b9170336112cef6ea30f84457456064be228fe87f5f39bb40`, taille 26 524 460 octets.
+- Release signée ignorée faute de secrets privés.
+
+### Essais impératifs sur POCO X7 Pro
+1. Installer la preview 1.7.9 après compilation réussie.
+2. Pour le casque, armer le test ponctuel uniquement vers un numéro personnel (jamais 15/17/18/112/114) et vérifier vocalement qu'il est armé.
+3. Écran allumé puis verrouillé : effectuer un seul maintien de deux secondes sur le bouton pause. Lire ensuite Paramètres > Urgences > Historique des signaux physiques.
+4. Repérer si l'historique affiche `KEYCODE_MEDIA_PLAY_PAUSE`, `KEYCODE_VOICE_ASSIST` ou l'événement `VoiceInteractionService ... écran verrouillé`. Si aucun événement brut ou callback système ne remonte, le firmware ne transmet pas le maintien.
+5. Pour le réveil, prononcer « Senshin » seul au calme puis dans un environnement normal ; vérifier que la notification ne reste plus en veille avec « sunshine » ou « scène chine ». Noter tout faux réveil.
+6. Ne jamais tester le maintien sans test ponctuel personnel armé et vérifié : sans ce mode, le geste lance le véritable flux d'urgence.
 
 Dernière mise à jour : 22 décembre 2026.
 ## Fichiers source centraux
