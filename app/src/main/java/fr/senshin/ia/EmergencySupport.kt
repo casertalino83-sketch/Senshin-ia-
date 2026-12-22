@@ -231,7 +231,7 @@ internal object EmergencySupport {
             queueAnnouncement(
                 context,
                 test.number,
-                "TEST TECHNIQUE SENSHINIA. Le maintien de cinq secondes sur $source a été détecté. Ceci est uniquement un test. Aucun secours n'est contacté. Ce message est une annonce automatique à sens unique ; aucune réponse vocale n'est attendue."
+                "TEST TECHNIQUE SENSHINIA. Le geste physique suivant a été détecté : $source. Ceci est uniquement un test. Aucun secours n'est contacté. Ce message est une annonce automatique à sens unique ; aucune réponse vocale n'est attendue."
             )
             val callStarted = placeCall(context, test.number)
             notify(
