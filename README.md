@@ -2,7 +2,7 @@
 
 ## Version
 
-- Version de travail : **1.6.1**
+- Version de travail : **1.7.0**
 - Application de test : `fr.senshin.ia.preview`
 - Nom affiché sous l'icône : **Senshinia**
 - Application de diffusion : `fr.senshin.ia`
@@ -28,11 +28,13 @@ La variante de test conserve le même identifiant et la même clé de signature 
 - Service d'appel entrant/en cours et pavé numérique.
 - Partage volontaire de la position uniquement à la demande.
 - Mode urgence vocal « active le mode urgence » avec tentative d'appel direct au 17 via TelecomManager, sans confirmation vocale.
-- Déclenchement silencieux par maintien de 5 secondes du bouton pause des écouteurs ou de Volume + du téléphone via un service d'accessibilité facultatif.
+- Déclenchement silencieux par maintien de 5 secondes de Volume + du téléphone via un service d'accessibilité facultatif. Le maintien du bouton média des écouteurs ne déclenche plus d'urgence, car certains modèles s'éteignent sur un appui long ; simple appui et double appui restent réservés au lecteur / à l'ouverture de Senshin.
 - Trois contacts d'urgence et un contact de test configurables dans les paramètres ; numéros chiffrés localement. Le mode silencieux envoie aussi un SMS au 114.
 - Mode test physique 1.5.9 : les formulations « test appel d'urgence » et « fais un test d'appel d'urgence » ouvrent directement le choix du destinataire. Le destinataire peut être un contact du répertoire ou tout numéro dicté, y compris le numéro du téléphone. Un seul maintien de cinq secondes consomme le test ; il reste armé en mémoire jusqu'à ce geste, une annulation ou l'arrêt du processus. Rien n'est persisté ni réarmé après redémarrage/mise à jour.
 
 - Appels 1.6.1 : notification d'appel persistante avec nom et durée, raccourci direct vers l'écran d'appel, micro / haut-parleur / raccrocher, et réponse / refus à l'arrivée. La notification est republiée si Android la retire pendant l'appel ; haut-parleur Bluetooth proposé lorsque la route est disponible. L'affichage détaillé sur écran verrouillé dépend des réglages de confidentialité Android.
+- Interface 1.7.0 : écran d'appel réorganisé et défilant, durée mise en valeur, commandes mieux espacées et pavé numérique accessible.
+- Rappels de ronde 1.7.0 : onglet « Rondes » affichant l'état actif/arrêté, les horaires, l'intervalle et la prochaine alerte ; activation et arrêt manuels. Valeurs proposées par défaut : 08:00–20:00, toutes les 60 minutes ; les anciens réglages sont conservés. Les réponses longues de l'accueil peuvent défiler au lieu d'être tronquées.
 
 ## Mode réveil vocal local
 
