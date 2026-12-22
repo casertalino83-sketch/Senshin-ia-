@@ -74,6 +74,7 @@ private const val KEY_ROUND_END_MINUTE = "round_end_minute"
 private const val PREFS = "senshin_local_data"
 private const val KEY_INTERVAL = "interval_minutes"
 private const val KEY_ADVANCE = "advance_minutes"
+private val ROUND_ADVANCE_OPTIONS = listOf(0, 5, 10, 15, 20, 25, 30, 45, 60)
 private const val KEY_ADVANCE_EXPLICIT = "advance_explicit"
 private const val KEY_ACTIVE = "rounds_active"
 private const val KEY_NEXT_TARGET = "next_round_target"
@@ -596,7 +597,8 @@ private fun SenshinScreen(context: Context) {
         speak(status)
     }
     fun updateRoundAdvance(minutes: Int) {
-        advance = minutes.coerceAtLeast(0)
+        val maxAllowed = minOf(60, (interval - 1).coerceAtLeast(0))
+        advance = minutes.takeIf { it in ROUND_ADVANCE_OPTIONS && it <= maxAllowed } ?: 0
         prefs.edit().putInt(KEY_ADVANCE, advance).putBoolean(KEY_ADVANCE_EXPLICIT, true).apply()
         if (active) {
             val nextTarget = prefs.getLong(KEY_NEXT_TARGET, 0L)
@@ -618,7 +620,10 @@ private fun SenshinScreen(context: Context) {
         roundStartMinute = startMinute
         roundEndMinute = endMinute
         if (!prefs.getBoolean(KEY_ADVANCE_EXPLICIT, false)) advance = 0
-        if (advance >= interval) advance = (interval - 1).coerceAtLeast(0)
+        val maxAdvance = minOf(60, (interval - 1).coerceAtLeast(0))
+        if (advance !in ROUND_ADVANCE_OPTIONS || advance > maxAdvance) {
+            advance = ROUND_ADVANCE_OPTIONS.lastOrNull { it <= maxAdvance } ?: 0
+        }
         cancelAlarm(context)
         prefs.edit()
             .putInt(KEY_INTERVAL, interval)
@@ -649,7 +654,7 @@ private fun SenshinScreen(context: Context) {
         val startText = formatDayMinute(startMinute)
         val endText = formatDayMinute(endMinute)
         val leadDescription = if (advance == 0) "à l'heure prévue" else "$advance minute(s) avant chaque ronde"
-        status = "Rappels programmés toutes les $interval minutes, de $startText à $endText. La dernière alerte sera à $endText, puis le planning s'arrêtera automatiquement. L'avance est de $leadDescription."
+        status = "Rappels programmés toutes les $interval minutes, de $startText à $endText. Le préavis est de $leadDescription, sans modifier l'intervalle réel des rondes. Le planning s'arrêtera à $endText."
         val alarmManager = context.getSystemService(AlarmManager::class.java)
         val exactAllowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
             alarmManager?.canScheduleExactAlarms() == true
@@ -797,9 +802,9 @@ private fun SenshinScreen(context: Context) {
                 awaitingEmergencyTestRecipient ->
                     "État du test physique : préparation en cours. J'attends encore le numéro personnel du destinataire ; aucun geste de test n'est armé."
                 EmergencySupport.isOneShotPhysicalTestArmed() ->
-                    "État du test physique : ACTIVÉ et armé une seule fois pour ${armedLabel ?: "le contact choisi"}. Le prochain maintien de deux secondes sur pause des écouteurs, ou cinq secondes sur Volume + du téléphone, appellera uniquement ce contact et enverra un SMS marqué TEST. Le test se désarme après ce geste. Aucun secours ne sera contacté."
+                    "État du test physique : ACTIVÉ et armé une seule fois pour ${armedLabel ?: "le contact choisi"}. Le prochain maintien de cinq secondes sur Volume + du téléphone appellera uniquement ce contact et enverra un SMS marqué TEST. Le test se désarme après ce geste. Aucun secours ne sera contacté."
                 else ->
-                    "État du test physique : DÉSACTIVÉ, aucun test n'est armé. Attention : sans test armé, un maintien de deux secondes sur pause des écouteurs ou de cinq secondes sur Volume + déclenche le vrai scénario d'urgence."
+                    "État du test physique : DÉSACTIVÉ, aucun test n'est armé. Attention : sans test armé, un maintien de cinq secondes sur Volume + du téléphone déclenche le vrai scénario d'urgence."
             }
             status = "Je vérifie le mode test physique, pas l'état d'une alerte réelle. $status"
             chat.add(ChatMessage(false, status))
@@ -821,7 +826,7 @@ private fun SenshinScreen(context: Context) {
             pendingEmergencyTestRecipientCommand = ""
             pendingCall = null
             voiceSessionActive = true
-            status = "D'accord, c'est un test. Quel numéro veux-tu appeler pour le test ? Dis le nom d'un contact enregistré, comme Anna, Maman ou Papa, ou dicte directement un numéro, y compris le tien."
+            status = "D'accord, c'est un test. Quel numéro veux-tu appeler ? Dis Mamie, Anna, Maman, Papa, un nom enregistré dans tes contacts, ou dicte directement un numéro personnel."
             chat.add(ChatMessage(false, status))
             speak(status)
             return
@@ -842,6 +847,10 @@ private fun SenshinScreen(context: Context) {
             var targetLabel = ""
 
             when {
+                requested.contains("mamie") || requested.contains("meme") || requested.contains("grand mere") || requested.contains("grand maman") -> {
+                    targetNumber = config.grandmotherPhone
+                    targetLabel = config.grandmotherName.ifBlank { "Mamie" }
+                }
                 requested.contains("maman") || requested.contains("mere") -> {
                     targetNumber = config.motherPhone
                     targetLabel = config.motherName.ifBlank { "Maman" }
@@ -889,7 +898,7 @@ private fun SenshinScreen(context: Context) {
             }
 
             if (targetNumber.filter(Char::isDigit).length < 6) {
-                status = "Je ne trouve pas ce numéro. Dis Anna, Papa ou Maman si leur numéro est enregistré dans les paramètres, choisis un contact du répertoire, ou dicte un numéro complet."
+                status = "Je ne trouve pas ce numéro. Enregistre le numéro de Mamie dans les paramètres d'urgence, choisis son contact dans le répertoire, ou dicte un numéro personnel complet."
                 chat.add(ChatMessage(false, status))
                 speak(status)
                 return
@@ -899,7 +908,7 @@ private fun SenshinScreen(context: Context) {
             awaitingEmergencyTestRecipient = !armed
             voiceSessionActive = !armed
             status = if (armed) {
-                "Test prêt pour $targetLabel. Le prochain maintien de deux secondes sur le bouton pause des écouteurs, ou de cinq secondes sur Volume + du téléphone, appellera uniquement ce numéro et lui enverra un SMS de test. Le bouton d'alimentation des écouteurs n'est jamais utilisé. Aucun secours ne sera contacté. Pour annuler, dis « annule le test »."
+                "Test prêt pour $targetLabel. Le prochain maintien de cinq secondes sur Volume + du téléphone appellera uniquement ce numéro et lui enverra un SMS de test. Les écouteurs ne déclenchent pas le mode urgence. Aucun secours ne sera contacté. Pour annuler, dis « annule le test »."
             } else {
                 "Je n'ai pas armé le test. Le numéro doit être un numéro personnel valide, jamais un numéro de secours. Choisis un autre contact ou dicte un autre numéro."
             }
@@ -1017,6 +1026,18 @@ private fun SenshinScreen(context: Context) {
                 tasks.addAll(updated)
                 status = "Tâche supprimée de ta liste."
             } else status = "Je ne trouve pas cette tâche dans ta liste."
+            chat.add(ChatMessage(false, status))
+            speak(status)
+            return
+        }
+
+        val oneShotRoundDelay = if (
+            command.contains("ronde") && command.contains("dans") &&
+            !Regex("\\b(?:toutes les|tous les|chaque)\\b").containsMatchIn(command)
+        ) extractDurationMinutes(command) else null
+        if (oneShotRoundDelay != null) {
+            scheduleOneShotReminder(context, oneShotRoundDelay, "C'est l'heure d'effectuer ta ronde.")
+            status = "Un seul rappel de ronde est programmé dans $oneShotRoundDelay minute(s). Aucun planning répétitif n'a été créé."
             chat.add(ChatMessage(false, status))
             speak(status)
             return
@@ -1312,11 +1333,15 @@ private fun SenshinScreen(context: Context) {
                 command.contains("alerte") || command.contains("rappelle"))
         if (isAdvanceRequest) {
             val minutes = requestedDuration ?: return
-            if (minutes > (interval - 1).coerceAtLeast(0)) {
-                status = "L'avance doit être comprise entre 0 et " + (interval - 1).coerceAtLeast(0) + " minute(s)."
+            val maxAllowed = minOf(60, (interval - 1).coerceAtLeast(0))
+            if (minutes !in ROUND_ADVANCE_OPTIONS) {
+                status = "Choisis un préavis de 0, 5, 10, 15, 20, 25, 30, 45 ou 60 minutes."
+            } else if (minutes > maxAllowed) {
+                status = "Avec un intervalle de $interval minutes, le préavis doit rester inférieur à l'intervalle et ne peut pas dépasser $maxAllowed minute(s)."
             } else {
                 updateRoundAdvance(minutes)
-                status = "D'accord. Je te préviendrai $advance minute(s) avant chaque ronde."
+                status = if (advance == 0) "D'accord. Je te préviendrai à l'heure exacte de chaque ronde."
+                    else "D'accord. Je te préviendrai $advance minute(s) avant chaque ronde, sans décaler leur fréquence."
             }
             chat.add(ChatMessage(false, status))
             speak(status)
@@ -2090,6 +2115,7 @@ private fun SenshinScreen(context: Context) {
                     endMinute = roundEndMinute,
                     nextRoundTarget = nextRoundTarget,
                     advanceMinutes = advance,
+                    onAdvanceChange = { minutes -> updateRoundAdvance(minutes) },
                     onStart = { every, from, to -> startWindowedRounds(every, from, to) },
                     onStop = { stopRounds() }
                 )
@@ -2392,6 +2418,7 @@ private fun RoundsDashboard(
     endMinute: Int,
     nextRoundTarget: Long,
     advanceMinutes: Int,
+    onAdvanceChange: (Int) -> Unit,
     onStart: (Int, Int, Int) -> Unit,
     onStop: () -> Unit
 ) {
@@ -2399,6 +2426,8 @@ private fun RoundsDashboard(
     var startText by remember(startMinute) { mutableStateOf(formatDayMinute(startMinute)) }
     var endText by remember(endMinute) { mutableStateOf(formatDayMinute(endMinute)) }
     var validation by remember { mutableStateOf("") }
+    var advanceMenuExpanded by remember { mutableStateOf(false) }
+    val allowedAdvanceOptions = ROUND_ADVANCE_OPTIONS.filter { it <= minOf(60, (interval - 1).coerceAtLeast(0)) }
     Column(modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(18.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Text("PLANNING DE RONDES", color = Color.White, fontSize = 23.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
         Text("État du planning, horaires et prochaine alerte.", color = Color(0xFF9CA9BA), fontSize = 13.sp)
@@ -2418,7 +2447,11 @@ private fun RoundsDashboard(
                     val nextText = SimpleDateFormat("HH:mm", Locale.FRANCE).format(Date(nextRoundTarget))
                     Text("Prochaine ronde : $nextText", color = Color(0xFF77D7B0), fontSize = 13.sp, fontWeight = FontWeight.Medium)
                 } else Text("Le planning enregistré reste visible même lorsqu'il est arrêté.", color = Color(0xFF9CA9BA), fontSize = 12.sp)
-                if (advanceMinutes > 0) Text("Alerte $advanceMinutes min avant (sauf la dernière).", color = Color(0xFF9CA9BA), fontSize = 11.sp)
+                Text(
+                    if (advanceMinutes == 0) "Préavis : à l'heure exacte de chaque ronde."
+                    else "Préavis : $advanceMinutes min avant chaque ronde, sans changer l'intervalle.",
+                    color = Color(0xFF9CA9BA), fontSize = 12.sp
+                )
             }
         }
         Card(Modifier.fillMaxWidth().border(1.dp, Color(0xFF26384B), RoundedCornerShape(22.dp)), colors = CardDefaults.cardColors(containerColor = Color(0xFF101A27)), shape = RoundedCornerShape(22.dp)) {
@@ -2433,6 +2466,28 @@ private fun RoundsDashboard(
                 }
                 OutlinedTextField(value = intervalText, onValueChange = { intervalText = it.filter(Char::isDigit).take(4); validation = "" },
                     modifier = Modifier.fillMaxWidth(), label = { Text("Intervalle en minutes") }, singleLine = true, enabled = !active)
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) {
+                        Text("Prévenir avant chaque ronde", color = Color.White, fontWeight = FontWeight.Medium)
+                        Text("Le rythme des rondes ne change pas.", color = Color(0xFF9CA9BA), fontSize = 11.sp)
+                    }
+                    Box {
+                        OutlinedButton(onClick = { advanceMenuExpanded = true }) {
+                            Text(if (advanceMinutes == 0) "À l'heure" else "$advanceMinutes min")
+                        }
+                        DropdownMenu(expanded = advanceMenuExpanded, onDismissRequest = { advanceMenuExpanded = false }) {
+                            allowedAdvanceOptions.forEach { option ->
+                                DropdownMenuItem(
+                                    text = { Text(if (option == 0) "À l'heure exacte" else "$option minutes avant") },
+                                    onClick = {
+                                        onAdvanceChange(option)
+                                        advanceMenuExpanded = false
+                                    }
+                                )
+                            }
+                        }
+                    }
+                }
                 if (validation.isNotBlank()) Text(validation, color = Color(0xFFFF8B96), fontSize = 12.sp)
                 if (active) {
                     Button(onClick = onStop, modifier = Modifier.fillMaxWidth().height(52.dp),
@@ -3349,9 +3404,7 @@ private fun roundReminderTriggerAt(
     startMinute: Int,
     endMinute: Int
 ): Long {
-    val isFinalRound = target >= roundShiftEndForTarget(target, startMinute, endMinute)
-    val effectiveAdvance = if (isFinalRound) 0 else advance
-    return target - TimeUnit.MINUTES.toMillis(effectiveAdvance.toLong())
+    return target - TimeUnit.MINUTES.toMillis(advance.coerceIn(0, 60).toLong())
 }
 
 private fun nextRoundTargetAfter(
@@ -3491,9 +3544,10 @@ class RoundAlarmReceiver : BroadcastReceiver() {
         val endMinute = prefs.getInt(KEY_ROUND_END_MINUTE, 1439)
         val isFinalRound = isWindowed && target > 0L &&
             target >= roundShiftEndForTarget(target, startMinute, endMinute)
-        val effectiveAdvance = if (isFinalRound) 0 else advance
+        val effectiveAdvance = advance.coerceIn(0, 60)
         val timeText = if (target > 0L) SimpleDateFormat("HH:mm", Locale.FRANCE).format(Date(target)) else ""
         val message = when {
+            isFinalRound && effectiveAdvance > 0 -> "Ta dernière ronde commence à $timeText. Départ dans $effectiveAdvance minute(s). Fin de service ensuite."
             isFinalRound -> "C'est l'heure de ta dernière ronde. Fin de service."
             effectiveAdvance <= 0 -> "C'est l'heure de ta ronde."
             timeText.isNotBlank() -> "Ta ronde commence à $timeText. Départ dans $effectiveAdvance minute(s)."

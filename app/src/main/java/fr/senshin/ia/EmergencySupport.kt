@@ -7,6 +7,7 @@ import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.role.RoleManager
 import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
@@ -61,6 +62,8 @@ internal data class EmergencyContactsConfig(
     val fatherPhone: String = "",
     val annaName: String = "",
     val annaPhone: String = "",
+    val grandmotherName: String = "",
+    val grandmotherPhone: String = "",
     val testName: String = "",
     val testPhone: String = ""
 )
@@ -109,6 +112,8 @@ internal object EmergencySupport {
                 fatherPhone = json.optString("fatherPhone"),
                 annaName = json.optString("annaName"),
                 annaPhone = json.optString("annaPhone"),
+                grandmotherName = json.optString("grandmotherName"),
+                grandmotherPhone = json.optString("grandmotherPhone"),
                 testName = json.optString("testName"),
                 testPhone = json.optString("testPhone")
             )
@@ -126,6 +131,8 @@ internal object EmergencySupport {
             .put("fatherPhone", cleanNumber(config.fatherPhone))
             .put("annaName", config.annaName.trim())
             .put("annaPhone", cleanNumber(config.annaPhone))
+            .put("grandmotherName", config.grandmotherName.trim())
+            .put("grandmotherPhone", cleanNumber(config.grandmotherPhone))
             .put("testName", config.testName.trim())
             .put("testPhone", cleanNumber(config.testPhone))
         val encrypted = encryptLocalValue(json.toString()) ?: return false
@@ -133,8 +140,23 @@ internal object EmergencySupport {
         return true
     }
 
+    fun isDefaultDialerApp(context: Context): Boolean = try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            context.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_DIALER) == true
+        } else {
+            context.getSystemService(TelecomManager::class.java)?.defaultDialerPackage == context.packageName
+        }
+    } catch (error: Exception) {
+        Log.w(TAG, "Impossible de vérifier le rôle Téléphone par défaut.", error)
+        false
+    }
+
     @Synchronized
     fun armOneShotPhysicalTest(context: Context, number: String, label: String): Boolean {
+        if (!isDefaultDialerApp(context)) {
+            notify(context, "Test impossible à armer", "Senshinia n'est plus l'application Téléphone par défaut. Réactive ce rôle dans Paramètres > Téléphone avant de préparer le test.")
+            return false
+        }
         val safeNumber = cleanNumber(number)
         if (safeNumber.filter(Char::isDigit).length < 6 || safeNumber in emergencyNumbers) {
             notify(context, "Test refusé", "Choisis un numéro personnel valide, différent du 15, 17, 18, 112 et des autres numéros d'urgence.")
@@ -213,6 +235,10 @@ internal object EmergencySupport {
     }
 
     fun testCall(context: Context): Boolean {
+        if (!isDefaultDialerApp(context)) {
+            notify(context, "Test vocal impossible", "Senshinia doit être l'application Téléphone par défaut pour gérer l'appel et préparer la sortie audio. Réactive ce rôle, puis recommence le test.")
+            return false
+        }
         val number = cleanNumber(loadConfig(context).testPhone)
         if (number.isBlank() || number in emergencyNumbers) {
             notify(context, "Contact de test manquant", "Enregistre un numéro de test personnel, différent des numéros de secours.")
@@ -232,6 +258,10 @@ internal object EmergencySupport {
     fun triggerSilentEmergency(context: Context, source: String) {
         val test = consumeOneShotPhysicalTest()
         if (test != null) {
+            if (!isDefaultDialerApp(context)) {
+                notify(context, "Test annulé", "Le rôle Téléphone par défaut a été retiré. Aucun appel de test n'a été lancé. Réactive Senshinia comme téléphone par défaut puis prépare un nouveau test.")
+                return
+            }
             SenshinDeviceActions.pauseAllActiveMedia(context)
             lastPhysicalTestHandledAt = System.currentTimeMillis()
             val smsSent = sendSms(
@@ -584,6 +614,8 @@ internal fun EmergencySettingsCard(context: Context) {
     var motherPhone by remember { mutableStateOf(loaded.motherPhone) }
     var fatherPhone by remember { mutableStateOf(loaded.fatherPhone) }
     var annaPhone by remember { mutableStateOf(loaded.annaPhone) }
+    var grandmotherName by remember { mutableStateOf(loaded.grandmotherName) }
+    var grandmotherPhone by remember { mutableStateOf(loaded.grandmotherPhone) }
     var testPhone by remember { mutableStateOf(loaded.testPhone) }
     var testName by remember { mutableStateOf(loaded.testName) }
     var status by remember { mutableStateOf("Les numéros seront chiffrés et conservés uniquement sur ce téléphone.") }
@@ -635,7 +667,18 @@ internal fun EmergencySettingsCard(context: Context) {
                 keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
                 modifier = Modifier.fillMaxWidth()
             )
-            Text("Pour tester le bouton du téléphone : dis « Senshinia, faisons un mode test d'urgence ». Senshinia te demandera qui appeler. Le test sera armé pour un seul maintien de Volume + pendant cinq secondes. Le maintien long des écouteurs ne déclenche plus l'urgence.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
+            OutlinedTextField(
+                value = grandmotherName, onValueChange = { grandmotherName = it },
+                label = { Text("Nom de ta grand-mère (ex. Mamie)") }, singleLine = true,
+                modifier = Modifier.fillMaxWidth()
+            )
+            OutlinedTextField(
+                value = grandmotherPhone, onValueChange = { grandmotherPhone = it },
+                label = { Text("Téléphone de ta grand-mère") }, singleLine = true,
+                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Phone),
+                modifier = Modifier.fillMaxWidth()
+            )
+            Text("Pour préparer un test physique : dis « Senshinia, test du bouton d'urgence », puis « Mamie » ou le nom d'un contact enregistré. Le test sera armé une seule fois pour Volume + maintenu cinq secondes. Les écouteurs ne déclenchent pas l'urgence.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             OutlinedTextField(
                 value = testName, onValueChange = { testName = it },
                 label = { Text("Nom du contact de test") }, singleLine = true,
@@ -653,6 +696,7 @@ internal fun EmergencySettingsCard(context: Context) {
                         motherName = "Maman", motherPhone = motherPhone,
                         fatherName = "Papa", fatherPhone = fatherPhone,
                         annaName = "Anna", annaPhone = annaPhone,
+                        grandmotherName = grandmotherName, grandmotherPhone = grandmotherPhone,
                         testName = testName, testPhone = testPhone
                     )
                     status = if (EmergencySupport.saveConfig(context, config)) {
@@ -730,6 +774,15 @@ internal fun EmergencySettingsCard(context: Context) {
             )
 
             Text(
+                if (EmergencySupport.isDefaultDialerApp(context))
+                    "Application Téléphone par défaut : Senshinia. Les tests d'appel et l'interface d'appel peuvent être gérés par Senshinia."
+                else
+                    "Attention : Senshinia n'est pas l'application Téléphone par défaut. Les appels entrants et les tests vocaux peuvent être repris par le composeur Android. Réactive Senshinia dans les applications par défaut.",
+                color = if (EmergencySupport.isDefaultDialerApp(context)) Color(0xFF42C982) else Color(0xFFFFC46B),
+                style = MaterialTheme.typography.bodySmall
+            )
+
+            Text(
                 if (EmergencySupport.isEmergencyKeyServiceEnabled(context))
                     "Service d'accessibilité actif : il surveille le maintien de Volume + du téléphone pendant cinq secondes. Le maintien long des écouteurs ne déclenche pas l'urgence."
                 else
@@ -786,7 +839,7 @@ internal fun EmergencySettingsCard(context: Context) {
             ) { Text("Vérifier l'autorisation de localisation en arrière-plan") }
 
             if (EmergencySupport.isOneShotPhysicalTestArmed()) {
-                Text("UN SEUL TEST PHYSIQUE EST ARMÉ. Seul un maintien de Volume + sur le téléphone pendant cinq secondes déclenchera le test. Le double-appui des écouteurs continue d'ouvrir Senshin, mais ne déclenche pas l'urgence. Le test s'efface ensuite automatiquement.", color = Color(0xFFFFC46B), style = MaterialTheme.typography.bodySmall)
+                Text("UN SEUL TEST PHYSIQUE EST ARMÉ. Seul un maintien de Volume + du téléphone pendant cinq secondes déclenchera le test. Les écouteurs n'appellent personne. Le test s'efface ensuite automatiquement.", color = Color(0xFFFFC46B), style = MaterialTheme.typography.bodySmall)
                 TextButton(onClick = {
                     EmergencySupport.disarmOneShotPhysicalTest()
                     status = "Test physique annulé. Le prochain maintien de Volume + pendant cinq secondes déclenchera le vrai mode urgence."
