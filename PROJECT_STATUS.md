@@ -344,3 +344,13 @@ Dernière mise à jour : 22 décembre 2026
 - `EmergencyKeyAccessibilityService.kt` : surveille cinq secondes sur Volume + et sur les touches Piste suivante/précédente d'un périphérique externe si Android les transmet. Les touches pause et alimentation restent exclues ; les événements ne sont pas consommés.
 - La compatibilité du geste écouteurs dépend du modèle et du routage matériel Android/HyperOS. Un maintien qui est converti par le firmware en action ponctuelle de changement de piste ne peut pas être détecté comme un maintien de cinq secondes.
 - Tests matériels POCO X7 Pro et écouteurs réels encore nécessaires. Aucun appel ni SMS réel n'a été exécuté pendant le développement.
+
+
+## Version 1.7.2 — préécoute du message au 17 et geste pause écouteurs
+- Version cible : **1.7.2**, versionCode 40, branche android-native.
+- Identité corrigée partout : le créateur est **Caserta Lino**.
+- EmergencySupport.kt : le texte d'annonce utilisé lors d'une vraie alerte est exposé à la fonction de préécoute sans appel ni SMS.
+- MainActivity.kt : « qu'est-ce que tu dis aux forces de l'ordre ? », « fais-moi écouter le message du 17 » et formulations voisines lisent le script du 17 ; ajouter « vocal » pour écouter le script de déclenchement vocal. Le texte précise qu'aucun appel ni SMS n'est lancé lors de la préécoute.
+- HeadsetButtonService.kt : maintien de 3 secondes sur les événements Bluetooth pause/play et MEDIA_NEXT compatibles ; déclenchement silencieux normal ou test one-shot si armé. Les appuis courts conservent l'ouverture Senshinia/la commande média. EmergencyKeyAccessibilityService.kt reste dédié à Volume + du téléphone (5 secondes).
+- Le bouton d'alimentation des écouteurs n'est jamais utilisé.
+- Essai matériel POCO X7 Pro/écouteurs encore requis. Aucun test physique d'appel/SMS n'a été exécuté par la CI.
