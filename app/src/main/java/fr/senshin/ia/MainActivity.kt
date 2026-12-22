@@ -1185,7 +1185,7 @@ private fun SenshinScreen(context: Context) {
                 command.startsWith("itineraire waze pour ") ||
                 command.startsWith("itinéraire waze pour ") ||
                 command.startsWith("ouvre waze vers ") ||
-                command.endsWith(" avec waze")
+                command.endsWith(" avec waze") || command.endsWith(" sur waze")
             val destination = message.replace(
                 Regex("(?i)^(?:navigue sur waze vers|navigue vers|emmène-moi à|emmene-moi a|conduis-moi à|conduis-moi a|itinéraire waze pour|itineraire waze pour|itinéraire pour|itineraire pour|ouvre maps vers|ouvre google maps vers|ouvre waze vers)\\s*"),
                 ""
