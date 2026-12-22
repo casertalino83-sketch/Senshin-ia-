@@ -2,7 +2,7 @@
 
 ## Version
 
-- Version de travail : **1.5.9**
+- Version de travail : **1.6.0**
 - Application de test : `fr.senshin.ia.preview`
 - Nom affiché sous l'icône : **Senshinia**
 - Application de diffusion : `fr.senshin.ia`
@@ -31,6 +31,8 @@ La variante de test conserve le même identifiant et la même clé de signature 
 - Déclenchement silencieux par maintien de 5 secondes du bouton pause des écouteurs ou de Volume + du téléphone via un service d'accessibilité facultatif.
 - Trois contacts d'urgence et un contact de test configurables dans les paramètres ; numéros chiffrés localement. Le mode silencieux envoie aussi un SMS au 114.
 - Mode test physique 1.5.9 : les formulations « test appel d'urgence » et « fais un test d'appel d'urgence » ouvrent directement le choix du destinataire. Le destinataire peut être un contact du répertoire ou tout numéro dicté, y compris le numéro du téléphone. Un seul maintien de cinq secondes consomme le test ; il reste armé en mémoire jusqu'à ce geste, une annulation ou l'arrêt du processus. Rien n'est persisté ni réarmé après redémarrage/mise à jour.
+
+- Appels 1.6.0 : notification persistante pendant l'appel avec nom du correspondant, chronomètre Android, ouverture directe de l'écran d'appel, commandes haut-parleur / micro / raccrocher, et répondre / refuser pour un appel entrant. La notification se ferme à la fin de l'appel.
 
 ## Mode réveil vocal local
 
