@@ -2,7 +2,7 @@
 
 ## Version
 
-- Version de travail : **1.7.1**
+- Version de travail : **1.7.2**
 - Application de test : `fr.senshin.ia.preview`
 - Nom affiché sous l'icône : **Senshinia**
 - Application de diffusion : `fr.senshin.ia`
@@ -15,7 +15,7 @@ La variante de test conserve le même identifiant et la même clé de signature 
 
 - Accueil conservé avec bouton vocal central et affichage de la dernière réponse.
 - Icône Android adaptative Senshinia : œil rouge minimal sur fond gris anthracite, comme l'icône de référence.
-- Navigation Accueil, Notes et Paramètres ; la page Rondes a été retirée et les plannings se règlent directement à la voix.
+- Navigation Accueil, Rondes, Notes, Paramètres et Téléphone ; le planning de rondes peut être réglé à l'écran ou à la voix.
 - Rappels de ronde vocaux, limités à une seule plage de service : début/fin, intervalle, plages traversant minuit, dernière alerte garantie à l'heure de fin, arrêt automatique et avance facultative de 5 ou 10 minutes ; aucune relance le lendemain.
 - Notes de service locales avec heure réelle de saisie et heure des faits séparée si elle est dictée.
 - Recherche, lecture, suppression et export manuel des notes.
@@ -28,14 +28,14 @@ La variante de test conserve le même identifiant et la même clé de signature 
 - Service d'appel entrant/en cours et pavé numérique.
 - Partage volontaire de la position uniquement à la demande.
 - Mode urgence vocal « active le mode urgence » avec tentative d'appel direct au 17 via TelecomManager, sans confirmation vocale.
-- Déclenchement silencieux par maintien de 5 secondes de Volume + ou, si Android les transmet, des boutons Piste suivante/précédente d'écouteurs externes. Le bouton pause et le bouton d'alimentation des écouteurs ne déclenchent jamais l'urgence. Les touches conservent leur comportement normal ; la compatibilité des écouteurs doit être confirmée sur le modèle réel.
+- Déclenchement silencieux par maintien de 3 secondes sur le bouton pause des écouteurs via la session Bluetooth Senshinia, ou de 5 secondes sur Volume + du téléphone via Accessibilité. Le bouton d'alimentation des écouteurs n'est jamais utilisé. Le geste écouteurs dépend des événements que le firmware transmet à Android.
 - Trois contacts d'urgence et un contact de test configurables dans les paramètres ; numéros chiffrés localement. Le mode silencieux envoie aussi un SMS au 114.
-- Mode test physique 1.5.9 : les formulations « test appel d'urgence » et « fais un test d'appel d'urgence » ouvrent directement le choix du destinataire. Le destinataire peut être un contact du répertoire ou tout numéro dicté, y compris le numéro du téléphone. Un seul maintien de cinq secondes consomme le test ; il reste armé en mémoire jusqu'à ce geste, une annulation ou l'arrêt du processus. Rien n'est persisté ni réarmé après redémarrage/mise à jour.
+- Mode test physique : « test appel d'urgence » ouvre le choix du destinataire. Le prochain maintien de 3 secondes sur pause écouteurs ou de 5 secondes sur Volume + du téléphone consomme le test et appelle uniquement le numéro personnel choisi avec un SMS marqué TEST. Le bouton d'alimentation n'est pas utilisé ; l'état test reste en mémoire seulement.
 
 - Appels 1.6.1 : notification d'appel persistante avec nom et durée, raccourci direct vers l'écran d'appel, micro / haut-parleur / raccrocher, et réponse / refus à l'arrivée. La notification est republiée si Android la retire pendant l'appel ; haut-parleur Bluetooth proposé lorsque la route est disponible. L'affichage détaillé sur écran verrouillé dépend des réglages de confidentialité Android.
 - Interface 1.7.0 : écran d'appel réorganisé et défilant, durée mise en valeur, commandes mieux espacées et pavé numérique accessible.
 - Rappels de ronde 1.7.1 : l'écran affiche correctement les heures de début et de fin (par exemple 20:00 → 08:00), l'intervalle et la prochaine alerte ; activation et arrêt manuels. Les rappels s'arrêtent à l'heure de fin et ne redémarrent pas le lendemain. Valeurs proposées par défaut : 08:00–20:00, toutes les 60 minutes ; les anciens réglages sont conservés. Les réponses longues de l'accueil peuvent défiler au lieu d'être tronquées.
-- Présentation vocale : « qui est ton créateur ? » répond que le créateur est Cesar Talino (Lino Caserta) ; « présente-toi », « qui es-tu ? » ou « à quoi tu sers ? » lance une présentation claire des fonctions et de leurs limites.
+- Présentation vocale : « qui est ton créateur ? » répond que le créateur est Caserta Lino ; « présente-toi », « qui es-tu ? » ou « à quoi tu sers ? » lance une présentation claire des fonctions et de leurs limites.
 
 ## Mode réveil vocal local
 
@@ -357,3 +357,7 @@ Voir `.senshinia/ROADMAP.md` pour les fonctions proposées (Spotify, GPS, agenda
 - L'état d'activation du service Volume + est lisible dans Paramètres, avec un bouton pour actualiser la vérification.
 - **Validation restante :** la CI confirme uniquement la compilation. Le fonctionnement réel du geste pause, du geste Volume +, du routage casque/HyperOS et de l'écran Samsung doit encore être testé sur le POCO X7 Pro.
 - CI run 230, artefact et empreinte : voir PROJECT_STATUS.md.
+
+
+- Présentation / urgence 1.7.2 : « Qui est ton créateur ? » répond « Mon créateur est Caserta Lino ». Les formulations « fais-moi écouter le message du 17 », « qu'est-ce que tu dis aux forces de l'ordre ? » ou « lis le message d'urgence » font lire le texte d'annonce prévu, sans passer d'appel ni envoyer de SMS. Pour demander la version vocale, préciser « message vocal ».
+- Geste écouteurs 1.7.2 : maintien de 3 secondes sur Pause/Multifonction via HeadsetButtonService. Un appui court garde son comportement musique ; le seuil est inférieur à l'arrêt automatique observé à 5 secondes. À tester sur le casque réel, car la transmission Bluetooth reste dépendante du firmware.
