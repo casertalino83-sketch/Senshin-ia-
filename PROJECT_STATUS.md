@@ -10,8 +10,8 @@ Dernière mise à jour : 22 décembre 2026
 - Après chaque changement : lancer le workflow Android, lire les journaux, corriger tout échec, vérifier l'APK et actualiser ce fichier ainsi que le README.
 
 ## Dernière version livrée
-- Version : **1.5.9**
-- `versionCode` : **35**
+- Version : **1.6.0**
+- `versionCode` : **36**
 - Variante de test : `fr.senshin.ia.preview`
 - CI : workflow `.github/workflows/android.yml`, déclenché sur chaque push à `android-native`.
 
@@ -325,3 +325,11 @@ Dernière mise à jour : 22 décembre 2026
 - Nom de contact du répertoire, contacts configurés et numéro dicté sont acceptés ; le numéro personnel du téléphone n'est pas exclu.
 - Après choix, le prochain maintien physique de 5 secondes réalise un seul appel/SMS de test vers ce numéro, jamais vers les secours. Le test reste armé en mémoire jusqu'au maintien, à l'annulation ou à l'arrêt du processus ; aucun délai automatique d'une minute et aucune persistance après redémarrage/mise à jour.
 - Build 1.5.9 / versionCode 35 à compiler et vérifier ; le fonctionnement du geste doit encore être testé sur l'appareil réel.
+
+ 
+## Version 1.6.0 — contrôle d'appel depuis la notification
+- Notification d'appel persistante avec nom du contact, état de l'appel et chronomètre Android basé sur l'heure réelle de connexion.
+- Toucher la notification réouvre l'écran d'appel Senshinia.
+- Actions de notification : haut-parleur, couper/activer le micro, raccrocher ; pour un appel entrant : répondre ou refuser.
+- L'écran d'appel existant conserve ses contrôles mute, haut-parleur, pause/reprise et pavé DTMF ; durée visible dans l'écran et la notification.
+- La permission de notification Android doit être accordée. Vérification réelle POCO/HyperOS, affichage écran verrouillé, boutons de notification et comportement Telecom à faire.
