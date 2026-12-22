@@ -388,3 +388,20 @@ Le dépôt GitHub est public. Ce journal n'est pas secret et ne doit contenir au
 7. Vérifier qu'après un test consommé, le test n'est plus armé ; pour réessayer, la demande vocale doit être redite et un nouveau destinataire sélectionné.
 8. Ne pas utiliser « active le mode urgence » comme test ; cette commande appelle le vrai scénario. Ne pas appeler le 17/114 pour valider.
 
+
+
+## Version 1.5.9 — correction de la commande vocale de test d'urgence
+
+### Demande / diagnostic
+- La formulation « test appel d'urgence » n'était pas reconnue comme une commande de test physique et partait vers la réponse IA, qui demandait la nature du test.
+- Le test doit simplement demander quel numéro appeler : contact configuré, contact quelconque du répertoire ou numéro dicté, y compris le numéro personnel de l'utilisateur.
+- L'utilisateur peut réaliser le maintien physique plus tard ; aucune échéance d'une minute ne doit désarmer le test.
+
+### Changements
+- `MainActivity.kt` : reconnaissance directe des formulations contenant « test » et « urgence / appel / bouton / volume / pause ». La réponse demande le destinataire, sans question sur la nature du test. Le texte confirme que le prochain maintien unique appelle uniquement le numéro choisi et envoie un SMS de test. La validation existante accepte un numéro personnel, y compris celui du téléphone, tant qu'il ne correspond pas à un numéro d'urgence.
+- `EmergencySupport.kt` : retrait de la fenêtre d'expiration de 60 secondes. L'état reste uniquement en mémoire du processus jusqu'au prochain maintien, à une annulation ou à l'arrêt du processus. Il est consommé avant l'appel et ne survit ni au redémarrage ni à une mise à jour.
+- `app/build.gradle.kts` : version 1.5.9, versionCode 35.
+
+### Vérifications
+- La compilation CI et le contrôle de l'APK restent à effectuer après ce commit.
+- Le test réel sur le POCO X7 Pro / HyperOS et les écouteurs reste à effectuer par l'utilisateur. Aucun appel vers le 17 ou le 114 ne doit servir aux essais.
