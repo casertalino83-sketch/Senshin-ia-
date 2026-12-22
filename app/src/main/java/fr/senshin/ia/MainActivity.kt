@@ -316,14 +316,12 @@ private fun SenshinScreen(context: Context) {
                     context.mainExecutor.execute {
                         assistantSpeaking = false
                         if (interrupted) {
-                            if (voiceSessionActive) {
-                                aiScope.launch {
-                                    kotlinx.coroutines.delay(350)
-                                    if (voiceSessionActive && !isListening) listenNow()
-                                }
-                            } else if (wakeWordEnabled && !microphoneManuallyDisabled && !isPhoneCallActive(context)) {
-                                WakeWordService.resume(context)
-                            }
+                            // A stopped utterance must never execute a deferred action
+                            // (for example, a pending call). Resume listening through
+                            // the same callback used after a normally completed reply.
+                            deferredActionAfterSpeech = null
+                            pendingCall = null
+                            afterTtsCallback?.invoke()
                         }
                     }
                 }
@@ -702,6 +700,10 @@ private fun SenshinScreen(context: Context) {
             normalizedQuestion.contains("test d urgence") ||
             normalizedQuestion.contains("test physique")
         val asksEmergencyTestDisarm = mentionsEmergencyTestState &&
+            !normalizedQuestion.contains("est ce que") &&
+            !normalizedQuestion.contains("dis moi si") &&
+            !normalizedQuestion.contains("savoir si") &&
+            !normalizedQuestion.contains("verifie si") &&
             listOf("desactive", "desarmer", "annule", "arrete", "stoppe", "coupe").any {
                 normalizedQuestion.contains(it)
             }
@@ -727,7 +729,7 @@ private fun SenshinScreen(context: Context) {
                 normalizedQuestion.contains("dis moi si") ||
                 normalizedQuestion.contains("savoir si") ||
                 normalizedQuestion.contains("verifie si") ||
-                listOf("active", "actif", "arme").any { normalizedQuestion.endsWith(it) } ||
+                listOf("active", "actif", "arme", "desactive").any { normalizedQuestion.endsWith(it) } ||
                 normalizedQuestion.endsWith("ou pas")
         )
         if (asksEmergencyTestStatus) {
@@ -847,7 +849,7 @@ private fun SenshinScreen(context: Context) {
             return
         }
 
-        val emergencyIntent = command.contains("mode urgence") &&
+        val emergencyIntent = (command.contains("mode urgence") || normalizedQuestion.contains("mode d urgence")) &&
             !listOf("desactive", "desarmer", "annule", "arrete", "stoppe", "ne lance pas", "ne declenche pas").any {
                 normalizedQuestion.contains(it)
             } &&
