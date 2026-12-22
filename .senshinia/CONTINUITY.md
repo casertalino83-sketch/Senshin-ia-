@@ -7,8 +7,8 @@ Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. I
 ## Reprise
 - Dépôt : https://github.com/casertalino83-sketch/Senshin-ia-
 - Branche : `android-native` uniquement ; ne jamais modifier `main`.
-- Version de travail : **1.8.3 / versionCode 51** ; correctif de métadonnées VoiceInteractionService et flux de notification `USAGE_NOTIFICATION` ; CI en attente, test matériel requis.
-- Code source : `0b33c7b623cf5d5e10ba6077f0380286561f9d3c` ; run #347 : https://github.com/casertalino83-sketch/Senshin-ia-/actions/runs/50970281652
+- Version de travail : **1.8.3 / versionCode 51** ; CI #50976233735 réussie ; commit de code `c13d6ace0e4bf8f764129c5b923bd0f4f4f5088d`. APK SHA-256 `4f98a104761dfb00e61c06d2fad71136231e67d94af77748d5a25f453fcad2e9` ; artefact ZIP `17512584221` / SHA-256 `9e012aaeca388c4921fddfa9c39da143ab2beea64e06ac16de21621efc203378`.
+- Code source : `c13d6ace0e4bf8f764129c5b923bd0f4f4f5088d` ; run #50976233735 : https://github.com/casertalino83-sketch/Senshin-ia-/actions/runs/50976233735
 - **Entrée unique de reprise :** `SENSHINIA_START_HERE.md` ; état : `PROJECT_STATUS.md` ; journal détaillé : `.senshinia/CHANGE_LOG.md` ; feuille de route : `.senshinia/ROADMAP.md`.
 - **Réveil 1.8.3 :** le XML de `VoiceInteractionService` manquait `android:recognitionService`, attribut obligatoire ; l'AOSP indique que son absence peut réinitialiser l'assistant système. Ajout d'un service de reconnaissance relais vers le moteur vocal externe, d'un délai d'attente du signal `onReady()` et de diagnostics distincts. Essai POCO X7 Pro en attente.
 - **Notifications 1.8.3 :** les alertes/rappels audibles sont configurés `AudioAttributes.USAGE_NOTIFICATION` et suivent le curseur cloche Notifications. Les notifications persistantes de service restent silencieuses.
@@ -18,7 +18,7 @@ Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. I
 - **Réveil 1.8.1/1.8.2 :** 512 graphies phonétiques générées ; phrases exactes des captures acceptées sans score, autres alias soumis à score N-best >=0,38 ; deux lectures partielles identiques peuvent déclencher le réveil. Conversation confirmée seulement après `SpeechRecognizer.onReadyForSpeech`, sinon reprise de la veille.
 - **Prochaine action obligatoire :** installer 1.8.3 ; tester « Senshin » jusqu'à l'ouverture réelle de la conversation et au microphone prêt ; confirmer les alertes sur le curseur Notifications. Puis tester Volume + cinq secondes uniquement avec test ponctuel vers un numéro personnel.
 - **Sécurité :** sans test ponctuel armé et vérifié, le maintien Volume + déclenche le vrai scénario. Ne jamais tester sur 15/17/18/112/114.
-- **Historique CI :** 1.8.1 run #346 succès ; 1.8.2 run #347 succès. La CI ne remplace pas les essais physiques.
+- **Historique CI :** 1.8.1 run #346 ; 1.8.2 run #347 ; 1.8.3 run #50976233735, tous réussis. La CI ne remplace pas les essais physiques.
 ## Fonctionnalités ciblées
 - Mot de réveil « Senshin » via Vosk et service micro en premier plan.
 - Préférence d'écoute persistante entre les lancements.
