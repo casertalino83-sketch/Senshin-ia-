@@ -32,7 +32,9 @@ Au début de chaque fichier source important modifié, conserver un court commen
 
 - Dépôt : `casertalino83-sketch/Senshin-ia-`.
 - Branche : `android-native` uniquement ; ne jamais modifier `main`.
-- Version actuelle : **1.8.3**, `versionCode 51` ; commit code `c13d6ace0e4bf8f764129c5b923bd0f4f4f5088d` ; CI en attente de vérification.
+- Version actuelle : **1.8.3**, `versionCode 51` ; commit code `c13d6ace0e4bf8f764129c5b923bd0f4f4f5088d` ; CI #50976233735 réussie.
+- APK preview : 53 970 914 octets ; SHA-256 `4f98a104761dfb00e61c06d2fad71136231e67d94af77748d5a25f453fcad2e9` ; artefact ZIP `17512584221`, SHA-256 `9e012aaeca388c4921fddfa9c39da143ab2beea64e06ac16de21621efc203378`.
+- Run CI : https://github.com/casertalino83-sketch/Senshin-ia-/actions/runs/50976233735
 
 ### Diagnostic assistant Android — version 1.8.3
 - La capture utilisateur confirme que Senshinia apparaît comme application d'assistant numérique, mais le mot de réveil échoue au moment d'ouvrir l'assistant.
