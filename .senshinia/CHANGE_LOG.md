@@ -463,7 +463,7 @@ Le dépôt GitHub est public. Ce journal n'est pas secret et ne doit contenir au
 - Étudier un geste écouteurs distinct de Pause/Alimentation pour un maintien d'urgence de cinq secondes.
 
 ### Changements
-- `MainActivity.kt` : réponse fixe « Mon créateur est Cesar Talino » et texte de présentation couvrant rondes, notes/main courante, rappels, tâches, agenda, appels après confirmation, navigation, musique et IA locale disponible. Les exigences de permissions et les limites sont indiquées.
+- `MainActivity.kt` : réponse fixe « Mon créateur est Cesar Talino, également connu sous le nom de Lino Caserta » et texte de présentation couvrant rondes, notes/main courante, rappels, tâches, agenda, appels après confirmation, navigation, musique et IA locale disponible. Les exigences de permissions et les limites sont indiquées.
 - `MainActivity.kt` : correction de l'interpolation Kotlin des horaires ; l'écran affiche maintenant l'heure réelle de début et de fin au lieu du code source. Le planning reste limité à la plage enregistrée et s'arrête à sa fin.
 - `EmergencyKeyAccessibilityService.kt` : détection du maintien cinq secondes sur Volume + du téléphone et, sur périphérique externe, sur Piste suivante/précédente si l'événement est routé vers le service d'accessibilité. Le service ne consomme aucun événement.
 - Pause/lecture et bouton d'alimentation exclus pour éviter de provoquer l'arrêt des écouteurs.
