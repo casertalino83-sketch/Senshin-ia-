@@ -7,7 +7,7 @@ Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. I
 ## Reprise
 - Dépôt : https://github.com/casertalino83-sketch/Senshin-ia-
 - Branche : `android-native`
-- Version du chantier : 1.6.1 / versionCode 37
+- Version du chantier : 1.7.0 / versionCode 38
 - Objectif prioritaire : piloter Senshinia entièrement à la voix, téléphone en poche.
 - Journal de référence détaillé : `.senshinia/CHANGE_LOG.md` ; état courant : `PROJECT_STATUS.md` ; feuille de route : `.senshinia/ROADMAP.md`
 - Android : toujours modifier `android-native`, jamais `main`.
@@ -29,7 +29,7 @@ Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. I
 4. Vérifier les plannings d'une seule mission : 45 minutes de 20 h à 8 h, une heure de 8 h à 22 h, 50 minutes de 7 h à 13 h avec dernière alerte forcée à 13 h, avance de 5/10 minutes sur les rondes intermédiaires, puis arrêt à l'heure de fin sans rappel le lendemain.
 5. Contrôler AICore/Gemini Nano, téléchargement Wi-Fi et questions de suivi.
 6. Tester confirmation « oui » / « non » sans appeler un numéro d'urgence réel.
-7. Retour utilisateur après installation : le double appui des écouteurs ouvre Senshin sur son appareil. Pour 1.5.7, vérifier séparément le maintien de 5 secondes sur le bouton pause, le maintien Volume + de 5 secondes (service d'accessibilité à activer), le simple appui Spotify et le double appui Senshin.
+7. Retour utilisateur : le maintien de cinq secondes sur pause éteint les écouteurs ; en 1.7.0, ce maintien ne déclenche plus l'urgence. Le simple appui reste lecture/pause, le double appui ouvre Senshin ; le geste d'urgence est Volume + sur le téléphone.
 8. Configurer les numéros de maman, papa, Anna et un contact de test directement sur l'appareil ; ne jamais écrire ces numéros dans GitHub.
 9. Préparer les autorisations avant la mission : CALL_PHONE ; SEND_SMS si Android permet de l'accorder ; localisation au premier plan puis « Toujours autoriser » ; activer « Senshinia — bouton d'urgence » dans Accessibilité.
 10. Tester le SMS de test vers le contact test et vérifier la réception. Tester l'appel vocal vers le contact de test et demander si le message TTS complet est bien audible dans l'appel.
@@ -37,6 +37,8 @@ Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. I
 12. Vérifier que le test appelle uniquement le destinataire choisi, envoie un SMS marqué TEST, ne contacte ni le 17 ni le 114, et se désarme après le premier maintien. Pour annuler, dire « annule le test » ou utiliser le bouton d'annulation dans Paramètres si le test est armé.
 13. Dans Paramètres > Mode urgence, activer Volume + : le bouton doit ouvrir directement la fiche Senshinia si le logiciel constructeur le permet. Sinon suivre Accessibilité > Applications installées > Senshinia — bouton d'urgence > Utiliser le service. Revenir dans Senshinia et toucher « Vérifier l'activation de Volume + ».
 14. Vérifier les appels 1.6.1 : notification avec contact et chronomètre, tap pour revenir à l'écran d'appel, commandes haut-parleur / micro / raccrocher, et réapparition après suppression pendant un appel. Tester Bluetooth uniquement quand Android expose cette route.
+15. Tester l'onglet Rondes 1.7.0 : horaires, fréquence, statut, prochaine alerte, activation et arrêt manuels. Valeurs initiales 08:00–20:00 / 60 minutes si aucune plage existante.
+16. Ne pas utiliser le bouton pause ou alimentation des écouteurs pour le mode urgence. Utiliser uniquement Volume + du téléphone en mode test.
 15. **Ne jamais tester en disant « active le mode urgence » : cette commande appelle réellement le 17. Ne pas appeler le 17 ou le 114 pour tester.** Aucun appel réel ni SMS personnel n'a été effectué par l'environnement de développement.
 
 ## Règles de livraison
