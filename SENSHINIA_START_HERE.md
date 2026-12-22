@@ -31,39 +31,44 @@ Au début de chaque fichier source important modifié, conserver un court commen
 ## Point de reprise confirmé — 22 décembre 2026
 
 - Dépôt : `casertalino83-sketch/Senshin-ia-`.
-- Branche de travail : `android-native` uniquement ; ne jamais modifier `main`.
-- Version de travail et preview compilée : **1.8.0**, `versionCode 48`.
-- Commit code : `e2daf3342c6333114c21802ea768b3576fa76f85`. CI #344 réussie ; SHA-256 APK `84217ed87495d1ee5ebb67a9fa719ba003fbb951c6e81bd334b28fcfb562cc63`.
-- CI #343 sur le commit précédent `05d7ba0056cd16ed52350e86f639ed902c2b7149` a échoué sur une référence Compose non résolue ; correction faite dans `e2daf3342c6333114c21802ea768b3576fa76f85` via `consumeForceVoiceStartRequest()` ; #344 est verte.
-- Retour matériel à valider : « Senshin » est parfois transcrit comme « sunshine » et parfois accepté, mais l'ouverture de la conversation n'est pas encore confirmée sur le POCO. Le maintien de deux secondes sur pause reste à tester séparément.
+- Branche : `android-native` uniquement ; ne jamais modifier `main`.
+- Version actuelle : **1.8.2**, `versionCode 50`.
+- Commit code : `0b33c7b623cf5d5e10ba6077f0380286561f9d3c` ; CI #347 réussie ; SHA-256 APK `cb2c6b77d1390c578ff1c034342844c68f609aec38efdf6e6b20ad846899092e`.
 
-### Correctif 1.8.0 — réveil et ouverture directe
-- `MainActivity.kt` : chemin distinct `ACTION_WAKE_WORD` avec identifiant de requête ; les doubles livraisons du même identifiant sont ignorées ; le réveil Vosk est une commande START forcée, jamais un toggle qui arrêterait la conversation.
-- `SenshinVoiceInteractionService.kt` : chaque réveil reçoit un identifiant unique ; la session Assistant est demandée ; un lancement direct de secours est tenté après 900 ms ; l'ouverture doit être accusée par MainActivity ; après 5 s sans accusé, le détecteur reçoit un échec et reprend la veille.
-- `SenshinVoiceInteractionSessionService.kt` : transmet l'identifiant au lancement de MainActivity et distingue le réveil Vosk du déclenchement écouteurs.
-- `WakeWordService.kt` : affiche l'ouverture confirmée ou l'échec ; reprend la veille quand aucun lancement n'est confirmé.
-- Les alias Vosk de 1.7.9 sont conservés. La reconnaissance reste à tester sur le POCO ; une compilation ne valide pas la qualité du micro.
+### Décision d'urgence physique
+- **Seul geste d'urgence physique pris en charge : Volume + du téléphone maintenu cinq secondes**, via `EmergencyKeyAccessibilityService`.
+- Le service d'accessibilité doit être activé manuellement dans Android. Il ne consomme pas Volume + (le contrôle de volume reste actif). Android n'autorise qu'un seul filtre d'accessibilité des touches à la fois ; une autre application qui filtre les touches peut empêcher Senshinia de les recevoir.
+- Le maintien long des écouteurs est retiré du scénario d'urgence car HyperOS/firmware ne fournissait pas de durée fiable sur cet appareil. Le double-appui écouteurs reste dédié à l'ouverture de Senshin.
+- Le mode test ponctuel doit être armé vers un numéro personnel avant tout essai. Sans le mode test armé, Volume + cinq secondes lance le vrai scénario d'urgence. Ne jamais tester avec 15/17/18/112/114.
 
-### Appel au 17 — limite confirmée
-- Android utilise toujours le composeur d'urgence préinstallé, même si Senshinia est l'application Téléphone par défaut. Senshinia ne reçoit donc pas nécessairement les événements Telecom `Call.STATE_ACTIVE` du 17.
-- Les appels ordinaires réellement gérés par Senshinia attendent `Call.STATE_ACTIVE` avant leur annonce. Ce mécanisme n'est pas garanti sur l'appel au 17.
-- Aucun délai fixe de 10/15 s ne prouve qu'un opérateur a décroché ; Senshinia ne peut pas entendre le « bonjour » distant via le composeur préinstallé. Aucune annonce TTS automatique n'est envoyée sur le 17.
-- En mode silencieux, l'appel au 17, les SMS/localisation des contacts et le SMS au 114 restent des opérations séparées.
+### Appel au 17 et SMS au 114
+- En urgence silencieuse, Senshinia tente séparément un appel au 17, des SMS aux contacts configurés et un SMS au 114.
+- Le SMS 114 précise : personne en danger ; impossible d'utiliser son téléphone ou de répondre aux messages/questions ; tentative d'appel au 17 ; position GPS ajoutée si disponible.
+- La notification « SMS 114 remis à Android » signifie seulement que `SmsManager` a accepté la demande d'envoi. Cela ne confirme ni la réception par le 114 ni une intervention.
+- Le 114 est le service d'urgence par écrit destiné notamment aux personnes sourdes, malentendantes ou aphasiques. Les agents peuvent poser des questions complémentaires ; le message automatique ne garantit pas une prise en charge si personne ne peut répondre.
+- L'appel au 17 passe par le composeur d'urgence Android : Senshinia ne voit pas nécessairement le décroché et ne peut pas injecter une annonce ni détecter le « bonjour ». Aucun délai fixe ni TTS automatique n'est utilisé.
+- Autorisations à vérifier avant de compter sur le système : `CALL_PHONE`, `SEND_SMS`, localisation si souhaitée et service d'accessibilité Senshinia.
 
-### Livraison 1.8.0
-- CI #344 : succès ; https://github.com/casertalino83-sketch/Senshin-ia-/actions/runs/50966254841
-- APK : 53 970 385 octets ; SHA-256 `84217ed87495d1ee5ebb67a9fa719ba003fbb951c6e81bd334b28fcfb562cc63`.
-- Artefact ZIP : ID `17509096368`, 26 523 957 octets ; SHA-256 `b7024331d778793b555b39bbbad6cd21b9f708c5474c377910434cf1b3b5470a`.
+### Réveil « Senshin » 1.8.1/1.8.2
+- `WakeWordService.kt` : détection sur transcriptions partielles stables (deux lectures identiques), 20 alternatives Vosk, plus de 500 graphies phonétiques générées à partir de syllabes initiales/finales.
+- Les formes exactes vues dans les captures (`sunshine`, `la sunshine`, `scene chine`, `une chine`, etc.) sont tolérées sans score minimal uniquement comme transcription complète et courte. Les autres graphies générées demandent un score N-best Vosk d'au moins 0,38.
+- `MainActivity.kt` : un écran affiché ne suffit plus à annoncer « conversation ouverte ». L'ouverture est confirmée uniquement quand `SpeechRecognizer.onReadyForSpeech` confirme que le micro de commande est prêt. En cas d'erreur, la veille Vosk reprend.
+- Cette logique n'a pas encore été testée physiquement sur le POCO X7 Pro ; la CI prouve la compilation, pas que le micro comprend bien le mot ni qu'HyperOS autorise le réveil en arrière-plan.
+
+### Livraison 1.8.2
+- CI #347 : succès ; https://github.com/casertalino83-sketch/Senshin-ia-/actions/runs/50970281652
+- Commit code : `0b33c7b623cf5d5e10ba6077f0380286561f9d3c`.
+- APK preview : 53 970 385 octets ; SHA-256 `cb2c6b77d1390c578ff1c034342844c68f609aec38efdf6e6b20ad846899092e`.
+- ZIP artefact ID `17510201986`, 26 527 574 octets ; SHA-256 `81f64c47a6d09314e56645b6f84509ba6f9143e3a895b10ee0772d88ec78986b`.
 - Release signée ignorée faute de secrets privés.
-- Les tests du microphone, du démarrage sur le POCO/HyperOS et du bouton de deux secondes restent à faire physiquement.
 
-### Essais impératifs sur POCO X7 Pro
-1. Installer la preview 1.8.0 après CI réussie.
-2. Tester « Senshin » au calme : la conversation doit apparaître et le micro de commande doit démarrer directement ; la notification doit signaler « conversation ouverte ».
-3. Vérifier un seul réveil (pas deux demandes ni arrêt immédiat), puis parler à Senshin.
-4. Si ça échoue, relever le texte exact de la notification : « Ouverture bloquée », « Conversation Senshin ouverte » ou « reconnu, ouverture… » ; cet état localise maintenant l'étape qui bloque.
-5. Pour le casque, armer le test ponctuel uniquement vers un numéro personnel (jamais 15/17/18/112/114), vérifier qu'il est armé, puis faire un seul maintien de deux secondes et lire l'historique des signaux physiques.
-6. Ne jamais tester le maintien sans test ponctuel personnel armé et vérifié : sans ce mode, le geste lance le véritable flux d'urgence.
+### Essais sur POCO X7 Pro
+1. Activer `Senshinia — bouton d'urgence` dans Accessibilité. Vérifier que le statut de Senshinia indique le filtre actif.
+2. Armer le test ponctuel vers un numéro personnel ; vérifier vocalement qu'il est armé ; faire un seul maintien Volume + de cinq secondes ; vérifier que seul le numéro personnel reçoit l'appel/SMS TEST.
+3. Ne jamais faire le test de maintien sans test ponctuel armé ; sinon le 17 et le SMS au 114 sont déclenchés réellement.
+4. Tester le double-appui écouteurs séparément : il doit ouvrir Senshin, sans déclencher le mode urgence.
+5. Tester le mot « Senshin » au calme. Vérifier que la conversation s'ouvre et que le micro est réellement prêt ; l'état « conversation ouverte » n'apparaît qu'après `onReadyForSpeech`.
+6. Après toute anomalie, lire Paramètres > Urgences > Historique des signaux physiques ; l'historique contient les événements Volume + et Bluetooth.
 
 Dernière mise à jour : 22 décembre 2026.
 ## Fichiers source centraux

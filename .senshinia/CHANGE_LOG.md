@@ -707,3 +707,44 @@ Le dépôt GitHub est public. Ce journal n'est pas secret et ne doit contenir au
 - La correction fiabilise le parcours logiciel entre reconnaissance et ouverture de conversation ; elle ne rend pas le modèle Vosk infaillible et ne prouve pas la sensibilité du micro.
 - Essai POCO X7 Pro : dire « Senshin » au calme, vérifier ouverture de l'activité, démarrage du microphone de commande et notification « Conversation Senshin ouverte ». En cas d'échec, relever l'état exact de la notification : attente, ouverture bloquée, ouverture confirmée ou timeout.
 - Le maintien physique casque et le double-clic doivent être testés séparément ; le test long press exige le mode test ponctuel armé vers un numéro personnel, jamais un numéro d'urgence.
+
+
+## Version 1.8.1 — déclencheur d'urgence téléphone et démarrage conversation vérifié (22 décembre 2026)
+### Décision
+- Le maintien long du bouton pause Bluetooth ne fonctionnait pas sur le POCO après plusieurs itérations. Décision : arrêter d'en faire un geste d'urgence ; conserver le double-appui écouteurs pour ouvrir Senshin.
+- Le déclencheur d'urgence physique devient Volume + du téléphone pendant cinq secondes via AccessibilityService. Cela reste conditionné à l'activation du service et à la réception réelle des KeyEvent par Android/HyperOS.
+- Le scénario silencieux tentait déjà un SMS au 114 ; son texte est désormais explicite : danger, impossibilité d'utiliser le téléphone ou de répondre, état de la tentative d'appel au 17, GPS ajouté si disponible. Une notification distingue l'acceptation par Android et l'échec de soumission, sans prétendre confirmer la livraison.
+### Fichiers et détails
+1. `EmergencySupport.kt` : nouveau message 114 ; état de tentative appel 17 inclus ; statut SMS 114 explicite ; copies de test modifiées pour ne mentionner que Volume + cinq secondes.
+2. `EmergencyKeyAccessibilityService.kt` : filtrage dédié au seul KEYCODE_VOLUME_UP ; temporisation cinq secondes ; répétitions DOWN et UP avec durée mesurée ; retour false pour préserver la fonction volume ; historique horodaté.
+3. `HeadsetButtonService.kt` : suppression du maintien long d'urgence et de ses temporisateurs ; conservation des appuis courts/double-appui qui ouvrent Senshin et du contrôle média.
+4. `SenshinVoiceInteractionService.kt` : le raccourci Assistant casque depuis écran verrouillé ne déclenche plus une urgence.
+5. `MainActivity.kt` et `SenshinVoiceInteractionService.kt` : distinction accusé de réception de l'activité et confirmation du micro de conversation ; l'ouverture n'est validée qu'à `SpeechRecognizer.onReadyForSpeech`, timeout de huit secondes et retour en veille en cas d'erreur.
+6. `WakeWordService.kt` : reconnaissance sur partiels stables ; 20 alternatives Vosk ; génération de 512 variantes de forme à partir de syllabes initiales/finales ; maintien des transcriptions exactes observées ; autres variantes soumises à confiance N-best.
+7. `app/build.gradle.kts` : version 1.8.1 / versionCode 49.
+### Validation 1.8.1
+- CI #346 réussie ; APK preview extraite et validée ; SHA-256 `701e84aca19007c4a54a0c9a9bce909ad66a14e8351bf336588e5a4e05735ba1`.
+- Artefact ZIP #17509767223 ; SHA-256 `75ab7097e14d2162e3d9864c9e5341ad98b1bd76b9e26caf103f55bd5baa1eae`.
+- La compilation ne valide pas le microphone ni le geste Volume + sur le POCO.
+
+## Version 1.8.2 — réglages d'urgence et filtrage des variantes vocales (22 décembre 2026)
+### Modifications
+1. `EmergencySupport.kt` : les messages et chemins Accessibilité ne mentionnent plus le maintien long Bluetooth ; nouveau texte explique le rôle du 114 et l'absence de garantie de réception/intervention.
+2. `WakeWordService.kt` : les variantes sans score sont restreintes aux transcriptions exactes visibles sur les captures (sunshine, la sunshine, scène chine, une Chine, etc.). Les autres formes phonétiques générées (>500) ne passent qu'avec un score N-best d'au moins 0,38 ; limite le risque de faux réveils.
+3. `app/build.gradle.kts` : version 1.8.2 / versionCode 50.
+4. README et fichiers de reprise alignés sur le geste téléphone et la réalité du SMS 114.
+### Validation 1.8.2
+- Commit code : `0b33c7b623cf5d5e10ba6077f0380286561f9d3c`.
+- CI #347 : succès ; Build preview et téléversement artefact terminés.
+- Artefact ZIP ID `17510201986`, 26 527 574 octets, SHA-256 `81f64c47a6d09314e56645b6f84509ba6f9143e3a895b10ee0772d88ec78986b`.
+- APK : `Senshinia-1.8.2-preview.apk`, 53 970 385 octets, SHA-256 `cb2c6b77d1390c578ff1c034342844c68f609aec38efdf6e6b20ad846899092e`. Contrôle ZIP sans erreur ; `AndroidManifest.xml` présent.
+- Release signée ignorée faute de secrets privés.
+- Tests matériels obligatoires : activation Accessibilité, réception Volume + cinq secondes, double-appui écouteurs, réveil mot Senshin et démarrage réel du SpeechRecognizer.
+### Limites opérationnelles
+- Android Accessibility key filtering ne permet qu'un seul service de filtre des touches à la fois ; une autre application utilisant ce filtre peut empêcher Senshinia de recevoir Volume +.
+- Le 114 est un canal d'urgence par écrit notamment pour les personnes sourdes, malentendantes ou aphasiques. Le SMS automatique constitue un signalement initial ; les agents peuvent poser des questions auxquelles le téléphone peut être incapable de répondre.
+- Le statut « SMS remis à Android » est uniquement l'acceptation de la requête par SmsManager ; ni réception 114 ni dispatch ne sont confirmés.
+- L'appel au 17 reste un essai d'appel séparé. Senshinia ne détecte pas son décroché dans le composeur d'urgence système et n'injecte aucun TTS.
+- Le geste Volume + n'a pas encore été validé physiquement sur le POCO X7 Pro. Sans activation du service et réception KeyEvent, l'app ne peut pas garantir le déclenchement.
+- Le mode test doit être armé vers un numéro personnel avant l'essai ; jamais tester avec 15/17/18/112/114.
+- Workflow : https://github.com/casertalino83-sketch/Senshin-ia-/actions/runs/50970281652

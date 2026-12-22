@@ -15,7 +15,7 @@ La variante de test conserve le même identifiant et la même clé de signature 
 
 ## Fonctions
 
-- Accueil conservé avec bouton vocal central et affichage de la dernière réponse. Le réveil « Senshin » déclenche maintenant une demande de démarrage dédiée (et non un basculement marche/arrêt), avec identifiant unique, accusé de réception de l'ouverture de l'activité et lancement de secours après 900 ms ; échec signalé après 5 secondes si l'activité ne confirme pas son ouverture.
+- Accueil conservé avec bouton vocal central et affichage de la dernière réponse. Le réveil « Senshin » déclenche un START forcé distinct du double-appui. La conversation n'est confirmée qu'après `SpeechRecognizer.onReadyForSpeech`, quand le micro de commande est réellement prêt ; sinon l'échec est signalé et la veille reprend.
 - Icône Android adaptative Senshinia : œil rouge minimal sur fond gris anthracite, comme l'icône de référence.
 - Navigation Accueil, Rondes, Notes, Paramètres et Téléphone ; le planning de rondes peut être réglé à l'écran ou à la voix.
 - Rappels de ronde vocaux, limités à une seule plage de service : début/fin, intervalle, plages traversant minuit, dernière alerte garantie à l'heure de fin, arrêt automatique et avance facultative de 5 ou 10 minutes ; aucune relance le lendemain.

@@ -3,11 +3,17 @@
 Statut : feuille de route vivante ; distinguer les fonctions codées, compilées, testées et validées sur appareil.
 Date : 22 décembre 2026.
 Branche Android native : `android-native`.
-Version de travail : 1.8.0 / versionCode 48 ; CI #344 réussie, APK preview vérifiée. Tests matériels encore requis.
+Version de travail : 1.8.2 / versionCode 50 ; CI #347 réussie, APK preview vérifiée. Tests matériels encore requis.
 
 Cette feuille de route privilégie l'assistant mains libres, une interface minimaliste et des fonctions qui apportent une utilité quotidienne réelle. Elle n'autorise pas à elle seule l'implémentation des nouvelles fonctions : discuter et valider le périmètre avec l'utilisateur d'abord.
 
 
+
+## Urgences confirmées — version 1.8.2
+1. **Urgence physique :** Volume + du téléphone cinq secondes via Accessibilité uniquement. Le maintien long écouteurs est retiré du scénario d'urgence ; double-appui écouteurs ouvre Senshin.
+2. **SMS 114 :** message silencieux automatique avec danger, impossibilité d'utiliser le téléphone/répondre, tentative d'appel 17 et position GPS disponible. Retour d'envoi indique uniquement l'acceptation par Android ; pas de garantie de réception ou d'intervention.
+3. **Réveil Senshin :** partial stable, 20 alternatives Vosk, 512 graphies générées ; variantes observées exactes sans score, autres variantes score N-best >=0,38. Conversation déclarée prête après `onReadyForSpeech` uniquement.
+4. **Appel au 17 :** tentative indépendante ; pas de délai arbitraire ni TTS dans le composeur d'urgence. Les tests physiques restent obligatoires.
 
 ## Urgences confirmées — version 1.8.0
 1. **Réveil et ouverture directe :** requête Vosk identifiée par un ID unique ; MainActivity doit confirmer son ouverture ; si la session Assistant tarde, lancement de secours après 900 ms ; après 5 s sans confirmation, notification d'échec et reprise de la veille. Le réveil est START forcé et ne doit jamais arrêter une conversation déjà ouverte.
