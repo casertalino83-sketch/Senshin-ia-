@@ -318,7 +318,7 @@ Cette directive vaut pour toutes les futures conversations et sessions de dével
 ## État de reprise — version 1.7.1
 - Version cible : 1.7.1 / versionCode 39 ; branche de travail `android-native` uniquement.
 - L'écran Rondes corrige l'interpolation Kotlin et doit désormais afficher la plage réelle `HH:mm → HH:mm`. Les horaires nocturnes 20:00–08:00 doivent s'arrêter à 08:00 ; la prochaine journée ne démarre pas automatiquement.
-- Les demandes « qui est ton créateur ? » et « présente-toi / qui es-tu / à quoi tu sers ? » ont des réponses explicites. Le créateur est présenté comme Cesar Talino.
+- Les demandes « qui est ton créateur ? » et « présente-toi / qui es-tu / à quoi tu sers ? » ont des réponses explicites. Le créateur est présenté comme Cesar Talino, également connu sous le nom de Lino Caserta.
 - Le service d'accessibilité observe Volume + et les boutons Piste suivante/précédente des appareils externes si Android les transmet ; Pause/Alimentation restent exclus. Il ne bloque pas les commandes physiques.
 - Limite : si le firmware transforme la pression longue en un simple événement ponctuel avant cinq secondes, Android ne fournit pas la durée réelle à Senshinia. Obtenir la marque et le modèle exacts des écouteurs pour décider d'un mapping fiable.
 - Vérifier le build CI, contrôler l'APK, puis tester le planning et les raccourcis sur le POCO X7 Pro. Les tests d'appel/SMS physiques doivent viser uniquement un numéro personnel.
