@@ -364,3 +364,11 @@ Dernière mise à jour : 22 décembre 2026
 - HeadsetButtonService.kt : seuil du bouton pause/multifonction ramené à 2 secondes. Ajout du diagnostic des KeyEvent (code/action/durée/device) et des callbacks MediaSession. Le bouton d'alimentation reste exclu.
 - EmergencySettingsCard : bouton pour afficher le dernier signal écouteurs reçu, afin d'identifier si le casque transmet un DOWN/UP avec durée ou uniquement un callback sans durée.
 - Build CI et essai réel du casque requis ; sans événement Bluetooth temporisé, aucun seuil plus court ne peut être reconnu fiablement par Android.
+
+
+## Version 1.7.4 — transparence sur le composeur d'urgence Android
+- Version cible : **1.7.4**, versionCode 42, branche android-native.
+- EmergencySupport.kt : les appels au 17 ne mettent plus en attente une annonce TTS destinée à SenshiniaInCallService, car Android utilise son composeur système pour les appels d'urgence. La notification précise que la diffusion automatique et le contrôle du micro ne sont pas garantis.
+- Le script d'urgence reste disponible pour la préécoute locale et demande toujours une intervention immédiate sur place. La préécoute précise qu'elle n'appelle personne et que le texte ne peut pas être garanti dans l'appel au 17.
+- EmergencySettingsCard : avertissement permanent sur la limite du composeur système ; pas de promesse que Senshinia injectera son TTS dans le flux du 17.
+- Les appels personnels de test restent routés via SenshiniaInCallService lorsque l'application tient le rôle Téléphone par défaut ; c'est un test de l'audio d'appel normal, pas une validation du chemin d'appel d'urgence.
