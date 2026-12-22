@@ -7,7 +7,7 @@ Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. I
 ## Reprise
 - Dépôt : https://github.com/casertalino83-sketch/Senshin-ia-
 - Branche : `android-native`
-- Version du chantier : 1.5.8 / versionCode 34
+- Version du chantier : 1.5.9 / versionCode 35
 - Objectif prioritaire : piloter Senshinia entièrement à la voix, téléphone en poche.
 - Journal de référence détaillé : `.senshinia/CHANGE_LOG.md` ; état courant : `PROJECT_STATUS.md` ; feuille de route : `.senshinia/ROADMAP.md`
 - Android : toujours modifier `android-native`, jamais `main`.
@@ -33,7 +33,7 @@ Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. I
 8. Configurer les numéros de maman, papa, Anna et un contact de test directement sur l'appareil ; ne jamais écrire ces numéros dans GitHub.
 9. Préparer les autorisations avant la mission : CALL_PHONE ; SEND_SMS si Android permet de l'accorder ; localisation au premier plan puis « Toujours autoriser » ; activer « Senshinia — bouton d'urgence » dans Accessibilité.
 10. Tester le SMS de test vers le contact test et vérifier la réception. Tester l'appel vocal vers le contact de test et demander si le message TTS complet est bien audible dans l'appel.
-11. Pour le test physique 1.5.8, dire « Senshinia, faisons un mode test d'urgence », choisir Anna/Papa/Maman, un contact du répertoire ou dicter un numéro personnel. Le test s'arme en mémoire pour une seule action de cinq secondes et 60 secondes maximum ; il disparaît après ce geste, un redémarrage, la fermeture du processus ou une mise à jour. Pour retenter, redemander le mode test.
+11. Pour le test physique 1.5.9, dire « test appel d'urgence » ou « fais un test d'appel d'urgence ». Senshinia demande « Quel numéro veux-tu appeler pour le test ? » et accepte un contact configuré, un contact du répertoire ou un numéro dicté, y compris le numéro personnel de l'utilisateur. Le test reste armé en mémoire jusqu'au prochain maintien unique de cinq secondes, à une annulation ou à l'arrêt du processus ; il ne survit pas à un redémarrage ou une mise à jour.
 12. Vérifier que le test appelle uniquement le destinataire choisi, envoie un SMS marqué TEST, ne contacte ni le 17 ni le 114, et se désarme après le premier maintien. Pour annuler, dire « annule le test » ou utiliser le bouton d'annulation dans Paramètres si le test est armé.
 13. Dans Paramètres > Mode urgence, activer Volume + : le bouton doit ouvrir directement la fiche Senshinia si le logiciel constructeur le permet. Sinon suivre Accessibilité > Applications installées > Senshinia — bouton d'urgence > Utiliser le service. Revenir dans Senshinia et toucher « Vérifier l'activation de Volume + ».
 14. **Ne jamais tester en disant « active le mode urgence » : cette commande appelle réellement le 17. Ne pas appeler le 17 ou le 114 pour tester.** Aucun appel réel ni SMS personnel n'a été effectué par l'environnement de développement.
@@ -296,3 +296,10 @@ Cette directive vaut pour toutes les futures conversations et sessions de dével
 - Le bouton de configuration Volume + tente l'écran direct Android `ACCESSIBILITY_DETAILS_SETTINGS` avec le ComponentName de `EmergencyKeyAccessibilityService`, puis ouvre Accessibilité générale si le fabricant ne reconnaît pas le lien. L'utilisateur doit activer le commutateur « Utiliser le service » manuellement. L'application lit l'état de `ENABLED_ACCESSIBILITY_SERVICES` et permet une actualisation.
 - **Essais POCO X7 Pro/Samsung requis :** vérifier l'ouverture de la fiche de service sur le constructeur ; activer manuellement le service ; confirmer l'état actif dans Senshinia ; armer le test vocal avec un destinataire personnel ; tester un seul maintien pause 5 s puis réarmer pour tester Volume + 5 s ; confirmer que chaque test appelle uniquement le destinataire et envoie un SMS marqué TEST ; vérifier que le vrai scénario revient après consommation/expiration/redémarrage.
 - Aucun test matériel n'est revendiqué. La CI valide uniquement la compilation et l'archive APK.
+
+
+## État de reprise — version 1.5.9
+- Le déclencheur vocal reconnaît maintenant « test appel d'urgence » / « fais un test d'appel d'urgence » comme demande de test physique, et demande le numéro ou le contact à appeler.
+- Un contact Android, un contact configuré ou un numéro directement dicté est accepté. Le numéro personnel est autorisé par la validation actuelle, sauf s'il s'agit d'un numéro d'urgence.
+- Le prochain maintien physique de cinq secondes appelle uniquement le destinataire de test et envoie le SMS marqué TEST. Une seule utilisation ; état non persistant en mémoire du processus, sans minuteur d'expiration, annulé au prochain maintien, à une annulation vocale ou à l'arrêt du processus.
+- Version 1.5.9 / versionCode 35 ; la compilation CI et l'APK doivent encore être vérifiés. Essai matériel POCO/HyperOS/écouteurs restant à effectuer.
