@@ -303,3 +303,10 @@ Cette directive vaut pour toutes les futures conversations et sessions de dével
 - Un contact Android, un contact configuré ou un numéro directement dicté est accepté. Le numéro personnel est autorisé par la validation actuelle, sauf s'il s'agit d'un numéro d'urgence.
 - Le prochain maintien physique de cinq secondes appelle uniquement le destinataire de test et envoie le SMS marqué TEST. Une seule utilisation ; état non persistant en mémoire du processus, sans minuteur d'expiration, annulé au prochain maintien, à une annulation vocale ou à l'arrêt du processus.
 - Version 1.5.9 / versionCode 35 ; la compilation CI et l'APK doivent encore être vérifiés. Essai matériel POCO/HyperOS/écouteurs restant à effectuer.
+
+ 
+## État de reprise — version 1.6.0
+- Ajout d'une notification CALL persistante pendant un appel : nom du correspondant, chronomètre Android, toucher pour revenir à SenshinCallActivity et actions haut-parleur / micro / raccrocher. Les appels entrants ont répondre / refuser.
+- La notification dépend de POST_NOTIFICATIONS ; le test appareil POCO X7 Pro / HyperOS reste obligatoire.
+- L'écran d'appel existant conserve mute, haut-parleur, pause/reprise et clavier DTMF. La durée était déjà visible dans l'écran et l'est maintenant aussi dans la notification.
+- Version 1.6.0 / versionCode 36 ; vérifier le build CI avant diffusion.
