@@ -1,6 +1,6 @@
 # Senshinia — état du projet
 
-Dernière mise à jour : 22 décembre 2026 — chantier 1.8.2
+Dernière mise à jour : 22 décembre 2026 — chantier 1.8.3
 
 ## Source de vérité
 - Dépôt : https://github.com/casertalino83-sketch/Senshin-ia-
@@ -10,13 +10,21 @@ Dernière mise à jour : 22 décembre 2026 — chantier 1.8.2
 - Après chaque changement : lancer le workflow Android, lire les journaux, corriger tout échec, vérifier l'APK et actualiser ce fichier ainsi que le README.
 
 ## Dernière version livrée
-- Version de travail : **1.8.2** (versionCode 50) ; urgence Volume + téléphone, SMS 114 explicite, réveil et accusé microphone mis à jour sur `android-native`.
+- Version de travail : **1.8.3** (versionCode 51) ; correction de la déclaration du service de reconnaissance vocal Android et routage des notifications vers le flux Notifications. CI en attente de vérification.
 - Dernière version preview compilée et vérifiée : **1.8.2** ; workflow CI #347 réussi le 22 décembre 2026.
 - APK preview : 53 970 385 octets ; SHA-256 `cb2c6b77d1390c578ff1c034342844c68f609aec38efdf6e6b20ad846899092e` ; archive et manifeste vérifiés.
 - Artefact ZIP CI : 26 527 574 octets ; SHA-256 `81f64c47a6d09314e56645b6f84509ba6f9143e3a895b10ee0772d88ec78986b` ; ID `17510201986`.
 - `versionCode` : **50**
 - Variante de test : `fr.senshin.ia.preview`
 - CI : workflow `.github/workflows/android.yml`, déclenché sur chaque push à `android-native`.
+
+## Correctifs 1.8.3 — à vérifier sur POCO X7 Pro
+
+- Diagnostic du blocage après sélection de Senshinia comme assistant : `voice_interaction_service.xml` ne déclarait pas `android:recognitionService`. La documentation AOSP indique que cet attribut est obligatoire et que son absence peut amener Android à réinitialiser l'assistant actif. Ajout de `SenshinRecognitionService`, déclaré dans le manifeste avec `BIND_SPEECH_RECOGNITION` et ses métadonnées XML.
+- `SenshinRecognitionService` relaie les requêtes vers le moteur vocal système externe configuré, sans boucle vers lui-même.
+- `SenshinVoiceInteractionService` est publié dès `onCreate`, marque l'état opérationnel uniquement après `onReady`, puis le mot de réveil attend jusqu'à huit secondes le rattachement système au lieu de déclarer immédiatement Senshinia inactive.
+- `SenshinNotificationAudio` utilise `AudioAttributes.USAGE_NOTIFICATION` avec le son système des notifications. Le canal des rappels ponctuels est migré vers `senshin_one_shot_v2` ; les alertes ponctuelles liées aux écouteurs utilisent un canal sonore distinct. Les canaux de ronde et d'urgence utilisaient déjà `USAGE_NOTIFICATION`. Les notifications persistantes du réveil et des appels restent silencieuses.
+- CI 1.8.3 et essai physique POCO X7 Pro à confirmer ; aucun fonctionnement matériel n'est annoncé avant le test.
 
 ## Derniers retours matériels — 22 décembre 2026
 
