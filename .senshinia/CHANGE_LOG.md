@@ -37,10 +37,10 @@ Le dépôt GitHub est public. Ce journal n'est pas secret et ne doit contenir au
 - README, PROJECT_STATUS, SENSHINIA_START_HERE, CONTINUITY et ROADMAP mis à jour.
 
 ### Vérifications et limites
-- CI 1.8.3 : en attente au moment de ce commit ; ne déclarer la compilation réussie qu'après lecture du workflow et vérification de l'APK.
+- CI 1.8.3 : run `50976233735` réussi ; commit de code `c13d6ace0e4bf8f764129c5b923bd0f4f4f5088d`. APK extraite et vérifiée : 53 970 914 octets ; SHA-256 `4f98a104761dfb00e61c06d2fad71136231e67d94af77748d5a25f453fcad2e9`. Archive ZIP `17512584221`, SHA-256 `9e012aaeca388c4921fddfa9c39da143ab2beea64e06ac16de21621efc203378`.
 - Essai matériel POCO X7 Pro obligatoire : installer l'APK, prononcer « Senshin », vérifier l'ouverture de \`MainActivity\`, puis \`SpeechRecognizer.onReadyForSpeech\` et la notification « Conversation Senshin ouverte ».
 - Vérifier le son d'un rappel ponctuel et d'une alerte ronde avec le curseur « Notifications » élevé et le curseur Média abaissé ; les réglages Android/HyperOS, le mode silencieux et les canaux restent prioritaires.
-- Aucun test matériel n'est revendiqué à ce stade.
+- Validation locale de l'archive : `unzip -t` sans erreur ; manifeste Android présent ; classes `SenshinRecognitionService` et `SenshinNotificationAudio` présentes dans les DEX. Essais matériels POCO X7 Pro toujours obligatoires ; aucun test matériel n'est revendiqué.
 
 ## Version 1.6.1 — fiabilisation des appels en arrière-plan
 
