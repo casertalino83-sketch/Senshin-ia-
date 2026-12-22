@@ -264,9 +264,9 @@ internal object EmergencySupport {
 
     fun emergencyAnnouncementPreview(silent: Boolean): String =
         if (silent) {
-            "Bonjour. Ceci est un message automatique de Senshinia. Une véritable alerte d'urgence vient d'être déclenchée. La personne utilisant ce téléphone est susceptible d'être en danger et ne peut pas communiquer oralement. Je vous demande d'engager immédiatement une équipe de secours et de l'envoyer sur place. Le téléphone reste en ligne ; les bruits environnants peuvent être audibles. Je ne dispose pas d'autres informations fiables à cet instant."
+            "Bonjour. Ceci est un message automatique de Senshinia. Une véritable alerte d'urgence vient d'être déclenchée. La personne utilisant ce téléphone est susceptible d'être en danger et ne peut pas communiquer oralement. Je vous demande de dépêcher immédiatement une équipe de secours sur place, sans attendre un nouvel échange avec la personne. Le microphone du téléphone reste ouvert pendant et après ce message. Vous pouvez entendre les sons et les paroles à proximité, selon la qualité de la liaison. Je reste en ligne."
         } else {
-            "Bonjour. Ceci est un message automatique de Senshinia. Une véritable alerte d'urgence vient d'être déclenchée par commande vocale. Je vous demande d'engager immédiatement une équipe de secours et de l'envoyer sur place. La personne pourra vous expliquer ce qui se passe si elle est en mesure de parler. Le téléphone reste en ligne ; les bruits environnants peuvent être audibles. Je ne dispose pas d'autres informations fiables à cet instant."
+            "Bonjour. Ceci est un message automatique de Senshinia. Une véritable alerte d'urgence vient d'être déclenchée par commande vocale. Je vous demande de dépêcher immédiatement une équipe de secours sur place, sans attendre un nouvel échange avec la personne. La personne pourra vous expliquer ce qui se passe si elle est en mesure de parler. Le microphone du téléphone reste ouvert pendant et après ce message. Vous pouvez entendre les sons et les paroles à proximité, selon la qualité de la liaison. Je reste en ligne."
         }
 
     private fun trigger(context: Context, silent: Boolean, source: String) {
@@ -286,7 +286,7 @@ internal object EmergencySupport {
         sendToTrustedContactsWhenLocationAvailable(context, config, silent, callStarted)
         if (silent) sendToNumberWhenLocationAvailable(
             context, SILENT_HELP_NUMBER,
-            "URGENCE — IMPOSSIBLE DE PARLER. Une alerte a été déclenchée par un appui physique sur Senshinia. La personne ne peut pas communiquer oralement."
+            "URGENCE — IMPOSSIBLE DE PARLER. Une alerte d'urgence réelle a été déclenchée par Senshinia. La personne ne peut pas communiquer oralement. Demande d'envoi immédiat d'une équipe de secours sur place."
         )
         notify(
             context,
