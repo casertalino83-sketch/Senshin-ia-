@@ -35,7 +35,7 @@ La variante de test conserve le même identifiant et la même clé de signature 
 - Appels 1.6.1 : notification d'appel persistante avec nom et durée, raccourci direct vers l'écran d'appel, micro / haut-parleur / raccrocher, et réponse / refus à l'arrivée. La notification est republiée si Android la retire pendant l'appel ; haut-parleur Bluetooth proposé lorsque la route est disponible. L'affichage détaillé sur écran verrouillé dépend des réglages de confidentialité Android.
 - Interface 1.7.0 : écran d'appel réorganisé et défilant, durée mise en valeur, commandes mieux espacées et pavé numérique accessible.
 - Rappels de ronde 1.7.1 : l'écran affiche correctement les heures de début et de fin (par exemple 20:00 → 08:00), l'intervalle et la prochaine alerte ; activation et arrêt manuels. Les rappels s'arrêtent à l'heure de fin et ne redémarrent pas le lendemain. Valeurs proposées par défaut : 08:00–20:00, toutes les 60 minutes ; les anciens réglages sont conservés. Les réponses longues de l'accueil peuvent défiler au lieu d'être tronquées.
-- Présentation vocale : « qui est ton créateur ? » répond que le créateur est Cesar Talino ; « présente-toi », « qui es-tu ? » ou « à quoi tu sers ? » lance une présentation claire des fonctions et de leurs limites.
+- Présentation vocale : « qui est ton créateur ? » répond que le créateur est Cesar Talino (Lino Caserta) ; « présente-toi », « qui es-tu ? » ou « à quoi tu sers ? » lance une présentation claire des fonctions et de leurs limites.
 
 ## Mode réveil vocal local
 
