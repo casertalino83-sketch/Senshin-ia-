@@ -319,7 +319,11 @@ internal object EmergencySupport {
             context,
             if (callStarted) "Appel au 17 demandé" else "Appel au 17 à lancer manuellement",
             if (callStarted) {
-                "Android utilise son composeur système pour les appels d'urgence. Senshinia ne peut pas garantir la lecture de son message ni contrôler le microphone de cet appel. Parle directement à l'opérateur si tu peux. Les SMS et la localisation configurés sont traités séparément."
+                if (silent) {
+                    "Android utilise le composeur d'urgence préinstallé pour le 17. Senshinia ne reçoit pas son signal de décroché et ne peut pas entendre le « bonjour » de l'opérateur. Aucun délai arbitraire de 10 ou 15 secondes ni annonce vocale automatique n'est utilisé. Si tu peux parler, réponds dès qu'un opérateur prend l'appel. L'envoi du SMS au 114 et aux contacts configurés est tenté séparément."
+                } else {
+                    "Android utilise le composeur d'urgence préinstallé pour le 17. Senshinia ne reçoit pas son signal de décroché et ne peut pas détecter les paroles de l'opérateur. Aucun délai arbitraire ni message TTS automatique n'est lancé sur cet appel. Si tu peux parler, adresse-toi directement à l'opérateur dès qu'il répond. Les SMS et la localisation configurés sont traités séparément."
+                }
             } else {
                 "Android n'a pas confirmé le lancement de l'appel au 17. Ouvre le téléphone et appelle directement le 17 ou le 112 si tu es en danger."
             }

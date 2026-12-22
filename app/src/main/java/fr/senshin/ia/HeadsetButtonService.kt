@@ -189,7 +189,8 @@ class HeadsetButtonService : Service() {
                 if (event.repeatCount != 0) return handledKey
                 when (event.keyCode) {
                     KeyEvent.KEYCODE_VOICE_ASSIST -> {
-                        openSenshin("commande Assistant des écouteurs")
+                        // Defer this key until release too: some Bluetooth firmwares
+                        // report the Assistant mapping instead of PLAY_PAUSE on a hold.
                         return true
                     }
                     KeyEvent.KEYCODE_MEDIA_NEXT -> {
@@ -423,7 +424,8 @@ class HeadsetButtonService : Service() {
     }
 
     private fun isEmergencyHoldKey(keyCode: Int): Boolean =
-        keyCode == KeyEvent.KEYCODE_HEADSETHOOK ||
+        keyCode == KeyEvent.KEYCODE_VOICE_ASSIST ||
+            keyCode == KeyEvent.KEYCODE_HEADSETHOOK ||
             keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ||
             keyCode == KeyEvent.KEYCODE_MEDIA_PAUSE ||
             keyCode == KeyEvent.KEYCODE_MEDIA_PLAY ||
@@ -467,10 +469,12 @@ class HeadsetButtonService : Service() {
         } else if (!wasAlreadyTriggered) {
             // A normal short press keeps media control; a single next-track key
             // retains its previous shortcut to open Senshinia.
-            if (event.keyCode == KeyEvent.KEYCODE_MEDIA_NEXT) {
-                openSenshin("appui sur piste suivante des écouteurs")
-            } else {
-                registerPlayPauseTap(event.keyCode)
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_MEDIA_NEXT ->
+                    openSenshin("appui sur piste suivante des écouteurs")
+                KeyEvent.KEYCODE_VOICE_ASSIST ->
+                    openSenshin("appui court sur le raccourci Assistant des écouteurs")
+                else -> registerPlayPauseTap(event.keyCode)
             }
         }
         cancelEmergencyHold()

@@ -85,7 +85,8 @@ class EmergencyKeyAccessibilityService : AccessibilityService() {
     }
 
     private fun isHeadsetMediaKey(keyCode: Int): Boolean =
-        keyCode == KeyEvent.KEYCODE_HEADSETHOOK ||
+        keyCode == KeyEvent.KEYCODE_VOICE_ASSIST ||
+            keyCode == KeyEvent.KEYCODE_HEADSETHOOK ||
             keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ||
             keyCode == KeyEvent.KEYCODE_MEDIA_PAUSE ||
             keyCode == KeyEvent.KEYCODE_MEDIA_PLAY ||

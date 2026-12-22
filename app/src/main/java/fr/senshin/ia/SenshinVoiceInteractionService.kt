@@ -57,22 +57,21 @@ class SenshinVoiceInteractionService : VoiceInteractionService() {
     }
 
     override fun onLaunchVoiceAssistFromKeyguard() {
-        // Do not call ACTION_ASSIST or reopen the Android assistant picker/session.
-        // The user has already selected Senshinia; open its normal activity directly.
-        val launch = android.content.Intent(this, MainActivity::class.java).apply {
-            action = MainActivity.ACTION_HEADSET_VOICE
-            addFlags(
-                android.content.Intent.FLAG_ACTIVITY_NEW_TASK or
-                    android.content.Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                    android.content.Intent.FLAG_ACTIVITY_SINGLE_TOP
-            )
-            putExtra(MainActivity.EXTRA_START_VOICE, true)
-        }
-        try {
-            startActivity(launch)
-        } catch (error: Exception) {
-            Log.e("SenshiniaWake", "Impossible d'ouvrir directement Senshin depuis les écouteurs.", error)
-        }
+        // When Android consumes the headset long press as its keyguard voice-assist
+        // shortcut, a raw MEDIA_PLAY_PAUSE KeyEvent may never reach Senshinia.
+        // This system callback is the second route for the two-second headset gesture.
+        EmergencySupport.recordHeadsetEvent(
+            this,
+            "VoiceInteractionService : raccourci Assistant Android déclenché depuis l'écran verrouillé."
+        )
+        Log.w(
+            "SenshinEmergency",
+            "Maintien du bouton multifonction transmis au raccourci Assistant Android depuis l'écran verrouillé."
+        )
+        EmergencySupport.triggerSilentEmergency(
+            this,
+            "maintien du bouton multifonction reconnu par l'Assistant Android depuis l'écran verrouillé"
+        )
     }
 
     override fun onShowSessionFailed(args: Bundle) {

@@ -215,7 +215,9 @@ class WakeWordService : Service() {
                         "SenshiniaWake",
                         "Hypothèses locales : ${candidates.joinToString(" | ") { "${it.text} (${it.confidence ?: -1f})" }}"
                     )
-                    updateNotification("Entendu : « $spoken ». En attente de « Senshin ».")
+                    updateNotification(
+                        "Entendu : « $spoken » (${utteranceDurationMs} ms). En attente de « Senshin »."
+                    )
                 }
                 val wakeMatch = candidates.firstOrNull {
                     isWakePhrase(it.text, it.confidence, utteranceDurationMs)
@@ -359,17 +361,33 @@ class WakeWordService : Service() {
             return confidence == null || confidence >= 0.20f
         }
 
-        // Exact French homophones reported by the user; no substring matching.
+        // Exact homophones actually displayed by Vosk in the POCO screenshots.
+        // They are accepted without a confidence threshold only when the complete
+        // utterance is short and isolated; no substring matching is used.
+        val observedMisrecognitions = setOf(
+            "une chine",
+            "une scene",
+            "sunshine",
+            "la sunshine",
+            "sun shine",
+            "la sun shine",
+            "scene chine",
+            "la scene chine",
+            "une scene chine"
+        )
+        if (normalized in observedMisrecognitions) {
+            return durationMs in 180..5_000
+        }
+
+        // Other French homophones remain exact-only and keep a confidence threshold.
         val phoneticAliases = setOf(
-            "une chine", "une scene",
             "sans chien", "saint chien", "sein chien", "ce chien",
             "sens chine", "saint chine", "sans chin", "cinq chiens", "cinq chine",
             "cinq chin", "cent chiens", "s en chine", "s enchaine", "s en chain",
             "s en chene", "s en chienne", "ce chin"
         )
         if (normalized !in phoneticAliases || durationMs !in 180..2_200) return false
-        if (confidence != null) return confidence >= 0.35f
-        return normalized in setOf("une chine", "une scene") && durationMs in 250..1_500
+        return confidence != null && confidence >= 0.30f
     }
 
     private fun releaseRecorder() {
