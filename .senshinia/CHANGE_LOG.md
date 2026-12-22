@@ -37,6 +37,16 @@ Le dépôt GitHub est public. Ce journal n'est pas secret et ne doit contenir au
 - La compilation CI et la présence de l'APK restent à vérifier après ce commit.
 - Essais réels encore nécessaires sur le POCO / HyperOS : appel actif, retour à l'écran d'accueil, notification, commandes, Bluetooth, refus/suppression et réapparition.
 
+## Version 1.7.0 — interface, rondes manuelles et sécurité des commandes casque
+
+- Nouvel onglet « Rondes » : état actif/arrêté, heures, intervalle, prochaine alerte, configuration manuelle et activation/arrêt sans commande vocale.
+- Par défaut sur une nouvelle installation : 08:00–20:00, toutes les 60 minutes. Les anciennes configurations sont conservées ; les rappels s'arrêtent à l'heure de fin et ne redémarrent pas seuls le lendemain.
+- Accueil : fond de commande circulaire plus travaillé sans changer l'œil, réponses/états longs défilants et non tronqués.
+- Téléphone : écran d'appel défilant et réorganisé, durée mise en valeur, commandes conservées.
+- Écouteurs : maintien long du bouton média/play/pause n'entraîne plus le mode urgence, certains modèles s'éteignant sur ce geste. Le simple appui garde la commande média et le double appui ouvre Senshin. Volume + du téléphone reste le geste d'urgence physique.
+- Test vocal : annonce automatique à sens unique ; aucune réponse vocale pendant l'appel n'est reconnue. Un appel vers sa propre messagerie ne valide pas l'audibilité de l'annonce.
+- Version 1.7.0 / versionCode 38. CI et tests sur POCO X7 Pro/HyperOS encore requis.
+
 ## Version 1.5.0 — socle assistant personnel
 
 ### Fonctions ajoutées
