@@ -32,6 +32,7 @@ class HeadsetButtonService : Service() {
         private const val CHANNEL_ID = "senshin_headset_controls"
         private const val NOTIFICATION_ID = 2711
         private const val DOUBLE_TAP_WINDOW_MS = 500L
+        private const val HEADSET_EMERGENCY_HOLD_MS = 3_000L
 
         fun start(context: Context) {
             ContextCompat.startForegroundService(
@@ -112,7 +113,8 @@ class HeadsetButtonService : Service() {
                         return true
                     }
                     KeyEvent.KEYCODE_MEDIA_NEXT -> {
-                        openSenshin("double appui Bluetooth")
+                        // Some earbuds emit MEDIA_NEXT when their multifunction
+                        // button is held. Defer the single action until release.
                         return true
                     }
                     KeyEvent.KEYCODE_HEADSETHOOK,
@@ -172,7 +174,8 @@ class HeadsetButtonService : Service() {
         keyCode == KeyEvent.KEYCODE_HEADSETHOOK ||
             keyCode == KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE ||
             keyCode == KeyEvent.KEYCODE_MEDIA_PAUSE ||
-            keyCode == KeyEvent.KEYCODE_MEDIA_PLAY
+            keyCode == KeyEvent.KEYCODE_MEDIA_PLAY ||
+            keyCode == KeyEvent.KEYCODE_MEDIA_NEXT
 
     private fun beginEmergencyHold(event: KeyEvent) {
         cancelEmergencyHold()
@@ -183,25 +186,38 @@ class HeadsetButtonService : Service() {
             if (headsetHoldDownTime == downTime && !emergencyHoldTriggered) {
                 emergencyHoldTriggered = true
                 cancelPendingSingleTap()
-                Log.w(TAG, "Maintien du bouton pause des écouteurs pendant cinq secondes détecté.")
-                Log.i(TAG, "Maintien long du bouton média ignoré : aucun déclenchement d'urgence sur les écouteurs.")
+                cancelPendingSingleTap()
+                Log.w(TAG, "Maintien de trois secondes du bouton pause/piste des écouteurs détecté.")
+                EmergencySupport.triggerSilentEmergency(
+                    this@HeadsetButtonService,
+                    "maintien trois secondes du bouton pause des écouteurs"
+                )
             }
         }
         pendingEmergencyHold = trigger
-        handler.postDelayed(trigger, 5_000L)
+        val elapsed = (android.os.SystemClock.uptimeMillis() - downTime).coerceAtLeast(0L)
+        handler.postDelayed(trigger, (HEADSET_EMERGENCY_HOLD_MS - elapsed).coerceAtLeast(0L))
     }
 
     private fun finishEmergencyHold(event: KeyEvent) {
         val heldFor = (event.eventTime - event.downTime).coerceAtLeast(0L)
         val wasAlreadyTriggered = emergencyHoldTriggered
-        if (heldFor >= 5_000L && !wasAlreadyTriggered) {
+        if (heldFor >= HEADSET_EMERGENCY_HOLD_MS && !wasAlreadyTriggered) {
             emergencyHoldTriggered = true
             cancelPendingSingleTap()
-            Log.i(TAG, "Maintien long du bouton média ignoré : aucun déclenchement d'urgence sur les écouteurs.")
+            Log.w(TAG, "Maintien de trois secondes détecté à la libération du bouton écouteur.")
+            EmergencySupport.triggerSilentEmergency(
+                this,
+                "maintien trois secondes du bouton pause des écouteurs"
+            )
         } else if (!wasAlreadyTriggered) {
-            // A short tap is forwarded only on release. Two releases within 500 ms
-            // still open Senshin, while a long hold is consumed by emergency mode.
-            registerPlayPauseTap(event.keyCode)
+            // A normal short press keeps media control; a single next-track key
+            // retains its previous shortcut to open Senshinia.
+            if (event.keyCode == KeyEvent.KEYCODE_MEDIA_NEXT) {
+                openSenshin("appui sur piste suivante des écouteurs")
+            } else {
+                registerPlayPauseTap(event.keyCode)
+            }
         }
         cancelEmergencyHold()
     }
