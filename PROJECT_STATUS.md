@@ -16,11 +16,20 @@ Dernière mise à jour : 22 décembre 2026
 - Variante de test : `fr.senshin.ia.preview`
 - CI : workflow `.github/workflows/android.yml`, déclenché sur chaque push à `android-native`.
 
+## Derniers retours matériels — 22 décembre 2026
+
+- Écouteurs : **double-clic fonctionnel ; maintien de deux secondes pour le test d'urgence non fonctionnel selon le dernier essai utilisateur**.
+- Le diagnostic déjà présent dans Paramètres > Urgences doit être lu après un essai du maintien : il faut récupérer le texte exact du dernier événement Bluetooth.
+- Si le diagnostic montre `KeyEvent ... DOWN` et `UP` avec une durée proche de 2 000 ms, corriger la logique de mesure/routage. S'il ne montre que `onPause()`, `onPlay()` ou `onSkipToNext()` sans durée, Android/le firmware ne fournit pas actuellement l'information nécessaire à ce chemin.
+- Le double-clic et le maintien long sont deux parcours distincts ; le succès du double-clic ne valide pas le maintien.
+- Mot de réveil « Senshin » : dernier retour utilisateur négatif ; reprendre ce chantier séparément. Ne pas le déclarer fiable.
+- **Sécurité :** avant un essai physique, armer le test ponctuel vers un numéro personnel et vérifier vocalement qu'il est actif. Sans test armé, le geste lance le scénario d'urgence réel. Ne jamais tester avec le 17 ou le 114.
+
 ## Téléphone
 - `SenshinDialerActivity` est le composeur natif Android et accepte ACTION_DIAL avec ou sans numéro initial.
 - `SenshinInCallService` et `SenshinCallActivity` gèrent l'interface d'appel entrant/en cours : répondre, refuser, raccrocher, muet, haut-parleur, Bluetooth lorsqu'il est disponible, pause, durée et DTMF. Une notification persistante affiche le contact et le chronomètre, ouvre directement l'écran d'appel, et propose haut-parleur / micro / raccrocher. Elle est republiée lorsqu'elle est supprimée pendant un appel actif.
 - Onglet `Rondes` : état actif/arrêté, horaires enregistrés, fréquence, prochaine alerte, activation et arrêt manuels. Valeurs initiales sur une nouvelle installation : 08:00–20:00, toutes les 60 minutes. Le planning ne redémarre pas seul le lendemain.
-- Le maintien long du bouton média des écouteurs ne déclenche plus l'urgence. Volume + du téléphone reste le geste physique de test.
+- Le code 1.7.7 tente le maintien de deux secondes sur pause/multifonction via des KeyEvent bruts. **Retour matériel utilisateur du 22/12/2026 : le maintien ne déclenche toujours pas le test d'urgence ; le double-clic fonctionne.** Ne pas considérer le geste casque comme fiable tant que le diagnostic brut n'a pas confirmé la réception DOWN/UP avec durée.
 - Le nom du correspondant est résolu via ContactsContract PhoneLookup ; le numéro s'affiche dessous.
 - Le composeur donne accès à la recherche et la sélection de contacts par nom et numéro.
 - L'utilisateur doit accorder le rôle Android ROLE_DIALER pour que Senshinia remplace l'écran Téléphone système.
