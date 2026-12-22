@@ -313,3 +313,12 @@ Cette directive vaut pour toutes les futures conversations et sessions de dével
 - La notification dépend de POST_NOTIFICATIONS ; le test appareil POCO X7 Pro / HyperOS reste obligatoire.
 - L'écran d'appel existant conserve mute, haut-parleur, pause/reprise et clavier DTMF. La durée était déjà visible dans l'écran et l'est maintenant aussi dans la notification.
 - Version 1.6.0 / versionCode 36 ; vérifier le build CI avant diffusion.
+
+
+## État de reprise — version 1.7.1
+- Version cible : 1.7.1 / versionCode 39 ; branche de travail `android-native` uniquement.
+- L'écran Rondes corrige l'interpolation Kotlin et doit désormais afficher la plage réelle `HH:mm → HH:mm`. Les horaires nocturnes 20:00–08:00 doivent s'arrêter à 08:00 ; la prochaine journée ne démarre pas automatiquement.
+- Les demandes « qui est ton créateur ? » et « présente-toi / qui es-tu / à quoi tu sers ? » ont des réponses explicites. Le créateur est présenté comme Cesar Talino.
+- Le service d'accessibilité observe Volume + et les boutons Piste suivante/précédente des appareils externes si Android les transmet ; Pause/Alimentation restent exclus. Il ne bloque pas les commandes physiques.
+- Limite : si le firmware transforme la pression longue en un simple événement ponctuel avant cinq secondes, Android ne fournit pas la durée réelle à Senshinia. Obtenir la marque et le modèle exacts des écouteurs pour décider d'un mapping fiable.
+- Vérifier le build CI, contrôler l'APK, puis tester le planning et les raccourcis sur le POCO X7 Pro. Les tests d'appel/SMS physiques doivent viser uniquement un numéro personnel.
