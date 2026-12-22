@@ -1,4 +1,4 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="senshin_emergency_accessibility_description">Détecte un maintien de Volume + ou, sur un appareil externe compatible, de Piste suivante/précédente pendant cinq secondes pour déclencher le mode urgence Senshinia. Les commandes pause et alimentation des écouteurs sont exclues. Les touches conservent leur comportement normal.</string>
+    <string name="senshin_emergency_accessibility_description">Détecte un maintien de Volume + du téléphone pendant cinq secondes pour déclencher le mode urgence Senshinia. Le bouton pause des écouteurs utilise le service Bluetooth Senshinia, avec un maintien de trois secondes si Android transmet l'événement. Le bouton d'alimentation des écouteurs est exclu.</string>
 </resources>
