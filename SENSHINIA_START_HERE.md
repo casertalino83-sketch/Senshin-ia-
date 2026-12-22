@@ -32,7 +32,7 @@ Au début de chaque fichier source important modifié, conserver un court commen
 
 - Dépôt : `casertalino83-sketch/Senshin-ia-`.
 - Branche de travail : `android-native` uniquement ; ne jamais modifier `main`.
-- Version de travail : **1.7.8**, `versionCode 46`, code livré au commit `c10e973b21ac726f0be8e3bbfbe61a19e6645caf` ; dernier HEAD de reprise `49cb1d591f9e8caf9f8c4f318089d2fce8ca168d` (documentation CI).
+- Version de travail : **1.7.8**, `versionCode 46`, code livré au commit `c10e973b21ac726f0be8e3bbfbe61a19e6645caf`. Avant toute nouvelle modification, relire le HEAD actuel de `android-native`.
 - Version précédente compilée et testée en CI : **1.7.7**, run #324, succès pour le commit de code `2d3eebd26d7f95c5e274d5e40e306997b907e0e7`. Les essais physiques sont distincts.
 - Dernier retour matériel avant le correctif : le double-clic casque fonctionne ; le maintien de deux secondes pour le test d'urgence ne fonctionne pas. Le mot de réveil est souvent transcrit « une Chine » ou « une scène » et n'active pas l'assistant.
 

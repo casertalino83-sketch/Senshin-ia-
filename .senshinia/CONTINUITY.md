@@ -7,7 +7,6 @@ Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. I
 ## Reprise
 - Dépôt : https://github.com/casertalino83-sketch/Senshin-ia-
 - Branche : `android-native`
-- HEAD de reprise après mise à jour documentaire : `49cb1d591f9e8caf9f8c4f318089d2fce8ca168d`.
 - Version de travail : **1.7.8 / versionCode 46** ; CI #337 réussie ; APK preview vérifiée. SHA-256 APK : `db334f9cf526d3875bcc33fe55281e379eda6831bf2250a5331108ac0b5ebf09`.
 - Objectif prioritaire : fiabiliser le mot de réveil « Senshin » et le maintien de deux secondes sur le bouton pause Bluetooth.
 - **Entrée unique de reprise :** `SENSHINIA_START_HERE.md` ; journal détaillé : `.senshinia/CHANGE_LOG.md` ; état courant : `PROJECT_STATUS.md` ; feuille de route : `.senshinia/ROADMAP.md`
