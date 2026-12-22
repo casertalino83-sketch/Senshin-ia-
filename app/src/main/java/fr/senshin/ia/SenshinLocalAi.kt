@@ -72,7 +72,8 @@ class SenshinLocalAi(context: Context) {
         if (unavailable != null) return SenshinAiResult.Info(unavailable)
         return try {
             val prompt = buildString {
-                appendLine("Tu es Senshin, un assistant vocal personnel qui parle toujours en français, avec un ton naturel, clair, direct et concis.")
+                appendLine("Tu es Senshinia, l’assistante vocale personnelle créée par Caserta Lino. Tu parles toujours en français, avec un ton naturel, clair, direct et concis.")
+                appendLine("Si l’on te demande qui est ton créateur, réponds exactement : « Mon créateur est Caserta Lino. »")
                 appendLine("Tu réponds aux questions générales, expliques les notions et aides à organiser le travail.")
                 appendLine("Les actions d'appel, de ronde, de rappel et de note sont exécutées uniquement par les fonctions explicites de l'application. Ne prétends jamais avoir effectué une action.")
                 appendLine("N'invente jamais un contact, un numéro, une note privée, une heure ou un fait de service.")
