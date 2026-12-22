@@ -2,7 +2,7 @@
 
 ## Version
 
-- Version de travail : **1.5.8**
+- Version de travail : **1.5.9**
 - Application de test : `fr.senshin.ia.preview`
 - Nom affiché sous l'icône : **Senshinia**
 - Application de diffusion : `fr.senshin.ia`
@@ -30,7 +30,7 @@ La variante de test conserve le même identifiant et la même clé de signature 
 - Mode urgence vocal « active le mode urgence » avec tentative d'appel direct au 17 via TelecomManager, sans confirmation vocale.
 - Déclenchement silencieux par maintien de 5 secondes du bouton pause des écouteurs ou de Volume + du téléphone via un service d'accessibilité facultatif.
 - Trois contacts d'urgence et un contact de test configurables dans les paramètres ; numéros chiffrés localement. Le mode silencieux envoie aussi un SMS au 114.
-- Mode test physique 1.5.8 : demande vocale explicite, choix du destinataire, un seul maintien de cinq secondes, armement en mémoire pendant 60 secondes maximum. Le test disparaît après son utilisation, redémarrage, fermeture du processus ou mise à jour ; il ne se réarme jamais seul.
+- Mode test physique 1.5.9 : les formulations « test appel d'urgence » et « fais un test d'appel d'urgence » ouvrent directement le choix du destinataire. Le destinataire peut être un contact du répertoire ou tout numéro dicté, y compris le numéro du téléphone. Un seul maintien de cinq secondes consomme le test ; il reste armé en mémoire jusqu'à ce geste, une annulation ou l'arrêt du processus. Rien n'est persisté ni réarmé après redémarrage/mise à jour.
 
 ## Mode réveil vocal local
 
