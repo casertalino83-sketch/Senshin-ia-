@@ -511,3 +511,12 @@ Le dépôt GitHub est public. Ce journal n'est pas secret et ne doit contenir au
 - Le seuil de deux secondes ne sert que si Android expose un ACTION_DOWN/ACTION_UP avec une durée fiable. Un callback piste suivante isolé ne permet pas de savoir combien de temps le bouton a été maintenu.
 - Le micro reste celui de l'appel téléphonique Android ; aucune capture audio indépendante ni garantie de transmission des sons ambiants n'est ajoutée. Confirmer avec un appel de test vers un numéro personnel, jamais vers les secours.
 - Version cible 1.7.3 / versionCode 41 ; build CI et test POCO X7 Pro/écouteurs nécessaires.
+
+
+## Version 1.7.4 — limite Android du TTS vers le 17
+- Découverte / contrainte documentée : pour les appels d'urgence, Android utilise toujours l'application Téléphone préchargée, même si Senshinia est le composeur par défaut. Senshinia ne reçoit donc pas nécessairement son InCallService pour le 17 et ne peut pas garantir l'injection TTS ni contrôler le micro du composeur système.
+- `EmergencySupport.trigger` n'enfile plus le message de Senshinia comme annonce supposément diffusée dans le 17. La notification dit maintenant clairement que l'appel est demandé par Android, mais que Senshinia ne garantit ni l'annonce ni le micro ; l'utilisateur doit parler directement à l'opérateur si possible.
+- La préécoute du script reste locale et précise qu'aucun appel/SMS n'est lancé ni qu'aucune diffusion au 17 n'est garantie.
+- Le script demande explicitement de dépêcher immédiatement une équipe sur place ; le SMS d'urgence au 114 reprend aussi la demande de déplacement immédiat.
+- Pour les appels personnels de test, SenshiniaInCallService conserve l'annonce TTS avec haut-parleur et micro démuté, si l'application est le téléphone par défaut et si Android lui transmet l'appel.
+- Version cible : 1.7.4 / versionCode 42 ; build CI à vérifier.
