@@ -3,9 +3,17 @@
 Statut : feuille de route vivante ; distinguer les fonctions codées, compilées, testées et validées sur appareil.
 Date : 22 décembre 2026.
 Branche Android native : `android-native`.
-Version de travail : 1.8.3 / versionCode 51 ; correctif VoiceInteractionService et flux Notifications, CI #50976233735 réussie ; essais matériels encore requis.
+Version de travail : 1.8.4 / versionCode 52 ; rondes, téléphone, TTS haut-parleur, rapport crash ; CI #50986397056 réussie ; essais matériels encore requis.
 
 Cette feuille de route privilégie l'assistant mains libres, une interface minimaliste et des fonctions qui apportent une utilité quotidienne réelle. Elle n'autorise pas à elle seule l'implémentation des nouvelles fonctions : discuter et valider le périmètre avec l'utilisateur d'abord.
+
+## Correctifs 1.8.4 — implémentés, validations matérielles en attente
+- Préavis de ronde en presets 0/5/10/15/20/25/30/45/60, inférieur à l'intervalle réel ; une ronde unique dans X minutes n'affecte pas le planning répétitif.
+- Sélection Mamie pour un test physique via configuration chiffrée ou contacts ; test uniquement sur numéro personnel, avec rôle Téléphone Senshinia vérifié.
+- UI d'appel entrant CallStyle prioritaire, plein écran et onBringToForeground.
+- Annonce TTS attend confirmation de l'endpoint haut-parleur ; sinon elle est annulée. La captation acoustique par micro reste un test matériel ; pas d'injection numérique dans l'uplink via API publique tierce.
+- Rapport local partageable du dernier crash JVM Senshinia ; les crashs ChatGPT restent hors de portée.
+- CI #50986397056 réussie ; APK 1.8.4 extraite et vérifiée. Restent tests POCO/HyperOS et retour du contact destinataire.
 
 
 

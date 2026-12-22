@@ -32,11 +32,19 @@ Au début de chaque fichier source important modifié, conserver un court commen
 
 - Dépôt : `casertalino83-sketch/Senshin-ia-`.
 - Branche : `android-native` uniquement ; ne jamais modifier `main`.
-- Version actuelle : **1.8.3**, `versionCode 51` ; commit code `c13d6ace0e4bf8f764129c5b923bd0f4f4f5088d` ; CI #50976233735 réussie.
-- APK preview : 53 970 914 octets ; SHA-256 `4f98a104761dfb00e61c06d2fad71136231e67d94af77748d5a25f453fcad2e9` ; artefact ZIP `17512584221`, SHA-256 `9e012aaeca388c4921fddfa9c39da143ab2beea64e06ac16de21621efc203378`.
-- Run CI : https://github.com/casertalino83-sketch/Senshin-ia-/actions/runs/50976233735
+- Version actuelle : **1.8.4**, `versionCode 52` ; commit code `fd949ee0b3e99e8e16f6198193733b4a51cfbb57` ; CI #50986397056 réussie.
+- APK preview : 53 987 350 octets ; SHA-256 `e227935ac8c5fc216d766d39517c84629b0e0821fa4e78672f189e3c831e4ff3` ; ZIP artifact `17516777148`, 26 556 894 octets ; SHA-256 `ba8119054c1a87f3aaf26361711363afdf1db8cf618ac8a70a60bcbb7147e046`.
+- Run CI : https://github.com/casertalino83-sketch/Senshin-ia-/actions/runs/50986397056
 
 ### Diagnostic assistant Android — version 1.8.3
+### Correctifs 1.8.4 — à tester sur POCO X7 Pro
+- L'écran Rondes propose les avances 0/5/10/15/20/25/30/45/60 min ; le préavis doit rester inférieur à l'intervalle et la vraie cadence reste inchangée. À 45 minutes d'intervalle, le préavis maximal possible est 30 minutes.
+- « Fais une ronde dans deux minutes » crée un seul rappel ponctuel et ne touche pas aux rondes répétitives.
+- Le formulaire d'urgence comprend le numéro de grand-mère ; les noms Mamie/Mémé/Grand-mère sont résolus. Senshinia doit être l'application Téléphone par défaut pour armer un test physique ou lancer le test d'annonce.
+- Appels entrants : canal CallStyle haute priorité et intention plein écran ; l'activité d'appel est présentée par Telecom (onBringToForeground) avec notification en secours. Android peut remplacer Senshinia par son téléphone préinstallé si ROLE_DIALER n'est pas valide ou si l'InCallService ne remplit pas ses exigences.
+- Annonce TTS : attend la confirmation de la route haut-parleur. Cela ne prouve pas que le destinataire entend le message ; le test physique est obligatoire. L'API Android tierce ne peut pas injecter directement un flux audio dans l'uplink de l'appel.
+- Rapport local des plantages non interceptés Senshinia disponible dans Paramètres > Stabilité. Ce rapport ne concerne pas ChatGPT.
+
 - La capture utilisateur confirme que Senshinia apparaît comme application d'assistant numérique, mais le mot de réveil échoue au moment d'ouvrir l'assistant.
 - Cause identifiée dans le dépôt : `voice_interaction_service.xml` omettait `android:recognitionService`. AOSP exige cet attribut ; sans lui, Android peut réinitialiser l'assistant courant. La correction ajoute `SenshinRecognitionService` et son relais vers le moteur vocal externe configuré.
 - Le réveil attend maintenant le signal réel `VoiceInteractionService.onReady()` pendant un maximum de huit secondes ; il ne confond plus un service en cours de rattachement avec une absence de rôle.

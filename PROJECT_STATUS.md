@@ -1,6 +1,6 @@
 # Senshinia — état du projet
 
-Dernière mise à jour : 22 décembre 2026 — chantier 1.8.3
+Dernière mise à jour : 22 décembre 2026 — chantier 1.8.4
 
 ## Source de vérité
 - Dépôt : https://github.com/casertalino83-sketch/Senshin-ia-
@@ -10,18 +10,32 @@ Dernière mise à jour : 22 décembre 2026 — chantier 1.8.3
 - Après chaque changement : lancer le workflow Android, lire les journaux, corriger tout échec, vérifier l'APK et actualiser ce fichier ainsi que le README.
 
 ## Dernière version livrée
-- Version de travail : **1.8.3** (versionCode 51) ; métadonnées Assistant Android corrigées et alertes audibles routées sur le flux Notifications.
+- Version de travail : **1.8.4** (versionCode 52) ; préavis de ronde réglable, rappel ponctuel de ronde, destinataire Mamie pour test, appels entrants priorisés, annonce vocale après confirmation du haut-parleur et diagnostic local des plantages Senshinia.
+- Build preview 1.8.4 : CI #50986397056 réussie ; commit de code `fd949ee0b3e99e8e16f6198193733b4a51cfbb57` ; APK 53 987 350 octets ; SHA-256 `e227935ac8c5fc216d766d39517c84629b0e0821fa4e78672f189e3c831e4ff3`.
+- Artefact ZIP `17516777148`, 26 556 894 octets ; SHA-256 `ba8119054c1a87f3aaf26361711363afdf1db8cf618ac8a70a60bcbb7147e046`.
+- Run CI : https://github.com/casertalino83-sketch/Senshin-ia-/actions/runs/50986397056
 - Build preview 1.8.3 : CI #50976233735 réussie ; commit de code `c13d6ace0e4bf8f764129c5b923bd0f4f4f5088d` ; APK 53 970 914 octets ; SHA-256 `4f98a104761dfb00e61c06d2fad71136231e67d94af77748d5a25f453fcad2e9`.
 - Artefact ZIP `17512584221`, 26 535 054 octets ; SHA-256 `9e012aaeca388c4921fddfa9c39da143ab2beea64e06ac16de21621efc203378`.
 - Run CI : https://github.com/casertalino83-sketch/Senshin-ia-/actions/runs/50976233735
-- Dernière version preview compilée et vérifiée : **1.8.2** ; workflow CI #347 réussi le 22 décembre 2026.
+- Historique précédent : version preview 1.8.3, CI #50976233735 réussie.
 - APK preview : 53 970 385 octets ; SHA-256 `cb2c6b77d1390c578ff1c034342844c68f609aec38efdf6e6b20ad846899092e` ; archive et manifeste vérifiés.
 - Artefact ZIP CI : 26 527 574 octets ; SHA-256 `81f64c47a6d09314e56645b6f84509ba6f9143e3a895b10ee0772d88ec78986b` ; ID `17510201986`.
-- `versionCode` : **50**
+- `versionCode` : **52**
 - Variante de test : `fr.senshin.ia.preview`
 - CI : workflow `.github/workflows/android.yml`, déclenché sur chaque push à `android-native`.
 
 ## Correctifs 1.8.3 — à vérifier sur POCO X7 Pro
+## Correctifs 1.8.4 — compilation réussie, validations POCO encore requises
+
+- **Rondes :** préavis en presets 0/5/10/15/20/25/30/45/60 min, borné à moins que l'intervalle réel. Le calcul du déclenchement reste heure cible moins préavis ; l'intervalle des rondes ne bouge pas. Changer le préavis alors que le planning est actif reprogramme la prochaine alarme. Le dernier rappel de plage conserve son préavis.
+- **Ronde ponctuelle :** une phrase « fais une ronde dans X minutes » crée un unique rappel OneShotReminderReceiver et ne touche pas au planning répétitif.
+- **Test d'urgence :** EmergencyContactsConfig comprend grand-mère ; le test vocal résout Mamie/Mémé/Grand-mère. Armement du test physique et appel test vocal refusés si Senshinia ne détient pas ROLE_DIALER ; si ce rôle est perdu, le test n'appelle pas depuis un composeur externe.
+- **Téléphone entrant :** canal haute importance distinct, CallStyle et intention plein écran ; l'activité ne se lance plus arbitrairement depuis onCallAdded en arrière-plan, elle répond à onBringToForeground et la notification sert de repli.
+- **Annonce TTS :** l'appel attend le changement effectif vers l'endpoint haut-parleur (API 34+) ou l'état CallAudioState (API antérieur) avant le TTS. Si la route n'est pas confirmée sous quatre secondes, le message n'est pas lu. Le routage haut-parleur ne garantit pas que le correspondant entendra l'annonce : le son peut devoir être capté acoustiquement par le microphone et Android ne donne pas aux applications tierces le droit de capturer le flux montant numérique.
+- **Stabilité :** nouveau SenshiniaApplication écrit un rapport privé et expurgé du dernier plantage non intercepté ; SenshinCrashDiagnosticsCard peut le partager. Cela ne capture pas les plantages ChatGPT, ANR ou crash natifs.
+- **Build :** CI #50986397056 réussie ; APK 53 987 350 octets et SHA-256 documenté. Artefact ZIP testé, manifeste Android présent ; classes SenshinInCallService, SenshinCallActivity, SenshinCrashDiagnosticsCard, SenshiniaApplication, CallEndpoint, RoundAlarmReceiver et OneShotReminderReceiver retrouvées dans les DEX.
+- **Tests matériels obligatoires :** confirmer rôle Téléphone après mise à jour preview, appel entrant de Mamie, sortie haut-parleur entendue par Mamie, test physique Volume + uniquement avec destinataire personnel armé ; confirmer son des rappels média bas / Notifications haut. CI ne simule pas opérateur, micro, routage audio ou HyperOS.
+
 
 - Diagnostic du blocage après sélection de Senshinia comme assistant : `voice_interaction_service.xml` ne déclarait pas `android:recognitionService`. La documentation AOSP indique que cet attribut est obligatoire et que son absence peut amener Android à réinitialiser l'assistant actif. Ajout de `SenshinRecognitionService`, déclaré dans le manifeste avec `BIND_SPEECH_RECOGNITION` et ses métadonnées XML.
 - `SenshinRecognitionService` relaie les requêtes vers le moteur vocal système externe configuré, sans boucle vers lui-même.

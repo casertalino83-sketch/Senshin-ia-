@@ -17,6 +17,43 @@ Ce journal est la trace de référence des modifications techniques. Après chaq
 Le dépôt GitHub est public. Ce journal n'est pas secret et ne doit contenir aucune clé, mot de passe, numéro personnel, note opérationnelle réelle ni donnée sensible. Il est hors du source-set Android et n'est pas embarqué dans l'APK.
 
 
+## Version 1.8.4 — rondes, appels entrants, annonce sur haut-parleur et stabilité (22 décembre 2026)
+
+### Demande utilisateur
+- Préavis individuel réglable pour chaque ronde sans décaler l'intervalle (exemple : ronde toutes les 45 min, alerte cinq minutes avant).
+- Rappel de ronde unique, par exemple « fais une ronde dans deux minutes », distinct d'un planning répétitif.
+- Résoudre les appels entrants qui reviennent à l'application Téléphone Android plutôt qu'à Senshinia.
+- Le contact distant n'entend pas l'annonce TTS d'un appel de test ; l'annonce est audible uniquement dans l'écouteur local.
+- Les fermetures de Senshinia doivent laisser un rapport exploitable ; distinguer les plantages de ChatGPT, application tierce.
+
+### Modifications code
+- MainActivity.kt : choix d'avance 0/5/10/15/20/25/30/45/60 ; préavis inférieur à l'intervalle et ≤60. Le temps cible de ronde reste inchangé. Le réglage reprogramme l'alarme suivante si le planning est actif. Une modification vocale de l'intervalle renormalise l'avance sur le preset autorisé le plus élevé inférieur à la nouvelle fréquence.
+- MainActivity.kt : « fais une ronde dans X minutes » crée un unique OneShotReminderReceiver et ne remplace pas le planning répétitif.
+- EmergencySupport.kt : ajout de grandmotherName/grandmotherPhone dans le stockage chiffré local ; test vocal peut choisir Mamie/Mémé/Grand-mère. Armement du test physique et appel test vocal refusés si Senshinia ne détient pas ROLE_DIALER.
+- PhoneCallSupport.kt : canal d'appel entrant HIGH, notification CallStyle et setFullScreenIntent ; retrait du lancement Activity arbitraire depuis onCallAdded en arrière-plan ; ouverture de l'écran d'appel via onBringToForeground.
+- PhoneCallSupport.kt : pour l'annonce de test, demande un endpoint haut-parleur. API34+ : requestCallEndpointChange et attente de onCallEndpointChanged ; API antérieure : setAudioRoute(SPEAKER) et attente de onCallAudioStateChanged. Timeout 4 secondes, aucun message TTS lu si Android ne confirme pas le haut-parleur.
+- SenshinCrashDiagnostics.kt : nouveau SenshiniaApplication enregistre localement le dernier plantage JVM non intercepté, expurge les numéros français reconnaissables, délègue au gestionnaire Android normal ; SenshinCrashDiagnosticsCard permet le partage manuel. Ne capte pas les crashs d'autres apps, ANR ou crash natifs.
+- AndroidManifest.xml : USE_FULL_SCREEN_INTENT et application class SenshiniaApplication.
+- app/build.gradle.kts : versionCode 52, versionName 1.8.4.
+
+### Vérification build et APK
+- Deux premières tentatives CI ont échoué sur des références de formatage de date puis BuildConfig dans le nouvel utilitaire crash ; corrigées avant le build réussi.
+- Build final CI #50986397056, commit de code fd949ee0b3e99e8e16f6198193733b4a51cfbb57, succès.
+- APK preview : 53 987 350 octets ; SHA-256 e227935ac8c5fc216d766d39517c84629b0e0821fa4e78672f189e3c831e4ff3.
+- Artefact ZIP 17516777148, 26 556 894 octets ; SHA-256 ba8119054c1a87f3aaf26361711363afdf1db8cf618ac8a70a60bcbb7147e046.
+- unzip -t valide ; manifeste Android présent ; DEX contient SenshinCallActivity, SenshinInCallService, SenshinCrashDiagnosticsCard, SenshiniaApplication, CallEndpoint, RoundAlarmReceiver et OneShotReminderReceiver.
+- Release signée ignorée faute de secrets privés de production.
+
+### Limites et essais obligatoires
+- Android retire ou bascule ROLE_DIALER s'il estime que l'app ne remplit plus ses exigences. Après l'installation de la variante .preview, vérifier Paramètres Android > Applications par défaut > Téléphone : choisir explicitement Senshinia preview. Le rôle n'est pas validé par le seul libellé de l'écran d'app.
+- Appel entrant de Mamie à tester sur POCO X7 Pro ; vérifier UI Senshinia et bouton répondre/refuser. Le plein écran dépend aussi de USE_FULL_SCREEN_INTENT, des réglages et de la version Android/HyperOS.
+- L'annonce TTS sur haut-parleur n'est pas une injection numérique dans l'uplink. Les APIs Android VOICE_CALL / VOICE_UPLINK exigent CAPTURE_AUDIO_OUTPUT, permission réservée aux composants système. L'audio TTS sur le haut-parleur peut être capté par le micro acoustiquement, mais suppression d'écho/constructeur peuvent l'empêcher. Le destinataire doit confirmer ce qu'il entend.
+- Test physique uniquement en armant un numéro personnel hors numéros d'urgence ; le maintien Volume + sans test armé déclenche la vraie urgence.
+- Vérifier le planning 45 min / préavis 5 min, la sélection 30 min maxi si intervalle 45, et un rappel ponctuel dans 2 min.
+- Vérifier Média bas / Notifications haut pour les alertes Senshinia.
+- En cas de fermeture Senshinia, partager le rapport depuis Paramètres > Stabilité. Pour un plantage ChatGPT, recueillir séparément le rapport de l'application ChatGPT ou un log Android ; Senshinia ne peut pas inspecter son processus.
+
+
 ## Version 1.8.3 — déclaration complète de l'assistant Android et son Notifications (22 décembre 2026)
 
 ### Demande et diagnostic
