@@ -7,7 +7,6 @@ import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
-import android.app.role.RoleManager
 import android.app.PendingIntent
 import android.content.ComponentName
 import android.content.Context
@@ -140,23 +139,8 @@ internal object EmergencySupport {
         return true
     }
 
-    fun isDefaultDialerApp(context: Context): Boolean = try {
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-            context.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_DIALER) == true
-        } else {
-            context.getSystemService(TelecomManager::class.java)?.defaultDialerPackage == context.packageName
-        }
-    } catch (error: Exception) {
-        Log.w(TAG, "Impossible de vérifier le rôle Téléphone par défaut.", error)
-        false
-    }
-
     @Synchronized
     fun armOneShotPhysicalTest(context: Context, number: String, label: String): Boolean {
-        if (!isDefaultDialerApp(context)) {
-            notify(context, "Test impossible à armer", "Senshinia n'est plus l'application Téléphone par défaut. Réactive ce rôle dans Paramètres > Téléphone avant de préparer le test.")
-            return false
-        }
         val safeNumber = cleanNumber(number)
         if (safeNumber.filter(Char::isDigit).length < 6 || safeNumber in emergencyNumbers) {
             notify(context, "Test refusé", "Choisis un numéro personnel valide, différent du 15, 17, 18, 112 et des autres numéros d'urgence.")
@@ -235,16 +219,11 @@ internal object EmergencySupport {
     }
 
     fun testCall(context: Context): Boolean {
-        if (!isDefaultDialerApp(context)) {
-            notify(context, "Test vocal impossible", "Senshinia doit être l'application Téléphone par défaut pour gérer l'appel et préparer la sortie audio. Réactive ce rôle, puis recommence le test.")
-            return false
-        }
         val number = cleanNumber(loadConfig(context).testPhone)
         if (number.isBlank() || number in emergencyNumbers) {
             notify(context, "Contact de test manquant", "Enregistre un numéro de test personnel, différent des numéros de secours.")
             return false
         }
-        queueAnnouncement(context, number, "TEST TECHNIQUE SENSHINIA. Ceci est un appel de vérification du message vocal automatique. Aucune urgence réelle. Ce message est une annonce automatique à sens unique ; aucune réponse vocale n'est attendue.")
         return placeCall(context, number)
     }
 
@@ -258,10 +237,6 @@ internal object EmergencySupport {
     fun triggerSilentEmergency(context: Context, source: String) {
         val test = consumeOneShotPhysicalTest()
         if (test != null) {
-            if (!isDefaultDialerApp(context)) {
-                notify(context, "Test annulé", "Le rôle Téléphone par défaut a été retiré. Aucun appel de test n'a été lancé. Réactive Senshinia comme téléphone par défaut puis prépare un nouveau test.")
-                return
-            }
             SenshinDeviceActions.pauseAllActiveMedia(context)
             lastPhysicalTestHandledAt = System.currentTimeMillis()
             val smsSent = sendSms(
@@ -269,17 +244,12 @@ internal object EmergencySupport {
                 test.number,
                 "TEST SENSHINIA : le geste physique suivant a été détecté : $source. Ceci est uniquement un test. Aucun secours n'a été contacté."
             )
-            queueAnnouncement(
-                context,
-                test.number,
-                "TEST TECHNIQUE SENSHINIA. Le geste physique suivant a été détecté : $source. Ceci est uniquement un test. Aucun secours n'est contacté. Ce message est une annonce automatique à sens unique ; aucune réponse vocale n'est attendue."
-            )
-            val callStarted = placeCall(context, test.number)
+            val dialerOpened = placeCall(context, test.number)
             notify(
                 context,
                 "Test physique consommé",
-                if (callStarted) "Un seul appel de test a été lancé vers ${test.label}. SMS remis à Android : $smsSent. Le mode test est maintenant désarmé."
-                else "L'appel de test vers ${test.label} n'a pas été lancé. Le mode test est maintenant désarmé. Redemande un test pour réessayer."
+                if (dialerOpened) "Un appel a été remis au téléphone Android vers ${test.label}. SMS remis à Android : $smsSent. Le mode test est maintenant désarmé."
+                else "Le téléphone n'a pas pu lancer l'appel de test vers ${test.label}. Le mode test est maintenant désarmé. Redemande un test pour réessayer."
             )
             return
         }
@@ -331,21 +301,21 @@ internal object EmergencySupport {
         SenshinDeviceActions.pauseAllActiveMedia(context)
         val config = loadConfig(context)
 
-        // Android routes emergency calls through its preloaded system dialer.
-        // Senshinia cannot guarantee that its own InCallService or TTS controls
-        // the 17 call, so do not queue an announcement that may never be played.
+        // Senshinia keeps the Assistant role but deliberately does not own ROLE_DIALER.
+        // Emergency numbers are handed to Android's preloaded dialer for explicit
+        // confirmation; ordinary contact calls still use TelecomManager.
         context.getSharedPreferences(NORMAL_PREFS, Context.MODE_PRIVATE).edit()
             .remove(PENDING_CALL_NUMBER)
             .remove(PENDING_ANNOUNCEMENT)
             .remove(PENDING_ANNOUNCEMENT_AT)
             .apply()
-        val callStarted = placeCall(context, "17")
-        sendToTrustedContactsWhenLocationAvailable(context, config, silent, callStarted)
+        val dialerOpened = placeCall(context, "17")
+        sendToTrustedContactsWhenLocationAvailable(context, config, silent, dialerOpened)
         if (silent) {
-            val callStatus = if (callStarted) {
-                "Une tentative d'appel au 17 a été lancée depuis le téléphone."
+            val callStatus = if (dialerOpened) {
+                "Le composeur Téléphone Android est préparé sur le 17 ; l'appel doit encore être validé à l'écran."
             } else {
-                "Le lancement de l'appel au 17 n'a pas été confirmé par Android."
+                "Le composeur du 17 n'a pas pu être ouvert. Ouvre le téléphone manuellement."
             }
             sendToNumberWhenLocationAvailable(
                 context,
@@ -356,15 +326,15 @@ internal object EmergencySupport {
         }
         notify(
             context,
-            if (callStarted) "Appel au 17 demandé" else "Appel au 17 à lancer manuellement",
-            if (callStarted) {
+            if (dialerOpened) "Composeur du 17 préparé" else "Composeur du 17 à ouvrir manuellement",
+            if (dialerOpened) {
                 if (silent) {
-                    "Android utilise le composeur d'urgence préinstallé pour le 17. Senshinia ne reçoit pas son signal de décroché et ne peut pas entendre le « bonjour » de l'opérateur. Aucun délai arbitraire de 10 ou 15 secondes ni annonce vocale automatique n'est utilisé. Si tu peux parler, réponds dès qu'un opérateur prend l'appel. L'envoi du SMS au 114 et aux contacts configurés est tenté séparément."
+                    "Le composeur Téléphone Android est préparé sur le 17, mais l'appel n'est pas encore parti : appuie sur Appeler. Senshinia ne peut pas lire de message dans l'appel ni confirmer le décroché."
                 } else {
-                    "Android utilise le composeur d'urgence préinstallé pour le 17. Senshinia ne reçoit pas son signal de décroché et ne peut pas détecter les paroles de l'opérateur. Aucun délai arbitraire ni message TTS automatique n'est lancé sur cet appel. Si tu peux parler, adresse-toi directement à l'opérateur dès qu'il répond. Les SMS et la localisation configurés sont traités séparément."
+                    "Le composeur Téléphone Android est préparé sur le 17, mais l'appel n'est pas encore parti : appuie sur Appeler. Senshinia ne peut pas lire de message dans l'appel ni confirmer le décroché."
                 }
             } else {
-                "Android n'a pas confirmé le lancement de l'appel au 17. Ouvre le téléphone et appelle directement le 17 ou le 112 si tu es en danger."
+                "Le composeur du 17 n'a pas pu être ouvert. Ouvre le téléphone et appelle le 17 ou le 112 si tu es en danger."
             }
         )
     }
@@ -373,7 +343,7 @@ internal object EmergencySupport {
         context: Context,
         config: EmergencyContactsConfig,
         silent: Boolean,
-        callStarted: Boolean
+        dialerOpened: Boolean
     ) {
         val numbers = listOf(config.motherPhone, config.fatherPhone, config.annaPhone)
             .map(::cleanNumber).filter { it.isNotBlank() && it !in emergencyNumbers }.distinct()
@@ -385,10 +355,10 @@ internal object EmergencySupport {
         withCurrentLocation(context) { location ->
             val position = location?.let { locationDescription(it) } ?: "Localisation GPS indisponible."
             val ability = if (silent) "ne peut pas utiliser son téléphone ni parler" else "a déclenché elle-même l'alerte et pourra vous parler si possible"
-            val callStatus = if (callStarted) {
-                "Une tentative d'appel au 17 a été lancée depuis le téléphone, sans confirmation qu'un opérateur a répondu."
+            val callStatus = if (dialerOpened) {
+                "Le composeur Téléphone Android est préparé sur le 17 ; l'appel doit encore être validé à l'écran."
             } else {
-                "Le téléphone n'a pas confirmé le lancement de l'appel au 17. Si vous recevez ce message, contactez directement les secours."
+                "Le composeur du 17 n'a pas pu être ouvert. Contactez directement les secours."
             }
             val body = "ALERTE SENSHINIA. Un mode d'urgence a été déclenché par $mode. " +
                 "La personne $ability. " + callStatus + " " + position + " Je vous recontacterai dès que possible."
@@ -536,27 +506,70 @@ internal object EmergencySupport {
     }
 
     private fun placeCall(context: Context, number: String): Boolean {
+        val clean = cleanNumber(number)
+        if (clean in emergencyNumbers) {
+            val dialIntent = Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", clean, null))
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            return try {
+                context.startActivity(dialIntent)
+                true
+            } catch (error: Exception) {
+                Log.e(TAG, "Ouverture du composeur natif pour le numéro d'urgence impossible.", error)
+                notifyEmergencyDialerAction(context, clean)
+                false
+            }
+        }
         return try {
             if (ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) != PackageManager.PERMISSION_GRANTED) {
-                notify(context, "Appel non lancé", "L'autorisation d'appel manque. Appelle directement le 17 ou le 112 si tu es en danger.")
+                notify(context, "Appel de test non lancé", "L'autorisation d'appel manque. Ouvre l'application Téléphone Android pour appeler le contact de test.")
                 return false
             }
             val telecom = context.getSystemService(TelecomManager::class.java)
                 ?: throw IllegalStateException("TelecomManager indisponible")
-            val extras = Bundle().apply {
-                putBoolean(TelecomManager.EXTRA_START_CALL_WITH_SPEAKERPHONE, true)
-            }
-            telecom.placeCall(Uri.fromParts("tel", number, null), extras)
+            // No speakerphone extra: Android and the selected phone app own audio routing.
+            telecom.placeCall(Uri.fromParts("tel", clean, null), Bundle())
             true
         } catch (error: Exception) {
-            context.getSharedPreferences(NORMAL_PREFS, Context.MODE_PRIVATE).edit()
-                .remove(PENDING_CALL_NUMBER)
-                .remove(PENDING_ANNOUNCEMENT)
-                .remove(PENDING_ANNOUNCEMENT_AT)
-                .apply()
-            Log.e(TAG, "Android a refusé le lancement de l'appel vers $number.", error)
-            notify(context, "Appel non confirmé", "Android n'a pas confirmé le lancement de l'appel. Si tu es en danger, appelle directement le 17 ou le 112.")
+            Log.e(TAG, "Android a refusé le lancement de l'appel vers le contact de test.", error)
+            notify(context, "Appel de test non confirmé", "Android n'a pas lancé l'appel. Ouvre le téléphone natif et appelle le contact de test.")
             false
+        }
+    }
+
+    private fun notifyEmergencyDialerAction(context: Context, number: String) {
+        try {
+            val manager = context.getSystemService(NotificationManager::class.java)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && manager.getNotificationChannel(CHANNEL_ID) == null) {
+                manager.createNotificationChannel(
+                    NotificationChannel(CHANNEL_ID, "Urgences Senshinia", NotificationManager.IMPORTANCE_HIGH).apply {
+                        description = "Alertes et actions d'urgence Senshinia."
+                        enableVibration(true)
+                    }
+                )
+            }
+            val openDialer = PendingIntent.getActivity(
+                context,
+                NOTIFICATION_ID + number.hashCode(),
+                Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null)).addFlags(
+                    Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
+                ),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.sym_action_call)
+                .setContentTitle("Ouvrir le téléphone pour appeler le $number")
+                .setContentText("Appuie sur cette notification pour ouvrir le composeur Android.")
+                .setCategory(NotificationCompat.CATEGORY_CALL)
+                .setPriority(NotificationCompat.PRIORITY_MAX)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setAutoCancel(true)
+                .setContentIntent(openDialer)
+                .build()
+            if (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+                manager.notify(NOTIFICATION_ID + 1, notification)
+            }
+        } catch (error: Exception) {
+            Log.e(TAG, "Notification d'ouverture du composeur impossible.", error)
         }
     }
 
@@ -622,23 +635,13 @@ internal fun EmergencySettingsCard(context: Context) {
     var headsetDiagnostics by remember { mutableStateOf(EmergencySupport.headsetEventSummary(context)) }
     var confirmTestCall by remember { mutableStateOf(false) }
     var confirmGrandmotherPhysicalTest by remember { mutableStateOf(false) }
-    var dialerRoleHeld by remember { mutableStateOf(EmergencySupport.isDefaultDialerApp(context)) }
-    val dialerRoleManager = if (Build.VERSION.SDK_INT >= 29) context.getSystemService(RoleManager::class.java) else null
-    val dialerRoleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        dialerRoleHeld = EmergencySupport.isDefaultDialerApp(context)
-        status = if (dialerRoleHeld) {
-            "Senshinia est maintenant l'application Téléphone par défaut. Tu peux préparer le test de Mamie."
-        } else {
-            "Senshinia n'a pas obtenu le rôle Téléphone. Les appels entrants et tests peuvent être repris par l'application préinstallée."
-        }
-    }
     val smsPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         status = if (granted) "Autorisation SMS accordée. Enregistre les numéros puis teste l'envoi."
         else "Android n'a pas accordé l'envoi automatique de SMS. Les appels d'urgence restent séparés, mais les SMS ne partiront pas automatiquement."
     }
     val callPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        status = if (granted) "Autorisation d'appel accordée. Vérifie aussi le rôle Téléphone par défaut avant une mission."
-        else "Autorisation d'appel refusée : Senshinia ne pourra pas lancer automatiquement le 17."
+        status = if (granted) "Autorisation d'appel accordée. Les appels ordinaires peuvent être lancés par Senshinia via le téléphone Android."
+        else "Autorisation d'appel refusée : les appels ordinaires s'ouvriront dans le téléphone Android pour être lancés manuellement. Les numéros d'urgence restent remis au composeur natif."
     }
     val locationPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
         status = if (grants.values.any { it }) {
@@ -656,7 +659,7 @@ internal fun EmergencySettingsCard(context: Context) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Text("MODE URGENCE", color = Color.White, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             Text(
-                "Enregistre les trois contacts qui recevront ta position. En urgence silencieuse, Senshinia tente aussi un SMS au 114 indiquant que tu es en danger et ne peux pas répondre, avec la position GPS si elle est disponible. L'appel au 17 est lancé séparément.",
+                "Enregistre les trois contacts qui recevront ta position. En urgence silencieuse, Senshinia tente aussi un SMS au 114 et des SMS aux proches avec la position GPS si elle est disponible. Le téléphone Android ouvre le composeur sur le 17 ; il faut toucher Appeler pour confirmer.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall
             )
@@ -691,26 +694,9 @@ internal fun EmergencySettingsCard(context: Context) {
             )
             OutlinedButton(
                 onClick = { confirmGrandmotherPhysicalTest = true },
-                enabled = grandmotherPhone.filter(Char::isDigit).length >= 6 && dialerRoleHeld,
+                enabled = grandmotherPhone.filter(Char::isDigit).length >= 6,
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Préparer un test physique vers Mamie") }
-            if (!dialerRoleHeld) {
-                OutlinedButton(
-                    onClick = {
-                        try {
-                            if (Build.VERSION.SDK_INT >= 29 && dialerRoleManager?.isRoleAvailable(RoleManager.ROLE_DIALER) == true) {
-                                dialerRoleLauncher.launch(dialerRoleManager.createRequestRoleIntent(RoleManager.ROLE_DIALER))
-                            } else {
-                                context.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                            }
-                        } catch (error: Exception) {
-                            Log.e("SenshinPhone", "Impossible de demander le rôle Téléphone.", error)
-                            status = "Ouvre Paramètres Android > Applications par défaut > Application téléphone et sélectionne Senshinia."
-                        }
-                    },
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text("Réactiver Senshinia comme téléphone par défaut") }
-            }
             Text("Tu peux aussi préparer le test à la voix : « Senshinia, test du bouton d'urgence », puis « Mamie ». Le test sera armé une seule fois pour Volume + maintenu cinq secondes. Les écouteurs ne déclenchent pas l'urgence.", color = MaterialTheme.colorScheme.onSurfaceVariant, style = MaterialTheme.typography.bodySmall)
             OutlinedTextField(
                 value = testName, onValueChange = { testName = it },
@@ -798,20 +784,17 @@ internal fun EmergencySettingsCard(context: Context) {
                 onClick = { confirmTestCall = true },
                 enabled = testPhone.filter { it.isDigit() }.length >= 6,
                 modifier = Modifier.fillMaxWidth()
-            ) { Text("Tester l'appel et le message vocal") }
+            ) { Text("Tester un appel vers le contact personnel") }
 
             Text(
-                "Important : l'appel au 17 passe par Android. Le message vocal Senshinia est lu localement sur le haut-parleur du téléphone ; Android ne fournit pas aux applications ordinaires d'injection audio numérique directe dans le flux montant de l'appel. Le microphone peut le capter acoustiquement, mais le correspondant peut ne pas l'entendre. En situation réelle, parle directement au correspondant. En urgence silencieuse, Senshinia tente aussi un SMS au 114 ; la réception et l'intervention ne sont pas garanties.",
+                "Important : Senshinia ne diffuse aucun message vocal automatique pendant l'appel et ne force pas le haut-parleur. Les appels ordinaires passent par l'application Téléphone Android. Pour le 17, Senshinia ouvre le composeur natif prérempli : tu dois toucher Appeler. Pendant un véritable appel d'urgence, Android peut transmettre automatiquement la localisation via ELS/AML si l'appareil, le réseau et le numéro sont compatibles. Les SMS Senshinia aux proches et au 114 sont un canal distinct ; leur réception n'est pas garantie.",
                 color = Color(0xFFFFC46B),
                 style = MaterialTheme.typography.bodySmall
             )
 
             Text(
-                if (dialerRoleHeld)
-                    "Application Téléphone par défaut : Senshinia. Les tests d'appel et l'interface d'appel peuvent être gérés par Senshinia."
-                else
-                    "Attention : Senshinia n'est pas l'application Téléphone par défaut. Les appels entrants et les tests vocaux peuvent être repris par le composeur Android. Réactive Senshinia dans les applications par défaut.",
-                color = if (dialerRoleHeld) Color(0xFF42C982) else Color(0xFFFFC46B),
+                "Téléphone natif : choisis l'application Téléphone préinstallée dans Paramètres Android > Applications par défaut. Senshinia garde uniquement le rôle Assistant ; elle ne prend pas la main sur les appels.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall
             )
 
@@ -898,7 +881,7 @@ internal fun EmergencySettingsCard(context: Context) {
                     status = if (armed) {
                         "Test armé une seule fois vers ${grandmotherName.ifBlank { "Mamie" }}. Le prochain maintien Volume + de cinq secondes lancera uniquement ce test."
                     } else {
-                        "Le test n'a pas été armé. Vérifie le numéro personnel de Mamie et le rôle Téléphone par défaut."
+                        "Le test n'a pas été armé. Vérifie le numéro personnel de Mamie et réessaie."
                     }
                 }) { Text("Armer le test une fois") }
             },
@@ -910,11 +893,11 @@ internal fun EmergencySettingsCard(context: Context) {
         AlertDialog(
             onDismissRequest = { confirmTestCall = false },
             title = { Text("Appel de test") },
-            text = { Text("Senshinia appelle uniquement le numéro personnel de test et lit l'annonce sur le haut-parleur du téléphone. Le son est émis localement : Android ne garantit pas que le correspondant l'entendra dans l'appel. Demande-lui de le confirmer. Aucun appel au 17 et aucun SMS d'urgence ne seront envoyés.") },
+            text = { Text("Senshinia lance un appel normal vers le numéro personnel de test via l'application Téléphone Android. Aucun message vocal automatique ne sera diffusé. Aucun appel au 17 et aucun SMS d'urgence ne seront envoyés.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmTestCall = false
-                    status = if (EmergencySupport.testCall(context)) "Appel de test lancé. Le message est lu localement sur le haut-parleur ; demande au contact de confirmer qu'il l'entend."
+                    status = if (EmergencySupport.testCall(context)) "Appel de test remis à Android. Vérifie que le téléphone natif affiche bien l'appel."
                     else "Appel de test impossible."
                 }) { Text("Lancer le test") }
             },

@@ -3,9 +3,21 @@
 Statut : feuille de route vivante ; distinguer les fonctions codées, compilées, testées et validées sur appareil.
 Date : 22 décembre 2026.
 Branche Android native : `android-native`.
-Version de travail : 1.8.5 / versionCode 53 ; CI #50990204544 réussie, APK preview extraite/vérifiée ; essais matériels encore requis.
+Version de travail : 1.8.6 / versionCode 54 ; CI en attente ; essais matériels POCO X7 Pro requis.
 
 Cette feuille de route privilégie l'assistant mains libres, une interface minimaliste et des fonctions qui apportent une utilité quotidienne réelle. Elle n'autorise pas à elle seule l'implémentation des nouvelles fonctions : discuter et valider le périmètre avec l'utilisateur d'abord.
+
+## Téléphone natif et appels d'urgence — chantier 1.8.6 (22 décembre 2026)
+
+- Senshinia reste l'assistant Android ; elle ne demande plus le rôle Téléphone par défaut.
+- L'application Téléphone préinstallée doit être sélectionnée dans Paramètres Android > Applications par défaut > Application téléphone.
+- Les appels ordinaires à un contact restent lancés par TelecomManager.placeCall avec CALL_PHONE ; Android affiche l'appel avec l'application Téléphone choisie. Aucun haut-parleur n'est forcé.
+- Pour 17/112/15/18 et les autres numéros d'urgence, Senshinia ouvre le composeur Android prérempli. L'utilisateur doit toucher Appeler. Une application tierce qui n'est pas le composeur par défaut ne doit pas prétendre avoir effectué directement un appel d'urgence.
+- Si Android bloque l'ouverture du composeur depuis l'arrière-plan, Senshinia affiche une notification permettant de l'ouvrir ; si les notifications sont refusées, l'utilisateur doit ouvrir manuellement le Téléphone.
+- Les annonces TTS automatiques pendant les appels sont retirées. La route audio appartient au téléphone natif ; Senshinia ne force ni haut-parleur ni Bluetooth.
+- Les SMS/GPS Senshinia vers les proches et le 114 restent séparés de la localisation automatique des secours Android.
+- ELS/AML peut transmettre la position pendant un vrai appel d'urgence si le téléphone, le réseau et le numéro sont compatibles. Ne jamais promettre une localisation garantie dans tous les cas.
+- À tester sur POCO X7 Pro : appel personnel depuis écran verrouillé, appel personnel avec casque, ouverture du composeur 17 depuis l'assistant, repli notification depuis le raccourci Volume +. Aucun numéro d'urgence ne doit être utilisé pour les essais.
 
 ## Correctifs 1.8.5 — code poussé, CI et validation matérielle en attente
 - Préavis de ronde réduit aux presets 0/5/10/15/20/25/30 ; le temps de ronde reste identique et le rappel se déclenche à cible−préavis.

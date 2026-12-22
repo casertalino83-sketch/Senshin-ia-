@@ -416,13 +416,6 @@ class SenshinInCallService : InCallService() {
         if (call.state == Call.STATE_ACTIVE && SenshinCallUi.connectedAt == 0L) {
             SenshinCallUi.connectedAt = call.details.connectTimeMillis.takeIf { it > 0L } ?: System.currentTimeMillis()
         }
-        if (call.state == Call.STATE_ACTIVE && !announcedEmergencyCalls.contains(call)) {
-            val script = EmergencySupport.consumePendingAnnouncement(this, number)
-            if (script != null) {
-                announcedEmergencyCalls.add(call)
-                requestSpeakerForAnnouncement(call, script)
-            }
-        }
         if (call.state == Call.STATE_RINGING || call.state == Call.STATE_DIALING || call.state == Call.STATE_CONNECTING) {
             SenshinCallUi.connectedAt = 0L
         }
@@ -1113,15 +1106,23 @@ private fun lookupContactName(context: android.content.Context, number: String):
 }
 
 internal fun placePhoneCall(context: android.content.Context, number: String) {
+    val clean = number.filterIndexed { index, char -> char.isDigit() || (char == '+' && index == 0) }
+    val emergencyNumbers = setOf("15", "17", "18", "112", "114", "115", "119", "191", "196")
+    if (clean in emergencyNumbers) {
+        // Android requires the selected or preloaded dialer to place emergency calls.
+        // Senshinia is only the Assistant, so hand the number to the native dialer.
+        openDialer(context, clean)
+        return
+    }
     try {
         val telecomManager = context.getSystemService(TelecomManager::class.java)
-        telecomManager.placeCall(Uri.fromParts("tel", number, null), Bundle())
+        telecomManager.placeCall(Uri.fromParts("tel", clean, null), Bundle())
     } catch (error: SecurityException) {
         android.util.Log.e("SenshinPhone", "Android a refusé le lancement de l'appel.", error)
-        openDialer(context, number)
+        openDialer(context, clean)
     } catch (error: Exception) {
         android.util.Log.e("SenshinPhone", "Impossible de lancer l'appel.", error)
-        openDialer(context, number)
+        openDialer(context, clean)
     }
 }
 

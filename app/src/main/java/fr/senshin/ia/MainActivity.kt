@@ -255,7 +255,6 @@ private fun SenshinScreen(context: Context) {
     var modelDownloading by remember { mutableStateOf(false) }
     val roleManager = if (Build.VERSION.SDK_INT >= 29) context.getSystemService(RoleManager::class.java) else null
     var assistantRoleEnabled by remember { mutableStateOf(roleManager?.isRoleHeld(RoleManager.ROLE_ASSISTANT) == true) }
-    var dialerRoleEnabled by remember { mutableStateOf(Build.VERSION.SDK_INT >= 29 && roleManager?.isRoleHeld(RoleManager.ROLE_DIALER) == true) }
     var mediaControlAccessEnabled by remember { mutableStateOf(SenshinDeviceActions.hasMediaAccess(context)) }
     LaunchedEffect(resumeCounter) {
         mediaControlAccessEnabled = SenshinDeviceActions.hasMediaAccess(context)
@@ -289,7 +288,6 @@ private fun SenshinScreen(context: Context) {
         }
         val assistantSelected = roleManager?.isRoleHeld(RoleManager.ROLE_ASSISTANT) == true
         assistantRoleEnabled = assistantSelected
-        dialerRoleEnabled = Build.VERSION.SDK_INT >= 29 && roleManager?.isRoleHeld(RoleManager.ROLE_DIALER) == true
         val savedWakeEnabled = prefs.getBoolean(KEY_WAKE_ENABLED, false)
         val savedMicrophoneMuted = prefs.getBoolean(KEY_MICROPHONE_MUTED, false)
         wakeWordEnabled = savedWakeEnabled
@@ -592,7 +590,7 @@ private fun SenshinScreen(context: Context) {
         pendingCall = null
         voiceSessionActive = false
         confirmedCall = target
-        status = "J'appelle ${target.label}."
+        status = if (target.emergency) "J'ouvre le téléphone Android sur ${target.label}. Appuie sur Appeler pour lancer la communication." else "J'appelle ${target.label}."
         chat.add(ChatMessage(false, status))
         speak(status)
     }
@@ -944,7 +942,7 @@ private fun SenshinScreen(context: Context) {
             voiceSessionActive = false
             context.stopService(Intent(context, WakeWordService::class.java))
             EmergencySupport.triggerVoiceEmergency(context)
-            status = "Mode urgence activé. Tentative d'appel direct au 17 et envoi de ta position aux contacts configurés."
+            status = "Urgence déclenchée. Le téléphone Android prépare le 17 ; appuie sur Appeler. Senshinia transmet séparément les alertes et la position disponible aux contacts configurés."
             chat.add(ChatMessage(false, status))
             spokenReply = status
             return
@@ -1801,17 +1799,6 @@ private fun SenshinScreen(context: Context) {
         chat.add(ChatMessage(false, status))
         speak(status)
     }
-    val dialerRoleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        dialerRoleEnabled = Build.VERSION.SDK_INT >= 29 &&
-            (context.getSystemService(RoleManager::class.java)?.isRoleHeld(RoleManager.ROLE_DIALER) == true)
-        status = if (dialerRoleEnabled) {
-            "Senshinia est maintenant ton application Téléphone. Les appels entrants et sortants peuvent utiliser son interface."
-        } else {
-            "Le rôle Téléphone n'a pas été activé. Tu peux toujours utiliser ton application habituelle."
-        }
-        chat.add(ChatMessage(false, status))
-        speak(status)
-    }
     val callPhonePermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         val target = confirmedCall
         confirmedCall = null
@@ -1827,7 +1814,10 @@ private fun SenshinScreen(context: Context) {
     }
     LaunchedEffect(confirmedCall) {
         val target = confirmedCall ?: return@LaunchedEffect
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED) {
+        if (target.emergency) {
+            confirmedCall = null
+            openDialer(context, target.number)
+        } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED) {
             confirmedCall = null
             placePhoneCall(context, target.number)
         } else {
@@ -2168,7 +2158,6 @@ private fun SenshinScreen(context: Context) {
                     modifier = Modifier.padding(innerPadding),
                     status = status,
                     assistantEnabled = assistantRoleEnabled,
-                    dialerEnabled = dialerRoleEnabled,
                     wakeWordEnabled = wakeWordEnabled,
                     wakeModelReady = wakeModelReady,
                     modelDownloading = modelDownloading,
@@ -2180,10 +2169,10 @@ private fun SenshinScreen(context: Context) {
                     },
                     onOpenPhone = {
                         try {
-                            context.startActivity(Intent(context, SenshinDialerActivity::class.java))
+                            context.startActivity(Intent(Intent.ACTION_DIAL))
                         } catch (error: Exception) {
-                            status = "Impossible d'ouvrir le téléphone Senshin."
-                            android.util.Log.e("SenshinPhone", "Ouverture du composeur impossible.", error)
+                            status = "Impossible d'ouvrir l'application Téléphone Android."
+                            android.util.Log.e("SenshinPhone", "Ouverture du téléphone Android impossible.", error)
                         }
                     },
                     onDial = { number ->
@@ -2208,15 +2197,12 @@ private fun SenshinScreen(context: Context) {
                             } else openAssistantSettings()
                         } catch (_: Exception) { openAssistantSettings() }
                     },
-                    onSetDefaultDialer = {
+                    onOpenDefaultPhoneSettings = {
                         try {
-                            if (Build.VERSION.SDK_INT >= 29 && roleManager?.isRoleAvailable(RoleManager.ROLE_DIALER) == true) {
-                                dialerRoleLauncher.launch(roleManager.createRequestRoleIntent(RoleManager.ROLE_DIALER))
-                            } else {
-                                context.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
-                            }
-                        } catch (_: Exception) {
                             context.startActivity(Intent(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS))
+                        } catch (error: Exception) {
+                            status = "Ouvre Paramètres Android > Applications > Applications par défaut > Application téléphone."
+                            android.util.Log.e("SenshinPhone", "Réglages de l'application Téléphone impossibles à ouvrir.", error)
                         }
                     },
                     onOpenAppInfo = { openAppInfo() },
@@ -2650,7 +2636,6 @@ private fun ToolsPage(
     modifier: Modifier,
     status: String,
     assistantEnabled: Boolean,
-    dialerEnabled: Boolean,
     wakeWordEnabled: Boolean,
     wakeModelReady: Boolean,
     modelDownloading: Boolean,
@@ -2660,7 +2645,7 @@ private fun ToolsPage(
     onDial: (String) -> Unit,
     onShareLocation: () -> Unit,
     onSetAssistant: () -> Unit,
-    onSetDefaultDialer: () -> Unit,
+    onOpenDefaultPhoneSettings: () -> Unit,
     onOpenAppInfo: () -> Unit,
     onToggleWakeWord: (Boolean) -> Unit,
     onDownloadModel: () -> Unit
@@ -2760,18 +2745,15 @@ private fun ToolsPage(
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
                 Text("TÉLÉPHONE", color = Color.White, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                 Text(
-                    if (dialerEnabled) "Senshinia est ton application Téléphone. Les appels lancés depuis l'application Contacts utilisent son écran d'appel."
-                    else "Pour que les appels lancés depuis l'application Contacts utilisent Senshinia, définis-la comme application Téléphone par défaut.",
+                    "Senshinia reste ton assistant vocal. Les appels sont remis à l'application Téléphone Android choisie par défaut ; Senshinia ne remplace pas le composeur du téléphone.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 12.sp
                 )
                 Button(onClick = onOpenPhone, modifier = Modifier.fillMaxWidth()) {
-                    Text("Ouvrir le composeur")
+                    Text("Ouvrir le téléphone Android")
                 }
-                if (!dialerEnabled) {
-                    OutlinedButton(onClick = onSetDefaultDialer, modifier = Modifier.fillMaxWidth()) {
-                        Text("Définir Senshinia comme téléphone par défaut")
-                    }
+                OutlinedButton(onClick = onOpenDefaultPhoneSettings, modifier = Modifier.fillMaxWidth()) {
+                    Text("Choisir l'application Téléphone par défaut")
                 }
             }
         }
@@ -2874,38 +2856,15 @@ private fun shareNotes(context: Context, notes: List<QuickNote>) {
 }
 
 internal fun openDialer(context: Context, number: String) {
-    if (number.isBlank()) return
-    val dialIntent = Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null))
-        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+    val dialIntent = Intent(Intent.ACTION_DIAL).apply {
+        if (number.isNotBlank()) data = Uri.fromParts("tel", number, null)
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+    }
     try {
-        // Never send the call back to Senshinia itself. Prefer the handset's actual
-        // phone app; when Senshinia currently owns ROLE_DIALER, offer external dialers.
-        val externalHandlers = context.packageManager
-            .queryIntentActivities(dialIntent, PackageManager.MATCH_DEFAULT_ONLY)
-            .filter { it.activityInfo.packageName != context.packageName }
-            .distinctBy { it.activityInfo.packageName }
-
-        when {
-            externalHandlers.isEmpty() -> context.startActivity(dialIntent)
-            externalHandlers.size == 1 -> {
-                val handler = externalHandlers.first().activityInfo
-                dialIntent.setClassName(handler.packageName, handler.name)
-                context.startActivity(dialIntent)
-            }
-            else -> {
-                val first = externalHandlers.first().activityInfo
-                val primary = Intent(dialIntent).setClassName(first.packageName, first.name)
-                val alternatives = externalHandlers.drop(1).map { resolve ->
-                    Intent(dialIntent).setClassName(resolve.activityInfo.packageName, resolve.activityInfo.name)
-                }.toTypedArray()
-                val chooser = Intent.createChooser(primary, "Choisir ton application Téléphone")
-                    .putExtra(Intent.EXTRA_INITIAL_INTENTS, alternatives)
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                context.startActivity(chooser)
-            }
-        }
+        // Android resolves ACTION_DIAL to the user's selected phone application.
+        context.startActivity(dialIntent)
     } catch (error: Exception) {
-        android.util.Log.e("SenshinPhone", "Impossible d'ouvrir une application Téléphone externe.", error)
+        android.util.Log.e("SenshinPhone", "Impossible d'ouvrir l'application Téléphone Android.", error)
     }
 }
 

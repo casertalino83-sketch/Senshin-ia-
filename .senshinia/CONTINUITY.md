@@ -1,5 +1,17 @@
 # Senshinia — journal de continuité technique
 
+## Téléphone natif et appels d'urgence — chantier 1.8.6 (22 décembre 2026)
+
+- Senshinia reste l'assistant Android ; elle ne demande plus le rôle Téléphone par défaut.
+- L'application Téléphone préinstallée doit être sélectionnée dans Paramètres Android > Applications par défaut > Application téléphone.
+- Les appels ordinaires à un contact restent lancés par TelecomManager.placeCall avec CALL_PHONE ; Android affiche l'appel avec l'application Téléphone choisie. Aucun haut-parleur n'est forcé.
+- Pour 17/112/15/18 et les autres numéros d'urgence, Senshinia ouvre le composeur Android prérempli. L'utilisateur doit toucher Appeler. Une application tierce qui n'est pas le composeur par défaut ne doit pas prétendre avoir effectué directement un appel d'urgence.
+- Si Android bloque l'ouverture du composeur depuis l'arrière-plan, Senshinia affiche une notification permettant de l'ouvrir ; si les notifications sont refusées, l'utilisateur doit ouvrir manuellement le Téléphone.
+- Les annonces TTS automatiques pendant les appels sont retirées. La route audio appartient au téléphone natif ; Senshinia ne force ni haut-parleur ni Bluetooth.
+- Les SMS/GPS Senshinia vers les proches et le 114 restent séparés de la localisation automatique des secours Android.
+- ELS/AML peut transmettre la position pendant un vrai appel d'urgence si le téléphone, le réseau et le numéro sont compatibles. Ne jamais promettre une localisation garantie dans tous les cas.
+- À tester sur POCO X7 Pro : appel personnel depuis écran verrouillé, appel personnel avec casque, ouverture du composeur 17 depuis l'assistant, repli notification depuis le raccourci Volume +. Aucun numéro d'urgence ne doit être utilisé pour les essais.
+
 Dernière mise à jour : 2026-12-22
 
 Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. Il sert de journal de reprise de l'assistant entre les conversations. Attention : le dépôt GitHub est public, donc ce fichier n'est pas secret et toute personne consultant le dépôt peut le lire. Ne jamais y placer de clé API, mot de passe, note de service réelle, numéro privé ou donnée sensible.
@@ -7,7 +19,7 @@ Ce fichier est hors du source-set Android et ne sera pas embarqué dans l'APK. I
 ## Reprise
 - Dépôt : https://github.com/casertalino83-sketch/Senshin-ia-
 - Branche : `android-native` uniquement ; ne jamais modifier `main`.
-- Version de travail : **1.8.5 / versionCode 53** ; CI #50990204544 réussie ; commit de code `664df40bcc02dc6adaa9501bba13d823e2981276`. APK 54 003 734 octets, SHA-256 `06eb1aecbf6aa59cf0ec0244d37924757be9d59879034dcbfdfdfcd71ffe5202` ; ZIP artifact `17518536233`, SHA-256 `aef9a6dfce3b240b11b00ac6761a23e956f6596af84aa759f4d67f515540b513`.
+- Version de travail : **1.8.6 / versionCode 54** ; code préparé sur android-native, CI et APK à vérifier après push. Le dernier build validé reste 1.8.5 / versionCode 53 tant que la CI 1.8.6 n'a pas réussi.
 - Code source : `664df40bcc02dc6adaa9501bba13d823e2981276` ; run #50990204544 : https://github.com/casertalino83-sketch/Senshin-ia-/actions/runs/50990204544
 - **Entrée unique de reprise :** `SENSHINIA_START_HERE.md` ; état : `PROJECT_STATUS.md` ; journal détaillé : `.senshinia/CHANGE_LOG.md` ; feuille de route : `.senshinia/ROADMAP.md`.
 - **Réveil 1.8.3 :** le XML de `VoiceInteractionService` manquait `android:recognitionService`, attribut obligatoire ; l'AOSP indique que son absence peut réinitialiser l'assistant système. Ajout d'un service de reconnaissance relais vers le moteur vocal externe, d'un délai d'attente du signal `onReady()` et de diagnostics distincts. Essai POCO X7 Pro en attente.

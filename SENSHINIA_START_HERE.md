@@ -2,6 +2,15 @@
 
 > **Règle obligatoire pour chaque conversation de développement :** repartir de ce fichier et du dernier état de la branche `android-native`. Ne jamais supposer qu'un ancien échange décrit encore le code actuel.
 
+## Décision de sécurité la plus récente — 22 décembre 2026
+
+- Senshinia reste l'assistant Android ; l'application Téléphone native redevient l'application par défaut. Ne pas demander le rôle Téléphone à Senshinia.
+- Appels ordinaires : TelecomManager.placeCall sans extra haut-parleur. Appels d'urgence : composeur préinstallé, numéro prérempli ; l'utilisateur doit toucher Appeler.
+- Si l'ouverture du composeur en arrière-plan est bloquée, afficher une notification avec une action qui ouvre le composeur ; ne pas prétendre qu'un appel a été passé.
+- Les annonces TTS pendant les appels sont désactivées. Ne pas forcer le haut-parleur.
+- La localisation automatique relève d'Android ELS/AML et dépend de l'appareil, du réseau et du numéro. Les SMS avec GPS aux proches restent un mécanisme distinct.
+- Le réveil « Senshin » / reconnaissance assistant reste à valider physiquement sur POCO X7 Pro ; cette livraison ne prétend pas résoudre le problème de déclenchement.
+
 ## Source de vérité — ordre de lecture
 
 1. **`PROJECT_STATUS.md`** — état actuel, version, commit et dernière CI connue. C'est la référence pour savoir ce qui est livré ou encore à tester.
