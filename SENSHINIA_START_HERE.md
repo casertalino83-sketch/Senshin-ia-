@@ -32,8 +32,17 @@ Au début de chaque fichier source important modifié, conserver un court commen
 
 - Dépôt : `casertalino83-sketch/Senshin-ia-`.
 - Branche : `android-native` uniquement ; ne jamais modifier `main`.
-- Version actuelle : **1.8.2**, `versionCode 50`.
-- Commit code : `0b33c7b623cf5d5e10ba6077f0380286561f9d3c` ; CI #347 réussie ; SHA-256 APK `cb2c6b77d1390c578ff1c034342844c68f609aec38efdf6e6b20ad846899092e`.
+- Version actuelle : **1.8.3**, `versionCode 51` ; commit code `c13d6ace0e4bf8f764129c5b923bd0f4f4f5088d` ; CI en attente de vérification.
+
+### Diagnostic assistant Android — version 1.8.3
+- La capture utilisateur confirme que Senshinia apparaît comme application d'assistant numérique, mais le mot de réveil échoue au moment d'ouvrir l'assistant.
+- Cause identifiée dans le dépôt : `voice_interaction_service.xml` omettait `android:recognitionService`. AOSP exige cet attribut ; sans lui, Android peut réinitialiser l'assistant courant. La correction ajoute `SenshinRecognitionService` et son relais vers le moteur vocal externe configuré.
+- Le réveil attend maintenant le signal réel `VoiceInteractionService.onReady()` pendant un maximum de huit secondes ; il ne confond plus un service en cours de rattachement avec une absence de rôle.
+- Cette correction reste à valider physiquement sur POCO X7 Pro après installation de 1.8.3.
+
+### Notifications sonores — version 1.8.3
+- Les alertes audibles utilisent `AudioAttributes.USAGE_NOTIFICATION` et le son système des notifications. Elles doivent être contrôlées par le curseur cloche « Notifications », indépendamment du volume des médias.
+- Les rappels ponctuels et notifications d'alerte casque ont de nouveaux identifiants de canal pour permettre à Android de recréer leur réglage de son. Les canaux permanents de veille et d'appel restent silencieux.
 
 ### Décision d'urgence physique
 - **Seul geste d'urgence physique pris en charge : Volume + du téléphone maintenu cinq secondes**, via `EmergencyKeyAccessibilityService`.
