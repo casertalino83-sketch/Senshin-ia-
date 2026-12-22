@@ -1,6 +1,9 @@
 // PROJECT CONTINUITY — before modifying this file, read SENSHINIA_START_HERE.md.
 // Log each new change/test in .senshinia/CHANGE_LOG.md and update PROJECT_STATUS.md
 // plus .senshinia/CONTINUITY.md. Keep the detailed history in those docs, not here.
+// PROJECT CONTINUITY — before modifying this file, read SENSHINIA_START_HERE.md.
+// Log each new change/test in .senshinia/CHANGE_LOG.md; update PROJECT_STATUS.md
+// and .senshinia/CONTINUITY.md. Keep the detailed history in those documents.
 package fr.senshin.ia
 
 import android.Manifest
@@ -110,6 +113,13 @@ class MainActivity : ComponentActivity() {
     }
     var forceVoiceStartRequest by mutableStateOf(false)
         private set
+
+    fun consumeForceVoiceStartRequest(): Boolean {
+        val shouldStart = forceVoiceStartRequest
+        forceVoiceStartRequest = false
+        return shouldStart
+    }
+
     var voiceRequestToken by mutableIntStateOf(0)
         private set
     var incomingDialNumber by mutableStateOf("")
@@ -1950,8 +1960,7 @@ private fun SenshinScreen(context: Context) {
     LaunchedEffect(voiceRequestToken) {
         if (voiceRequestToken > 0) {
             selectedTab = SenshinTab.HOME
-            val forceStart = forceVoiceStartRequest
-            forceVoiceStartRequest = false
+            val forceStart = (context as? MainActivity)?.consumeForceVoiceStartRequest() == true
             if (forceStart) {
                 // A Vosk wake word is a START command, never a toggle.
                 // Do not stop a conversation that is already active.
