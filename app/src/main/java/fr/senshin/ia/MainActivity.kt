@@ -1293,8 +1293,10 @@ private fun SenshinScreen(context: Context) {
 
         val openAppAlias = when {
             command.startsWith("ouvre spotify") || command.startsWith("lance spotify") -> "spotify"
-            command == "ouvre maps" || command == "ouvre google maps" || command == "ouvre le gps" -> "maps"
-            command.startsWith("ouvre waze") -> "waze"
+            command in setOf("ouvre maps", "ouvre google maps", "ouvre le gps") -> "maps"
+            command.startsWith("ouvre waze") || command == "lance waze" ||
+                command.startsWith("démarre waze") || command.startsWith("demarre waze") ||
+                command in setOf("ouvre le gps sur waze", "lance le gps sur waze", "ouvre le gps waze", "gps sur waze") -> "waze"
             command.startsWith("ouvre l'agenda") || command.startsWith("ouvre mon agenda") ||
                 command.startsWith("ouvre le calendrier") || command == "ouvre agenda" -> "agenda"
             command.startsWith("ouvre l'appareil photo") || command.startsWith("ouvre la caméra") ||
