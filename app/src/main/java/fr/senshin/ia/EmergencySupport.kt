@@ -279,9 +279,14 @@ internal object EmergencySupport {
         prefs.edit().putLong(LAST_TRIGGER_AT, now).apply()
         val config = loadConfig(context)
 
-        val script = emergencyAnnouncementPreview(silent)
-
-        queueAnnouncement(context, "17", script)
+        // Android routes emergency calls through its preloaded system dialer.
+        // Senshinia cannot guarantee that its own InCallService or TTS controls
+        // the 17 call, so do not queue an announcement that may never be played.
+        context.getSharedPreferences(NORMAL_PREFS, Context.MODE_PRIVATE).edit()
+            .remove(PENDING_CALL_NUMBER)
+            .remove(PENDING_ANNOUNCEMENT)
+            .remove(PENDING_ANNOUNCEMENT_AT)
+            .apply()
         val callStarted = placeCall(context, "17")
         sendToTrustedContactsWhenLocationAvailable(context, config, silent, callStarted)
         if (silent) sendToNumberWhenLocationAvailable(
@@ -290,8 +295,12 @@ internal object EmergencySupport {
         )
         notify(
             context,
-            if (callStarted) "Mode urgence déclenché" else "Mode urgence déclenché — appel à vérifier",
-            if (callStarted) "Appel au 17 lancé. Senshinia tente de lire un message automatique sur le haut-parleur. Vérifie que le correspondant l'entend." else "Android n'a pas confirmé le lancement de l'appel au 17. Utilise directement les secours si tu peux."
+            if (callStarted) "Appel au 17 demandé" else "Appel au 17 à lancer manuellement",
+            if (callStarted) {
+                "Android utilise son composeur système pour les appels d'urgence. Senshinia ne peut pas garantir la lecture de son message ni contrôler le microphone de cet appel. Parle directement à l'opérateur si tu peux. Les SMS et la localisation configurés sont traités séparément."
+            } else {
+                "Android n'a pas confirmé le lancement de l'appel au 17. Ouvre le téléphone et appelle directement le 17 ou le 112 si tu es en danger."
+            }
         )
     }
 
