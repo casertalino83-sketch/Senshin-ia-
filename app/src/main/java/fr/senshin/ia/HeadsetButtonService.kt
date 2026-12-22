@@ -214,7 +214,7 @@ class HeadsetButtonService : Service() {
             }
         }
         pendingEmergencyHold = trigger
-        val elapsed = (android.os.SystemClock.uptimeMillis() - downTime).coerceAtLeast(0L)
+        val elapsed = (event.eventTime - downTime).coerceAtLeast(0L)
         handler.postDelayed(trigger, (HEADSET_EMERGENCY_HOLD_MS - elapsed).coerceAtLeast(0L))
     }
 
