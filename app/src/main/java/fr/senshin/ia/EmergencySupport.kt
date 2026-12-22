@@ -517,6 +517,7 @@ internal fun EmergencySettingsCard(context: Context) {
     var testPhone by remember { mutableStateOf(loaded.testPhone) }
     var testName by remember { mutableStateOf(loaded.testName) }
     var status by remember { mutableStateOf("Les numéros seront chiffrés et conservés uniquement sur ce téléphone.") }
+    var headsetDiagnostics by remember { mutableStateOf(EmergencySupport.headsetEventSummary(context)) }
     var confirmTestCall by remember { mutableStateOf(false) }
     val smsPermission = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         status = if (granted) "Autorisation SMS accordée. Enregistre les numéros puis teste l'envoi."
@@ -660,6 +661,16 @@ internal fun EmergencySettingsCard(context: Context) {
                 color = if (EmergencySupport.isEmergencyKeyServiceEnabled(context)) Color(0xFF42C982) else Color(0xFFFFC46B),
                 style = MaterialTheme.typography.bodySmall
             )
+
+            Text(
+                "Diagnostic Bluetooth : " + headsetDiagnostics,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall
+            )
+            OutlinedButton(
+                onClick = { headsetDiagnostics = EmergencySupport.headsetEventSummary(context) },
+                modifier = Modifier.fillMaxWidth()
+            ) { Text("Actualiser le dernier signal écouteurs") }
 
             OutlinedButton(
                 onClick = {
