@@ -2,11 +2,13 @@
 
 ## Travail source après 1.9.1 — en cours de validation (26 décembre 2026)
 
-- Commit source : `2b82ce3f2c229467ec5f9b2d96ffbbd2b7cb8f76` sur `android-native`.
-- `SenshinBluetoothProfile.kt` associe désormais les écouteurs autorisés à une empreinte SHA-256 de leur adresse Bluetooth lorsque Android expose une adresse MAC valide. L'adresse brute n'est jamais enregistrée. Normalisation en majuscules avant validation de l'adresse, conformément au format Android.
-- Les anciennes configurations conservent un repli sur le nom ; ce repli exige qu'un seul périphérique connecté corresponde à ce nom. Réenregistrer les écouteurs après cette mise à jour permet d'utiliser l'empreinte lorsqu'elle est disponible.
-- L'adresse peut être absente ou anonymisée selon la version Android et les permissions ; dans ce cas, le système utilise le repli prudent par nom.
-- **Statut :** modification source enregistrée ; CI déclenchée automatiquement à chaque push, résultat final à confirmer après les mises à jour documentaires. Aucun test matériel POCO revendiqué. Version affichée toujours 1.9.1 / versionCode 59 tant que le prochain lot n'est pas livré.
+- Dernier changement source : commit `9d480d007ac6bd77e4916092dc572b90cfcb72d6` sur `android-native`.
+- `SenshinBluetoothProfile.kt` identifie le casque via la liste Bluetooth des appareils appairés, puis conserve uniquement une empreinte SHA-256 de son adresse matérielle. L'adresse brute n'est jamais stockée.
+- `AudioDeviceInfo.address` n'est pas utilisé comme identifiant : Android indique que cette valeur peut être anonymisée par l'audio server natif.
+- L'enregistrement exige une seule sortie audio Bluetooth active et un seul appareil appairé portant ce nom. La vérification à l'usage échoue volontairement dès qu'une autre sortie Bluetooth est connectée, ou si plusieurs appareils appairés partagent le même nom.
+- Les anciens profils enregistrés par nom sont migrés seulement si Android identifie sans ambiguïté un seul appareil appairé correspondant.
+- Permission : `BLUETOOTH_CONNECT` sur Android 12+ ; permission historique `BLUETOOTH` déclarée jusqu'à Android 11.
+- **Statut :** code source modifié ; version affichée toujours 1.9.1 / versionCode 59, aucune nouvelle APK livrée. Compilation de l'état exact à confirmer par la CI après les mises à jour documentaires. Essais POCO X7 Pro/HyperOS encore nécessaires.
 
 
 ## Senshinia 1.9.1 — corrections micro, réveil, agenda et navigation (26 décembre 2026)
