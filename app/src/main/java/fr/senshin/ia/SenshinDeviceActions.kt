@@ -854,8 +854,9 @@ private fun spokenReminderAmount(value: String): Int? =
 private fun reminderLeadTimePattern(): Regex {
     val amount = """(?:\d+|un|une|deux|trois|cinq|sept|dix|douze|quinze|vingt(?: cinq)?|trente|quarante(?: cinq)?|cinquante|soixante|cent)"""
     val unit = """(?:minutes?|mins?|heures?|h|jours?|semaines?)"""
+    val separator = """(?:\s*,\s*|\s+et\s+|\s+)"""
     return Regex(
-        """(?i)(?:\b(?:rappel|alerte|rappelle(?:[- ]moi)?|pr[eé]viens(?:[- ]moi)?)\b\s*)?$amount\s*$unit(?:\s+et\s+$amount\s*$unit)*\s+avant\b.*$"""
+        """(?i)(?:\b(?:rappel|alerte|rappelle(?:[- ]moi)?|pr[eé]viens(?:[- ]moi)?)\b\s*)?$amount\s*$unit(?:$separator$amount\s*$unit)*\s+avant\b.*$"""
     )
 }
 
