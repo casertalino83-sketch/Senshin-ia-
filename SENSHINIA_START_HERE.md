@@ -1,5 +1,13 @@
 # SENSHINIA — À LIRE EN PREMIER AVANT TOUTE REPRISE
 
+## Travail source en cours après 1.9.1 — 26 décembre 2026
+
+- Dernier commit source : `1a65945fbe61f220748296e4cb8008679bcebddf` sur `android-native`.
+- Durcissement de `SenshinBluetoothProfile.kt` : identification par empreinte SHA-256 de l'adresse Bluetooth lorsque le système fournit une adresse valide ; l'adresse brute n'est jamais enregistrée. Repli par nom uniquement si une seule sortie correspond.
+- Les anciens profils enregistrés par nom restent compatibles. Réenregistrer les écouteurs met à jour leur profil avec une empreinte lorsqu'elle est disponible.
+- Ce changement n'incrémente pas encore la version et ne constitue pas une nouvelle livraison. Vérifier la dernière CI déclenchée par le push avant toute livraison. Les tests physiques restent à faire sur le POCO X7 Pro.
+
+
 ## Senshinia 1.9.1 — corrections micro, réveil, agenda et navigation (26 décembre 2026)
 
 - **Version :** 1.9.1 / `versionCode 59`, source sur `android-native`.
