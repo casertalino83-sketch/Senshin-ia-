@@ -303,13 +303,18 @@ class WakeWordService : Service() {
                 val candidates = extractSpeechCandidates(recognizer.result)
                 val spoken = candidates.firstOrNull()?.text.orEmpty()
                 if (spoken.isNotBlank()) {
-                    Log.v(
-                        "SenshiniaWake",
-                        "Hypothèses locales : ${candidates.joinToString(" | ") { "${it.text} (${it.confidence ?: -1f})" }}"
-                    )
-                    updateNotification(
-                        "Entendu : « $spoken » (${utteranceDurationMs} ms). En attente de « Senshin »."
-                    )
+                    if (SenshinBluetoothProfile.isApprovedHeadsetConnected(this)) {
+                        // Do not expose overheard speech in persistent notification text or logs.
+                        updateNotification("Écoute locale active avec les écouteurs autorisés. En attente de « Senshin ».")
+                    } else {
+                        Log.v(
+                            "SenshiniaWake",
+                            "Hypothèses locales : ${candidates.joinToString(" | ") { "${it.text} (${it.confidence ?: -1f})" }}"
+                        )
+                        updateNotification(
+                            "Entendu : « $spoken » (${utteranceDurationMs} ms). En attente de « Senshin »."
+                        )
+                    }
                 }
                 val wakeMatch = candidates.withIndex().firstOrNull { (index, candidate) ->
                     isWakePhrase(candidate.text, candidate.confidence, utteranceDurationMs, index == 0, false)
