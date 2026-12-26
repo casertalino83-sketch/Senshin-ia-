@@ -2,10 +2,13 @@
 
 ## Durcissement de l'autorisation Bluetooth — 26 décembre 2026
 
-- Source modifiée dans `SenshinBluetoothProfile.kt` : l'autorisation du casque s'appuie maintenant sur l'empreinte SHA-256 de l'adresse Bluetooth lorsque `AudioDeviceInfo.address` fournit une adresse MAC valide.
-- L'adresse brute ne quitte pas la mémoire de l'exécution et n'est jamais conservée ; seul le hash est stocké localement.
-- Les profils précédemment enregistrés par nom restent compatibles, avec refus des correspondances multiples. Réenregistrer les écouteurs après mise à jour permet d'enregistrer l'empreinte si Android l'expose.
-- CI à vérifier après le push documentaire ; test matériel requis avec les écouteurs autorisés, un autre appareil Bluetooth et un nom de périphérique identique.
+- Source : `SenshinBluetoothProfile.kt` et déclaration de permission dans le manifeste.
+- Ne pas utiliser `AudioDeviceInfo.address` comme identité : cette adresse peut être anonymisée par le native audio server.
+- Utiliser le nom de sortie audio uniquement pour retrouver un seul appareil appairé dans `BluetoothAdapter.bondedDevices`, puis conserver uniquement le hash SHA-256 de l'adresse matérielle fournie par `BluetoothDevice`.
+- Refuser la configuration si le nom est ambigu, si aucun appareil appairé correspondant n'est trouvé, ou si plusieurs sorties audio Bluetooth sont connectées.
+- Pendant l'utilisation, désactiver la pause vocale si une seconde sortie Bluetooth est connectée ou si l'identité n'est plus unique.
+- L'adresse matérielle brute ne doit jamais être enregistrée, journalisée ou ajoutée au dépôt.
+- Dernier changement source : `9d480d007ac6bd77e4916092dc572b90cfcb72d6`. CI de cette approche et essai réel sur POCO X7 Pro requis.
 
 
 ## Senshinia 1.9.1 — corrections micro, réveil, agenda et navigation (26 décembre 2026)
@@ -156,5 +159,5 @@ Statut : **retirée du périmètre Senshinia à la demande de l'utilisateur le 2
 | Réveil « Senshin » | Vosk tolère commandes après nom + fallback Activity | CI #414 OK | À faire | Non validé |
 | Google Agenda | Multi-offsets natifs + alarmes locales supplémentaires | CI #414 OK | À faire | Non validé |
 | Dictaphone natif | RECORD_SOUND_ACTION ouvre l'enregistreur ; auto-start OEM à vérifier | CI #414 OK | À faire | Non validé |
-| Pause vocale écouteurs | Vosk local + allow-list renforcée par empreinte Bluetooth (repli nom unique) | Nouvelle vérification CI requise | À faire | Non validé |
+| Pause vocale écouteurs | Vosk local + identité Bluetooth appairée par empreinte, refus si route multiple | Nouvelle vérification CI requise | À faire | Non validé |
 | Identification des appels | Gérée par les paramètres Téléphone Android, pas par Senshinia | Hors périmètre | Réglage utilisateur | Non applicable |
