@@ -1,9 +1,27 @@
 # Senshinia — backlog regroupé des améliorations vocales et quotidiennes
 
+## Senshinia 1.9.1 — corrections micro, réveil, agenda et navigation (26 décembre 2026)
+
+- **Version :** 1.9.1 / `versionCode 59`, source sur `android-native`.
+- **Build :** GitHub Actions #414 réussi (`assembleDebug` et upload de l'artefact). [Voir la CI](https://github.com/casertalino83-sketch/Senshin-ia-/actions/runs/52006161416). Release signée non produite : les secrets de signature privée ne sont pas configurés.
+- **APK preview :** artefact `senshin-ia-preview-debug-apk`, ID `17934268659`, ZIP 26 540 445 octets, SHA-256 `520096e0d99345ee3441d3cefc1bcf43a43b253de24e6f51f98c2123031c77fe`. APK extraite : 53 987 134 octets, SHA-256 `55d3b12533620a56589d37211e30461e0223db8462ec4e42560f0ac0c3e98274`.
+- **Reconnaissance vocale :** priorité au service Google Speech Recognition s'il est installé, sinon moteur vocal configuré par Android. Français fr-FR, délai de fin de phrase allongé, termes de Senshinia/agenda/navigateur/playlist ajoutés au biais lexical Android 13+, et sélection du meilleur résultat sans surclasser une phrase complète par une alternative contenant juste un mot-clé.
+- **Mot de réveil :** reconnaissance directe de « Senshin » ou « hey Senshin » au début de la phrase, même si d'autres mots suivent ; fenêtre de détection partielle abaissée et lancement direct de secours de MainActivity si VoiceInteractionService n'est pas prêt. Le succès réel reste à vérifier sur le POCO X7 Pro.
+- **Google Agenda :** les préavis multiples acceptent « 5 minutes et 10 minutes avant » ou « 5 minutes, 10 minutes avant ». Les alertes natives sont insérées dans la limite de Google Agenda ; les préavis restants sont programmés individuellement par AlarmManager et restaurés après redémarrage ou autorisation des alarmes. Sans accès aux alarmes exactes, Android peut différer leur livraison ; si les notifications sont désactivées, elles ne seront pas visibles.
+- **Dictaphone :** « Senshin, enregistre » ouvre maintenant l'application SoundRecorder/Dictaphone Android avec `MediaStore.Audio.Media.RECORD_SOUND_ACTION`. Android décrit cette action comme l'ouverture de l'application d'enregistrement et peut renvoyer l'URI du fichier, mais ne garantit pas que chaque enregistreur OEM démarre la capture automatiquement. Si le compteur n'avance pas, appuyer sur le bouton rouge du Dictaphone reste nécessaire. La capture automatique sans toucher l'écran n'est donc pas validée.
+- **Waze :** lien profond officiel HTTPS `https://waze.com/ul` avec destination et `navigate=yes`, ciblé vers Waze si installé, puis repli sur `waze://` et navigateur. Le démarrage réel de l'itinéraire reste à essayer sur le téléphone.
+- **Spotify :** reconnaissance de phrases de playlist élargie et tentative d'intention Android `MEDIA_PLAY_FROM_SEARCH`. Une demande envoyée à Spotify ne prouve pas que la lecture a commencé. La lecture fiable d'une playlist par nom nécessite Spotify App Remote, un Client ID, un URI de redirection et l'autorisation de l'utilisateur ; ces identifiants ne sont pas encore configurés.
+- **Identification des appels :** retirée de Senshinia à la demande de l'utilisateur. Aucun service CallScreening/annonce d'appel n'est déclaré dans le manifeste ; le nom du correspondant et les options de réponse restent dans les réglages de l'application Téléphone Android.
+- **Validation :** CI et intégrité ZIP/APK contrôlées ; aucun essai matériel POCO X7 Pro, HyperOS, Dictaphone, Google Agenda, Waze, Spotify ou wake-word n'est revendiqué.
+- **Branches :** seul `android-native` est modifiée ; `main` est restée à `f3597ed4daebb8866c05679fe4790ec7d1055314`.
+- **Commit source livré :** `93d39b1b66adf3a71fe3ff6c3969bda0d983bdcd`.
+
+
 Dernière mise à jour : 26 décembre 2026  
 Branche de travail : android-native uniquement  
-Version de développement : 1.9.0 / versionCode 58  
-Dernier commit source : df86ccee472285dc9bb1a1a91d9b841bdef5db94
+Version de développement : 1.9.1 / versionCode 59  
+Dernier commit source compilé : 93d39b1b66adf3a71fe3ff6c3969bda0d983bdcd  
+Artefact CI #414 : 17934268659 ; SHA-256 APK : 55d3b12533620a56589d37211e30461e0223db8462ec4e42560f0ac0c3e98274
 
 ## État du lot A — source intégrée, vérifications à faire
 
@@ -11,8 +29,8 @@ Dernier commit source : df86ccee472285dc9bb1a1a91d9b841bdef5db94
 - A2 Google Agenda : dialogue vocal et ciblage Google uniquement ajoutés ; tests de création et préavis à faire.
 - A3 Dictaphone : enregistreur natif visible ajouté ; démarrage/arrêt/fichier et restrictions de service microphone à tester.
 - A4 Pause vocale : liaison Vosk/écouteurs autorisés ajoutée ; faux positifs et absence de reprise automatique à tester.
-- A5 Appels : annonce du contact via rôle CALL_SCREENING et service audio séparé ajoutée ; la réponse reste le bouton physique des écouteurs, sans décrochage vocal.
-- CI #405 réussie : APK preview 1.9.0 compilée, artefact téléchargé et archive/APK contrôlées. Aucune fonctionnalité n'est encore validée sur POCO X7 Pro.
+- A5 Appels : annonce des contacts retirée de Senshinia ; l'identification des appelants est gérée uniquement dans les paramètres de l'application Téléphone Android.
+- CI #405 réussie : APK preview 1.9.0 compilée, artefact téléchargé et archive/APK contrôlées. Aucune fonctionnalité n'est encore validée matériellement sur POCO X7 Pro ; seule la compilation/CI et l'intégrité de l'APK sont confirmées.
 - Waze et Spotify sont reportés à un lot séparé.
 
 
@@ -33,7 +51,7 @@ Ce fichier est la mémoire de travail persistante des demandes formulées en con
 
 ## Lot A — assistant vocal et utilité au travail
 
-Statut global : **code source intégré en 1.9.0 ; build CI et tests sur POCO X7 Pro en attente**. Les fonctions ne sont pas considérées comme validées avant les essais.
+Statut global : **code source 1.9.1 intégré et CI réussie ; tests sur POCO X7 Pro encore requis**. Les fonctions ne sont pas considérées comme validées avant les essais.
 
 ### A1. Réparer le réveil « Senshin »
 
@@ -65,7 +83,7 @@ Critères d'acceptation : scénarios vocaux avec date et heure complètes, jour 
 
 Priorité : haute.
 
-Commande cible : **« Senshin, enregistre »**. Implémentation 1.9.0 : enregistreur natif Senshinia visible, avec notification persistante Arrêter, sauvegarde locale M4A dans Musique/Senshinia. Tests de permissions et de lancement en arrière-plan encore requis.
+Commande cible : **« Senshin, enregistre »**. Implémentation 1.9.1 : ouvre l'enregistreur Android via `MediaStore.Audio.Media.RECORD_SOUND_ACTION` et récupère le résultat de l'activité. Cette action ouvre l'application ; elle ne garantit pas l'auto-démarrage sur tous les enregistreurs OEM. Test POCO nécessaire ; si le compteur reste arrêté, l'utilisateur appuie sur Enregistrer ou il faudra une API Xiaomi publique.
 
 Exigence non négociable : la commande doit démarrer la capture audio, pas seulement ouvrir l'application Dictaphone ou afficher son écran d'accueil. L'utilisateur pourra ensuite gérer l'enregistrement depuis l'interface de l'enregistreur.
 
@@ -102,50 +120,33 @@ Critères d'acceptation : voix proche avec musique active = pause ; musique cont
 
 Référence Android sur les types de périphériques : https://developer.android.com/reference/android/media/AudioDeviceInfo
 
-### A5. Annonce des appels entrants uniquement dans les écouteurs autorisés
+### A5. Identification des appels — gérée par Android
 
-Priorité : haute. Code source ajouté en 1.9.0 ; validation matérielle à faire.
+Statut : **retirée du périmètre Senshinia à la demande de l'utilisateur le 26 décembre 2026**.
 
-Comportement décidé avec l'utilisateur :
-- Actif uniquement quand le périphérique Bluetooth précisément enregistré est connecté.
-- Annoncer dans les écouteurs le nom du contact qui appelle (ou « numéro inconnu » si l'identité n'est pas disponible).
-- Ne pas demander une réponse vocale et ne pas tenter de décrocher par le code : l'utilisateur répond ou refuse avec le bouton physique de l'écouteur. C'est volontaire, car la fiabilité du contrôle de décroché tiers ne doit pas compromettre les appels.
-- L'application Téléphone Android reste l'application par défaut et gère la sonnerie, l'interface et l'appel.
-- Avec le Bluetooth de la voiture, aucune annonce Senshinia ; le système voiture peut afficher le nom grâce à ses propres fonctions de répertoire/identification, si elles sont prises en charge.
-- Aucune réponse, aucun rejet et aucun raccrochage automatiques.
-- L'annonce vérifie le profil d'écouteurs autorisé et route l'audio vers le périphérique de communication correspondant. Si la route ne peut pas être obtenue, Senshinia reste silencieuse ; l'appel natif continue normalement.
+- Ne pas annoncer le nom des appelants depuis Senshinia.
+- Ne pas demander le rôle Android `ROLE_CALL_SCREENING`.
+- Ne pas déclarer de `CallScreeningService` ni de service de lecture vocale lié aux appels dans le manifeste.
+- L'utilisateur configure l'identification des appelants dans les paramètres de l'application Téléphone Android.
+- Senshinia ne répond, ne refuse ni ne raccroche aucun appel.
 
-Implémentation source :
-- `SenshinCallScreeningService` répond immédiatement « autoriser » à chaque appel et ne filtre/rejette aucun appel.
-- Le rôle facultatif `ROLE_CALL_SCREENING` est demandé à l'utilisateur ; il ne remplace pas le rôle Téléphone par défaut.
-- Le nom est recherché via `READ_CONTACTS`.
-- `SenshinCallAnnouncementService` assure la lecture TTS courte dans le profil Bluetooth autorisé après le retour du service de filtrage.
-- Configuration : connecter seulement les écouteurs à enregistrer, accorder `BLUETOOTH_CONNECT` (Android 12+), `READ_CONTACTS` puis le rôle `ROLE_CALL_SCREENING`.
-- Les numéros masqués, les restrictions de l'opérateur et les fabricants peuvent empêcher la transmission d'une identité au service ; ne pas promettre l'annonce d'un numéro masqué.
-
-Critères d'acceptation :
-- Appel d'un contact enregistré avec écouteurs autorisés : le bon nom est prononcé dans les écouteurs.
-- Appel masqué/inconnu : comportement neutre ; la sonnerie native continue.
-- Aucun écouteur autorisé / voiture / enceinte / barre de son : aucune annonce Senshinia.
-- Le bouton de réponse physique de l'écouteur continue à répondre via le téléphone natif.
-- Aucun contrôle d'appel Senshinia ne raccroche, ne refuse ou ne décroche.
-- Tester écran verrouillé, appel en attente, double appel et déconnexion des écouteurs pendant l'annonce.
 
 ## Lot A — ordre de réalisation proposé
 
-1. Réparer et tester le réveil « Senshin ».
-2. Refaire le flux conversationnel de Google Agenda.
-3. Prouver la faisabilité de l'action Dictaphone ; si l'application actuelle ne démarre pas la capture, décider puis développer le dictaphone intégré.
-4. Tester la pause vocale limitée aux écouteurs autorisés et sans reprise automatique, notamment avec musique contenant des paroles.
-5. Tester l'annonce des appels avec le rôle CALL_SCREENING et les écouteurs autorisés ; utiliser uniquement le bouton physique pour répondre.
-6. Corriger les erreurs CI puis exécuter les tests d'acceptation sur POCO X7 Pro avant de déclarer les fonctions opérationnelles.
+1. Tester le réveil « Senshin » (écran allumé, verrouillé et écran éteint) et corriger toute anomalie restante.
+2. Tester Google Agenda avec un événement et deux préavis distincts, vérifier les deux notifications et l'absence de doublons.
+3. Tester le Dictaphone natif Xiaomi : vérifier si RECORD_SOUND_ACTION démarre directement l'enregistrement et si un fichier audio lisible revient.
+4. Tester la pause vocale sur les écouteurs autorisés, y compris les paroles de musique.
+5. Tester le deep link Waze avec une vraie adresse et un itinéraire calculé.
+6. Pour Spotify, obtenir Client ID, redirect URI et autorisation App Remote avant d'implémenter la lecture automatique garantie.
+7. Exécuter tous les tests sur POCO X7 Pro avant de déclarer les fonctions opérationnelles.
 
 ## Suivi de validation
 
 | Fonction | Code | Compilation/CI | Test POCO X7 Pro | Confirmation utilisateur |
 |---|---|---|---|---|
-| Réveil « Senshin » | À diagnostiquer | À faire après lot | À faire | Non validé |
-| Google Agenda | À corriger | À faire après lot | À faire | Non validé |
-| Démarrage Dictaphone | Faisabilité à vérifier | À faire après choix | À faire | Non validé |
+| Réveil « Senshin » | Vosk tolère commandes après nom + fallback Activity | CI #414 OK | À faire | Non validé |
+| Google Agenda | Multi-offsets natifs + alarmes locales supplémentaires | CI #414 OK | À faire | Non validé |
+| Dictaphone natif | RECORD_SOUND_ACTION ouvre l'enregistreur ; auto-start OEM à vérifier | CI #414 OK | À faire | Non validé |
 | Pause vocale écouteurs | À concevoir | À faire après lot | À faire | Non validé |
-| Annonce et réponse aux appels avec écouteurs | Faisabilité rôle/permission à valider | À faire après lot | À faire | Non validé |
+| Identification des appels | Gérée par les paramètres Téléphone Android, pas par Senshinia | Hors périmètre | Réglage utilisateur | Non applicable |

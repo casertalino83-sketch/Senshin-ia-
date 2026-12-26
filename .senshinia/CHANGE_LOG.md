@@ -1,5 +1,23 @@
 # Senshinia — journal détaillé des développements
 
+## Senshinia 1.9.1 — état technique livré (26 décembre 2026)
+
+- Branche de travail : `android-native` uniquement. Ne jamais modifier `main`.
+- Version : **1.9.1 / versionCode 59**.
+- Dernier commit source compilé : `93d39b1b66adf3a71fe3ff6c3969bda0d983bdcd`.
+- GitHub Actions #414 : succès ; APK preview créée et artefact envoyé. Release signée ignorée, car les secrets de signature privée ne sont pas configurés.
+- Artefact : `senshin-ia-preview-debug-apk`, ID `17934268659`; APK 53 987 134 octets, SHA-256 `55d3b12533620a56589d37211e30461e0223db8462ec4e42560f0ac0c3e98274`.
+- Micro principal : `createBestSpeechRecognizer` choisit Google Speech Recognition si installé, puis le moteur reconnu par Android en solution de repli. Paramètres fr-FR, tolérance de fin de phrase augmentée, biais lexical pour Senshin, agenda, Waze, Spotify et dictaphone, résultat N-best sélectionné par confiance/priorité.
+- Mot de réveil Vosk : phrase directe si « Senshin » est dans les deux premiers tokens ; seuil partiel réduit à 450 ms ; lancement direct de MainActivity si le service d'assistant Android ne devient pas prêt. À tester sur appareil, écran verrouillé et écran éteint.
+- Agenda : prise en charge de plusieurs offsets séparés par « et », virgule ou espace. Google Calendar reçoit autant d'alertes natives qu'il en autorise ; les alertes excédentaires sont des alarmes locales Senshinia, avec restauration après démarrage et après changement d'autorisation exact-alarm. Les alarmes locales nécessitent les notifications activées ; sans accès aux alarmes exactes, Android peut retarder la notification.
+- Dictaphone : action officielle `MediaStore.Audio.Media.RECORD_SOUND_ACTION` ouvre l'enregistreur audio Android et récupère le résultat d'activité. Elle ne garantit pas l'auto-démarrage sur chaque ROM OEM ; il faut vérifier le compteur de capture, appuyer sur Enregistrer si nécessaire, puis contrôler le fichier retourné.
+- Waze : lien officiel HTTPS vers `waze.com/ul`, avec requête de destination et `navigate=yes`, app Waze ciblée si installée ; repli sur `waze://` puis navigateur.
+- Spotify : tentative Android de recherche/lecture par nom et repli vers la recherche Spotify. **L'auto-lecture n'est pas garantie.** Pour jouer vraiment une playlist identifiée par nom, il manque le Client ID Spotify, un redirect URI enregistré et l'autorisation App Remote de l'utilisateur. Documentation officielle : https://developer.spotify.com/business/documentation/android/tutorials/getting-started
+- Annonce des appels : plus aucun rôle CALL_SCREENING ni service d'annonce enregistré. L'utilisateur gère l'identification des appels dans les paramètres de l'application Téléphone.
+- Tests matériels : non effectués. La CI valide la compilation, pas le comportement du micro, le réveil Vosk, le son du dictaphone, les notifications, l'itinéraire Waze ou la lecture Spotify.
+- `main` reste inchangée : `f3597ed4daebb8866c05679fe4790ec7d1055314`.
+
+
 ## Senshinia 1.9.0 — journal du lot (26 décembre 2026)
 
 - Branche `android-native` uniquement ; ne jamais modifier `main`.
