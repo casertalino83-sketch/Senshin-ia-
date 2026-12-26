@@ -1,5 +1,16 @@
 # Senshinia — journal détaillé des développements
 
+## Durcissement de l'identification des écouteurs — 26 décembre 2026
+
+- Demande / objectif : la pause vocale doit agir uniquement avec le périphérique Bluetooth explicitement enregistré, et non sur un autre appareil portant le même nom.
+- Fichier modifié : `app/src/main/java/fr/senshin/ia/SenshinBluetoothProfile.kt`.
+- Changement : lecture de `AudioDeviceInfo.address` sur API 28+ ; validation d'une adresse Bluetooth exploitable ; calcul et stockage local d'une empreinte SHA-256 plutôt que de l'adresse brute ; comparaison de cette empreinte lors de la détection et pour la route de communication.
+- Compatibilité : les profils déjà enregistrés restent compatibles via le nom du périphérique ; ce repli n'accepte qu'une correspondance non ambiguë. Une réinscription après mise à jour enregistre l'empreinte si Android la fournit.
+- Sécurité : aucune adresse MAC brute ajoutée au dépôt, aux journaux ou aux notifications. Aucun comportement de reprise automatique de la musique ajouté.
+- Commit source : `1a65945fbe61f220748296e4cb8008679bcebddf`. Version inchangée : 1.9.1 / versionCode 59.
+- Validation : la CI du dépôt est déclenchée par le push ; vérifier la dernière exécution après les mises à jour de continuité. Essais POCO X7 Pro/HyperOS encore nécessaires, notamment avec un second périphérique portant un nom identique et après réenregistrement des écouteurs.
+
+
 ## Senshinia 1.9.1 — état technique livré (26 décembre 2026)
 
 - Branche de travail : `android-native` uniquement. Ne jamais modifier `main`.
