@@ -3,8 +3,8 @@
 ## Reprise immédiate — après la source 1.9.1 (26 décembre 2026)
 
 - Branche exclusive : `android-native`. Ne pas modifier `main`.
-- Dernier changement source : commit `1a65945fbe61f220748296e4cb8008679bcebddf` — `SenshinBluetoothProfile.kt`.
-- La liste d'autorisation Bluetooth utilise maintenant une empreinte SHA-256 de l'adresse Bluetooth valide fournie par `AudioDeviceInfo.address` (API 28+). L'adresse brute n'est pas stockée. Si Android ne fournit pas d'adresse exploitable, l'application retombe sur le nom mais refuse une correspondance ambiguë.
+- Dernier changement source : commit `2b82ce3f2c229467ec5f9b2d96ffbbd2b7cb8f76` — `SenshinBluetoothProfile.kt`.
+- La liste d'autorisation Bluetooth utilise maintenant une empreinte SHA-256 de l'adresse Bluetooth valide fournie par `AudioDeviceInfo.address` (API 28+). L'adresse brute n'est pas stockée. Si Android ne fournit pas d'adresse exploitable, l'application retombe sur le nom mais refuse une correspondance ambiguë. Normalisation en majuscules avant validation de l'adresse, conformément au format Android.
 - Les anciens profils enregistrés par nom restent compatibles ; demander à l'utilisateur de réenregistrer ses écouteurs lorsque ce sera possible afin d'enregistrer l'empreinte.
 - Version/versionCode toujours 1.9.1/59 ; ne pas annoncer une nouvelle APK livrée. La CI est déclenchée automatiquement par les commits ; vérifier sa dernière exécution après la mise à jour des documents.
 - Prochaine action : vérifier résultat CI et inspecter les éventuelles erreurs de compilation ; puis poursuivre le lot assistant quotidien en gardant réveil, agenda, dictaphone et pause vocale en statut « non testé matériel » jusqu'aux essais POCO X7 Pro.
