@@ -93,7 +93,7 @@ object SenshinDeviceActions {
                     else Uri.parse("https://open.spotify.com/playlist/" + value.substringAfterLast(":"))
                     context.startActivity(Intent(Intent.ACTION_VIEW, webUri).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
                 }
-                "J'ouvre la playlist dans Spotify."
+                "J'ouvre cette playlist dans Spotify. La lecture peut nécessiter un appui sur Lecture."
             } catch (error: Exception) {
                 android.util.Log.e("SenshinMedia", "Ouverture de playlist Spotify impossible.", error)
                 "Je n'arrive pas à ouvrir cette playlist. Vérifie que Spotify est installé et autorisé à ouvrir ses liens."
@@ -110,7 +110,7 @@ object SenshinDeviceActions {
         if (playSearch.resolveActivity(context.packageManager) != null) {
             return try {
                 context.startActivity(playSearch)
-                "Demande de recherche et lecture envoyée à Spotify pour « $value »."
+                "J'ai transmis à Spotify une demande de recherche et de lecture pour « $value ». La lecture effective dépend de la prise en charge de cette demande par Spotify."
             } catch (error: Exception) {
                 android.util.Log.w("SenshinMedia", "Spotify a refusé la commande de lecture par recherche.", error)
                 openSpotifySearchFallback(context, value)

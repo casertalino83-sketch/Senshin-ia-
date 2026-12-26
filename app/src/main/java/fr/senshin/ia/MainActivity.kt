@@ -1438,7 +1438,9 @@ private fun SenshinScreen(context: Context) {
         }
 
         val wazePrefixedCommand = command.startsWith("waze ") &&
-            listOf("navigue", "va ", "conduis", "emmene", "itineraire").any { command.substringAfter("waze ").startsWith(it) }
+            listOf("navigue", "va ", "va chez ", "conduis", "emmene", "itineraire").any {
+                command.substringAfter("waze ").startsWith(it)
+            }
         val isNavigationRequest = command.startsWith("navigue vers ") ||
             command.startsWith("navigue sur waze vers ") ||
             command.startsWith("emmène-moi à ") || command.startsWith("emmene-moi a ") ||
@@ -1446,21 +1448,24 @@ private fun SenshinScreen(context: Context) {
             command.startsWith("conduis-moi à ") || command.startsWith("conduis-moi a ") ||
             command.startsWith("conduis-moi chez ") ||
             command.startsWith("va à ") || command.startsWith("va a ") ||
+            command.startsWith("va chez ") || command.startsWith("va au ") || command.startsWith("va aux ") ||
             command.startsWith("guide-moi vers ") || command.startsWith("guide moi vers ") ||
             command.startsWith("itinéraire pour ") || command.startsWith("itineraire pour ") ||
             command.startsWith("itinéraire vers ") || command.startsWith("itineraire vers ") ||
             command.startsWith("itinéraire waze pour ") || command.startsWith("itineraire waze pour ") ||
+            command.startsWith("itineraire waze vers ") || command.startsWith("itinéraire waze vers ") ||
             command.startsWith("ouvre maps vers ") || command.startsWith("ouvre google maps vers ") ||
-            command.startsWith("ouvre waze vers ") || command.startsWith("lance waze vers ") ||
+            command.startsWith("ouvre waze vers ") || command.startsWith("ouvre waze pour ") ||
+            command.startsWith("lance waze vers ") || command.startsWith("lance waze pour ") ||
             wazePrefixedCommand
         if (isNavigationRequest) {
             val preferWaze = command.contains("waze")
             val destination = message.replace(
-                Regex("(?i)^(?:waze[, ]+(?:navigue vers|va à|va a|conduis-moi à|conduis-moi a)|navigue sur waze vers|navigue vers|emmène-moi à|emmene-moi a|emmène-moi chez|emmene-moi chez|conduis-moi à|conduis-moi a|conduis-moi chez|va à|va a|guide-moi vers|guide moi vers|itinéraire waze pour|itineraire waze pour|itinéraire pour|itineraire pour|itinéraire vers|itineraire vers|ouvre maps vers|ouvre google maps vers|ouvre waze vers|lance waze vers)\\s*"),
+                Regex("(?i)^(?:waze[, ]+(?:navigue vers|va à|va a|va chez|conduis-moi à|conduis-moi a)|navigue sur waze vers|navigue vers|emmène-moi à|emmene-moi a|emmène-moi chez|emmene-moi chez|conduis-moi à|conduis-moi a|conduis-moi chez|va à|va a|va chez|va au|va aux|guide-moi vers|guide moi vers|itinéraire waze pour|itineraire waze pour|itinéraire waze vers|itineraire waze vers|itinéraire pour|itineraire pour|itinéraire vers|itineraire vers|ouvre maps vers|ouvre google maps vers|ouvre waze vers|ouvre waze pour|lance waze vers|lance waze pour)\\s*"),
                 ""
             ).replace(Regex("(?i)\\s+(?:s'il te plaît|s il te plait|stp|svp)$"), "")
-                .replace(Regex("(?i)\\s+(?:avec|sur)\\s+waze$"), "")
-                .replace(Regex("(?i)\\s+(?:avec|sur)\\s+google maps$"), "")
+                .replace(Regex("(?i)\\s+(?:avec|sur|dans)\\s+waze$"), "")
+                .replace(Regex("(?i)\\s+(?:avec|sur|dans)\\s+google maps$"), "")
                 .trim()
             status = if (preferWaze) "Je prépare l'itinéraire dans Waze vers $destination."
                 else "Je prépare l'itinéraire vers $destination."
@@ -1475,8 +1480,8 @@ private fun SenshinScreen(context: Context) {
         }
 
         val playlistMatch = listOf(
-            Regex("""^(?:lance|mets|joue|cherche|recherche|ecoute|écoute|demarre|démarre)\s+(?:(?:ma|la|une)\s+)?playlist(?:\s+spotify)?\s+(.+)$"""),
-            Regex("""^(?:lance|mets|joue|ecoute|écoute|demarre|démarre)\s+spotify\s+(?:ma\s+)?playlist\s+(.+)$""")
+            Regex("""^(?:lance|mets|joue|cherche|recherche|ecoute|écoute|demarre|démarre)\s+(?:(?:moi\s+)?(?:ma|la|une)\s+)?playlist(?:\s+spotify)?\s+(.+)$"""),
+            Regex("""^(?:lance|mets|joue|ecoute|écoute|demarre|démarre)\s+spotify\s+(?:(?:moi\s+)?(?:ma\s+)?)?playlist\s+(.+)$""")
         ).firstNotNullOfOrNull { it.find(command) }
         val spokenPlaylistUri = Regex("""^(?:lance|ouvre|joue)\s+(spotify:playlist:[A-Za-z0-9]+|https?://open\.spotify\.com/playlist/[A-Za-z0-9]+.*)$""")
             .find(command)
