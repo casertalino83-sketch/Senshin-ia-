@@ -11,7 +11,7 @@
 - Permissions : `BLUETOOTH_CONNECT` sur Android 12+ (déjà demandé dans le flux de configuration) ; `BLUETOOTH` limité à l'API 30 et antérieures.
 - Aucun changement au comportement « pause sans reprise automatique ». Aucun contrôle des appels ajouté.
 - Dernier commit source : `9d480d007ac6bd77e4916092dc572b90cfcb72d6`. Version inchangée : 1.9.1 / versionCode 59.
-- Validation : une exécution CI précédente a compilé la variante utilisant l'adresse AudioDeviceInfo, mais ne valide pas cette nouvelle approche. Une nouvelle CI est requise ; essais matériels sur POCO X7 Pro encore nécessaires.
+- Validation : GitHub Actions **#435** réussie sur l'état source actuel ; `assembleDebug` et upload de l'artefact réussis. Artefact preview `17935477298`, ZIP 26 540 227 octets, SHA-256 `ebb316f28f1fd313ff5524a730f110d2886779360b27a8573794ec7603b88e27`. Release signée ignorée faute de secrets privés. Essais matériels sur POCO X7 Pro encore nécessaires.
 
 
 ## Senshinia 1.9.1 — état technique livré (26 décembre 2026)
