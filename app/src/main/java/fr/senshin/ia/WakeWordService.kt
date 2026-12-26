@@ -103,6 +103,7 @@ class WakeWordService : Service() {
     @Volatile private var paused = false
     @Volatile private var serviceDestroyed = false
     @Volatile private var lastWakeAt = 0L
+    @Volatile private var lastAmbientVoicePauseAt = 0L
     @Volatile private var audioRecord: AudioRecord? = null
     private var worker: Thread? = null
 
@@ -266,6 +267,22 @@ class WakeWordService : Service() {
                     val partialDurationMs = (
                         utteranceAudioBytes * 1_000L / (SAMPLE_RATE.toLong() * 2L)
                     ).toInt()
+
+                    // Headset-only speech activity. The existing on-device French
+                    // decoder acts as a local speech signal; transcript text is not retained.
+                    val nowElapsed = android.os.SystemClock.elapsedRealtime()
+                    if (stablePartialWakeReads >= 2 &&
+                        partialDurationMs >= 700 &&
+                        partial.isNotBlank() &&
+                        SenshinBluetoothProfile.isApprovedHeadsetConnected(this) &&
+                        getSystemService(android.media.AudioManager::class.java)?.isMusicActive == true &&
+                        nowElapsed - lastAmbientVoicePauseAt >= 2_000L
+                    ) {
+                        lastAmbientVoicePauseAt = nowElapsed
+                        val pausedCount = SenshinDeviceActions.pauseAllActiveMedia(this)
+                        Log.i("SenshinHeadsetVoicePause", "Voix détectée avec les écouteurs autorisés ; sessions mises en pause : $pausedCount.")
+                    }
+
                     if (stablePartialWakeReads >= 2 &&
                         isWakePhrase(partial, null, partialDurationMs, true, true)
                     ) {

@@ -85,6 +85,10 @@
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
         <service
+        <service android:name=".SenshinRecorderService" android:exported="false" android:foregroundServiceType="microphone" />
+        <service android:name=".SenshinCallScreeningService" android:permission="android.permission.BIND_SCREENING_SERVICE" android:exported="true">
+            <intent-filter><action android:name="android.telecom.CallScreeningService" /></intent-filter>
+        </service>
             android:name=".WakeWordService"
             android:exported="false"
             android:foregroundServiceType="microphone" />
