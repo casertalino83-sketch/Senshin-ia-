@@ -6,7 +6,7 @@
 - La pause vocale ne se base plus sur `AudioDeviceInfo.address`, que le native audio server peut anonymiser. Elle résout le nom de la sortie audio via les appareils Bluetooth appairés, puis stocke uniquement une empreinte SHA-256 de l'adresse `BluetoothDevice`.
 - L'inscription exige une seule sortie Bluetooth et un seul appareil appairé correspondant. À l'utilisation, la fonction se désactive lorsqu'une seconde sortie Bluetooth est présente ou que l'identité est ambiguë.
 - Les profils par nom existants sont migrés seulement lorsqu'une correspondance d'appareil appairé est unique.
-- Version affichée toujours 1.9.1 / versionCode 59 ; pas de nouvelle livraison déclarée. Attendre la CI du nouvel état et les essais sur POCO X7 Pro avant toute validation utilisateur.
+- Version affichée toujours 1.9.1 / versionCode 59. GitHub Actions **#435** réussie (`assembleDebug` + upload de l'APK preview) ; artefact `17935477298`, ZIP 26 540 227 octets, SHA-256 `ebb316f28f1fd313ff5524a730f110d2886779360b27a8573794ec7603b88e27`. Aucun essai matériel POCO X7 Pro revendiqué.
 
 
 ## Senshinia 1.9.1 — corrections micro, réveil, agenda et navigation (26 décembre 2026)
