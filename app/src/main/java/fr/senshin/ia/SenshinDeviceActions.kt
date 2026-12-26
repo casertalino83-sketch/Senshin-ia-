@@ -467,6 +467,7 @@ object SenshinDeviceActions {
         data class CalendarTarget(
             val id: Long,
             val name: String,
+            val accountType: String,
             val primary: Boolean,
             val maxReminders: Int,
             val allowedReminderMethods: Set<Int>
@@ -476,6 +477,7 @@ object SenshinDeviceActions {
             val projection = arrayOf(
                 CalendarContract.Calendars._ID,
                 CalendarContract.Calendars.CALENDAR_DISPLAY_NAME,
+                CalendarContract.Calendars.ACCOUNT_TYPE,
                 CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL,
                 CalendarContract.Calendars.VISIBLE,
                 CalendarContract.Calendars.IS_PRIMARY,
@@ -492,6 +494,7 @@ object SenshinDeviceActions {
             )?.use { cursor ->
                 val idColumn = cursor.getColumnIndexOrThrow(CalendarContract.Calendars._ID)
                 val nameColumn = cursor.getColumnIndexOrThrow(CalendarContract.Calendars.CALENDAR_DISPLAY_NAME)
+                val accountTypeColumn = cursor.getColumnIndexOrThrow(CalendarContract.Calendars.ACCOUNT_TYPE)
                 val accessColumn = cursor.getColumnIndexOrThrow(CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL)
                 val visibleColumn = cursor.getColumnIndexOrThrow(CalendarContract.Calendars.VISIBLE)
                 val primaryColumn = cursor.getColumnIndexOrThrow(CalendarContract.Calendars.IS_PRIMARY)
@@ -499,7 +502,9 @@ object SenshinDeviceActions {
                 val methodsColumn = cursor.getColumnIndexOrThrow(CalendarContract.Calendars.ALLOWED_REMINDERS)
                 while (cursor.moveToNext()) {
                     val access = cursor.getInt(accessColumn)
-                    if (access < CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR ||
+                    val accountType = cursor.getString(accountTypeColumn).orEmpty()
+                    if (!accountType.equals("com.google", ignoreCase = true) ||
+                        access < CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR ||
                         cursor.getInt(visibleColumn) == 0
                     ) continue
                     val methods = cursor.getString(methodsColumn).orEmpty()
@@ -508,7 +513,8 @@ object SenshinDeviceActions {
                         .toSet()
                     candidates += CalendarTarget(
                         id = cursor.getLong(idColumn),
-                        name = cursor.getString(nameColumn).orEmpty().ifBlank { "agenda principal" },
+                        name = cursor.getString(nameColumn).orEmpty().ifBlank { "agenda Google" },
+                        accountType = accountType,
                         primary = cursor.getInt(primaryColumn) != 0,
                         maxReminders = cursor.getInt(maxColumn).coerceAtLeast(0),
                         allowedReminderMethods = methods
@@ -517,8 +523,7 @@ object SenshinDeviceActions {
             }
 
             val calendar = candidates.sortedByDescending { it.primary }.firstOrNull()
-                ?: return insertCalendarEvent(context, draft) +
-                    " Aucun calendrier modifiable n'a été trouvé pour l'enregistrement automatique."
+                ?: return "Aucun calendrier Google visible et modifiable n'est disponible. Je n'ai rien enregistré dans un calendrier local. Ajoute ou synchronise ton compte Google dans Google Agenda, puis réessaie."
 
             val reminderMethod = when {
                 CalendarContract.Reminders.METHOD_ALERT in calendar.allowedReminderMethods ->
