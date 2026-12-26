@@ -91,12 +91,15 @@
         <service
             android:name=".SenshinCallScreeningService"
             android:permission="android.permission.BIND_SCREENING_SERVICE"
-            android:exported="true"
-            android:foregroundServiceType="mediaPlayback">
+            android:exported="true">
             <intent-filter>
                 <action android:name="android.telecom.CallScreeningService" />
             </intent-filter>
         </service>
+        <service
+            android:name=".SenshinCallAnnouncementService"
+            android:exported="false"
+            android:foregroundServiceType="mediaPlayback" />
         <service
             android:name=".WakeWordService"
             android:exported="false"
