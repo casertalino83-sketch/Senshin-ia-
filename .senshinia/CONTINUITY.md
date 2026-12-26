@@ -7,7 +7,7 @@
 - Pour éviter une identité audio anonymisée, l'application compare le nom de sortie audio avec les appareils Bluetooth appairés, puis calcule une empreinte SHA-256 de l'adresse fournie par `BluetoothDevice`. Seul le hash est stocké.
 - L'inscription et l'activation refusent les correspondances non uniques ; la pause vocale est désactivée lorsqu'une autre sortie audio Bluetooth est connectée.
 - Les anciennes configurations par nom sont migrées uniquement si l'appareil appairé correspondant est unique.
-- Version/versionCode toujours 1.9.1/59 ; aucune nouvelle APK livrée. L'exécution CI de la variante exacte après ce changement reste à confirmer.
+- Version/versionCode toujours 1.9.1/59. GitHub Actions **#435** réussie ; `assembleDebug` et upload de l'APK preview réussis. Artefact `17935477298`, ZIP 26 540 227 octets, SHA-256 `ebb316f28f1fd313ff5524a730f110d2886779360b27a8573794ec7603b88e27`. Release signée ignorée faute de secrets privés.
 - Tests POCO X7 Pro requis : enregistrer le casque seul, vérifier la pause à la voix, connecter ensuite une voiture/enceinte et confirmer que la fonction se désactive ; tester aussi deux appareils appairés de même nom si possible.
 - Le réveil, Google Agenda, le dictaphone, Waze et Spotify restent non validés matériellement jusqu'aux essais réels.
 
