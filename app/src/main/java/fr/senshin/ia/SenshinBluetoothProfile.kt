@@ -32,7 +32,7 @@ internal object SenshinBluetoothProfile {
                 device.type == AudioDeviceInfo.TYPE_BLE_HEADSET)
     }
 
-    private fun connectedBluetoothOutputNames(context: Context): List<String> {
+    private fun readConnectedBluetoothOutputNames(context: Context): List<String> {
         val audio = context.getSystemService(AudioManager::class.java) ?: return emptyList()
         return try {
             audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
@@ -85,11 +85,11 @@ internal object SenshinBluetoothProfile {
     }
 
     fun connectedBluetoothOutputNames(context: Context): List<String> =
-        connectedBluetoothOutputNames(context)
+        readConnectedBluetoothOutputNames(context)
 
     /** Call while only the intended earbuds are connected. */
     fun registerCurrentBluetoothOutput(context: Context): String? {
-        val outputs = connectedBluetoothOutputNames(context)
+        val outputs = readConnectedBluetoothOutputNames(context)
         if (outputs.size != 1) return null
 
         val name = outputs.single()
@@ -120,7 +120,7 @@ internal object SenshinBluetoothProfile {
         val savedName = approvedDeviceName(context)
         if (norm(savedName).isBlank()) return false
 
-        val connected = connectedBluetoothOutputNames(context)
+        val connected = readConnectedBluetoothOutputNames(context)
         if (connected.count { norm(it) == norm(savedName) } != 1) return false
 
         val currentFingerprint = pairedDeviceFingerprintForName(context, savedName) ?: return false
