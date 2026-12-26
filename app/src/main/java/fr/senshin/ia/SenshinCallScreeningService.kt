@@ -1,5 +1,10 @@
 package fr.senshin.ia
 
+import android.app.NotificationChannel
+import android.app.NotificationManager
+import android.content.pm.ServiceInfo
+import androidx.core.app.NotificationCompat
+import androidx.core.app.ServiceCompat
 import android.media.AudioAttributes
 import android.media.AudioManager
 import android.net.Uri
@@ -16,7 +21,13 @@ import java.util.Locale
 
 /** Caller-ID-only integration. It never rejects, answers or ends a call. */
 class SenshinCallScreeningService : CallScreeningService() {
+    companion object {
+        private const val ANNOUNCEMENT_CHANNEL = "senshinia_incoming_call_announcement"
+        private const val ANNOUNCEMENT_NOTIFICATION_ID = 2738
+    }
+
     private val handler = Handler(Looper.getMainLooper())
+    private var announcementForeground = false
     private var activeTts: TextToSpeech? = null
     private var routeManager: AudioManager? = null
     private var previousMode: Int? = null
@@ -74,6 +85,7 @@ class SenshinCallScreeningService : CallScreeningService() {
             routeManager = audio
             previousMode = oldMode
             routeOwned = true
+            promoteForAnnouncement()
         } catch (error: Exception) {
             Log.w("SenshinCallId", "Route vers les écouteurs non disponible.", error)
             try { audio.mode = oldMode } catch (_: Exception) {}
@@ -93,19 +105,58 @@ class SenshinCallScreeningService : CallScreeningService() {
                     .setContentType(AudioAttributes.CONTENT_TYPE_SPEECH).build())
                 tts.setOnUtteranceProgressListener(object : UtteranceProgressListener() {
                     override fun onStart(utteranceId: String?) {}
-                    override fun onDone(utteranceId: String?) { handler.post { releaseAnnouncement() } }
-                    override fun onError(utteranceId: String?) { handler.post { releaseAnnouncement() } }
+                    override fun onDone(utteranceId: String?) { handler.post { finishAnnouncementService() } }
+                    override fun onError(utteranceId: String?) { handler.post { finishAnnouncementService() } }
                 })
                 activeTts = tts
                 tts.speak("Appel de $label. Tu peux répondre avec le bouton de tes écouteurs.",
                     TextToSpeech.QUEUE_FLUSH, null, "senshin-incoming-call")
-                handler.postDelayed({ releaseAnnouncement() }, 7_000L)
+                handler.postDelayed({ finishAnnouncementService() }, 7_000L)
             } catch (error: Exception) {
                 Log.e("SenshinCallId", "Annonce vocale impossible.", error)
                 try { tts.shutdown() } catch (_: Exception) {}
                 releaseAnnouncement()
             }
         }
+    }
+
+    private fun promoteForAnnouncement() {
+        if (announcementForeground) return
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                getSystemService(NotificationManager::class.java).createNotificationChannel(
+                    NotificationChannel(
+                        ANNOUNCEMENT_CHANNEL,
+                        "Annonce des appels dans les écouteurs",
+                        NotificationManager.IMPORTANCE_LOW
+                    ).apply { description = "Annonce brièvement le nom du correspondant dans les écouteurs autorisés." }
+                )
+            }
+            val notification = NotificationCompat.Builder(this, ANNOUNCEMENT_CHANNEL)
+                .setSmallIcon(android.R.drawable.sym_call_incoming)
+                .setContentTitle("Senshinia — annonce d'appel")
+                .setContentText("Annonce du correspondant dans les écouteurs Bluetooth autorisés.")
+                .setCategory(NotificationCompat.CATEGORY_SERVICE)
+                .setOngoing(true)
+                .setOnlyAlertOnce(true)
+                .build()
+            val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+                ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0
+            ServiceCompat.startForeground(this, ANNOUNCEMENT_NOTIFICATION_ID, notification, type)
+            announcementForeground = true
+        } catch (error: Exception) {
+            Log.w("SenshinCallId", "Impossible de maintenir le service pendant l'annonce audio.", error)
+            finishAnnouncementService()
+        }
+    }
+
+    private fun finishAnnouncementService() {
+        releaseAnnouncement()
+        if (announcementForeground) {
+            try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) {}
+            announcementForeground = false
+        }
+        stopSelf()
     }
 
     private fun releaseAnnouncement() {
@@ -129,6 +180,10 @@ class SenshinCallScreeningService : CallScreeningService() {
     override fun onDestroy() {
         handler.removeCallbacksAndMessages(null)
         releaseAnnouncement()
+        if (announcementForeground) {
+            try { stopForeground(STOP_FOREGROUND_REMOVE) } catch (_: Exception) {}
+            announcementForeground = false
+        }
         super.onDestroy()
     }
 }
