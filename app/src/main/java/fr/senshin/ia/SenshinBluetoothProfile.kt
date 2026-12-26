@@ -1,10 +1,14 @@
 package fr.senshin.ia
 
+import android.Manifest
 import android.bluetooth.BluetoothAdapter
+import android.bluetooth.BluetoothManager
 import android.content.Context
+import android.content.pm.PackageManager
 import android.media.AudioDeviceInfo
 import android.media.AudioManager
 import android.os.Build
+import androidx.core.content.ContextCompat
 import java.security.MessageDigest
 import java.text.Normalizer
 import java.util.Locale
@@ -14,11 +18,6 @@ internal object SenshinBluetoothProfile {
     private const val PREFS = "senshin_headset_profile"
     private const val KEY_NAME = "approved_headset_name"
     private const val KEY_ADDRESS_SHA256 = "approved_headset_address_sha256"
-
-    private data class BluetoothOutput(
-        val name: String,
-        val addressSha256: String
-    )
 
     private fun norm(value: String): String =
         Normalizer.normalize(value.lowercase(Locale.ROOT), Normalizer.Form.NFD)
@@ -33,63 +32,73 @@ internal object SenshinBluetoothProfile {
                 device.type == AudioDeviceInfo.TYPE_BLE_HEADSET)
     }
 
-    /**
-     * AudioDeviceInfo.address is available from API 28. Android can hide or
-     * anonymize it when Bluetooth access is unavailable, so only a valid
-     * Bluetooth address is fingerprinted. The raw address is never persisted.
-     */
-    private fun addressFingerprint(device: AudioDeviceInfo): String {
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return ""
-        val address = try {
-            device.address.trim().uppercase(Locale.ROOT)
-        } catch (_: Exception) {
-            ""
-        }
-        if (!BluetoothAdapter.checkBluetoothAddress(address)) return ""
-
-        return try {
-            val digest = MessageDigest.getInstance("SHA-256")
-                .digest(address.toByteArray(Charsets.UTF_8))
-            digest.joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
-        } catch (_: Exception) {
-            ""
-        }
-    }
-
-    private fun connectedBluetoothOutputs(context: Context): List<BluetoothOutput> {
+    private fun connectedBluetoothOutputNames(context: Context): List<String> {
         val audio = context.getSystemService(AudioManager::class.java) ?: return emptyList()
         return try {
             audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS)
                 .filter(::isBluetoothSink)
-                .mapNotNull { device ->
-                    val name = device.productName?.toString()?.trim().orEmpty()
-                    if (name.isBlank()) null
-                    else BluetoothOutput(name, addressFingerprint(device))
-                }
-                // A2DP/SCO can expose the same physical headset through more than
-                // one audio route. Prefer its device fingerprint when available.
-                .distinctBy { output ->
-                    output.addressSha256.takeIf { it.isNotBlank() } ?: "name:${norm(output.name)}"
-                }
+                .map { it.productName?.toString()?.trim().orEmpty() }
+                .filter { it.isNotBlank() }
+                .distinctBy(::norm)
         } catch (_: Exception) {
             emptyList()
         }
     }
 
+    /**
+     * AudioDeviceInfo.address is anonymized by Android's native audio server.
+     * Resolve the active output name against the paired BluetoothDevice list
+     * instead. Only the SHA-256 fingerprint is persisted; the hardware address
+     * itself is never written to preferences or logs.
+     *
+     * When multiple paired devices share a name, fail closed. AudioDeviceInfo
+     * cannot tell us which of those same-named devices is the active route.
+     */
+    private fun pairedDeviceFingerprintForName(context: Context, outputName: String): String? {
+        if (outputName.isBlank()) return null
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.BLUETOOTH_CONNECT
+            ) != PackageManager.PERMISSION_GRANTED
+        ) return null
+
+        return try {
+            val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter
+                ?: return null
+            val matches = adapter.bondedDevices.filter { device ->
+                norm(device.name.orEmpty()) == norm(outputName)
+            }
+            if (matches.size != 1) return null
+
+            val address = matches.single().address.trim().uppercase(Locale.ROOT)
+            if (!BluetoothAdapter.checkBluetoothAddress(address)) return null
+
+            val digest = MessageDigest.getInstance("SHA-256")
+                .digest(address.toByteArray(Charsets.UTF_8))
+            digest.joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
+        } catch (_: SecurityException) {
+            null
+        } catch (_: Exception) {
+            null
+        }
+    }
+
     fun connectedBluetoothOutputNames(context: Context): List<String> =
-        connectedBluetoothOutputs(context).map { it.name }.distinctBy(::norm)
+        connectedBluetoothOutputNames(context)
 
     /** Call while only the intended earbuds are connected. */
     fun registerCurrentBluetoothOutput(context: Context): String? {
-        val outputs = connectedBluetoothOutputs(context)
+        val outputs = connectedBluetoothOutputNames(context)
         if (outputs.size != 1) return null
 
-        val approved = outputs.single()
+        val name = outputs.single()
+        val fingerprint = pairedDeviceFingerprintForName(context, name) ?: return null
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putString(KEY_NAME, approved.name)
-            .putString(KEY_ADDRESS_SHA256, approved.addressSha256)
+            .putString(KEY_NAME, name)
+            .putString(KEY_ADDRESS_SHA256, fingerprint)
             .apply()
-        return approved.name
+        return name
     }
 
     fun approvedDeviceName(context: Context): String =
@@ -108,43 +117,41 @@ internal object SenshinBluetoothProfile {
     }
 
     fun isApprovedHeadsetConnected(context: Context): Boolean {
-        val savedName = norm(approvedDeviceName(context))
-        if (savedName.isBlank()) return false
+        val savedName = approvedDeviceName(context)
+        if (norm(savedName).isBlank()) return false
 
-        val outputs = connectedBluetoothOutputs(context)
-        val savedAddress = approvedAddressFingerprint(context)
+        val connected = connectedBluetoothOutputNames(context)
+        if (connected.count { norm(it) == norm(savedName) } != 1) return false
 
-        // New registrations use the hardware address fingerprint so another
-        // device with the same advertised name cannot trigger the voice pause.
-        if (savedAddress.isNotBlank()) {
-            return outputs.any { it.addressSha256 == savedAddress }
+        val currentFingerprint = pairedDeviceFingerprintForName(context, savedName) ?: return false
+        val savedFingerprint = approvedAddressFingerprint(context)
+
+        if (savedFingerprint.isBlank()) {
+            // Migrate a legacy name-only profile only when Android resolves that
+            // name to exactly one paired device.
+            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+                .putString(KEY_ADDRESS_SHA256, currentFingerprint)
+                .apply()
+            return true
         }
-
-        // Older registrations (or Android versions that hide the address) fall
-        // back to the name, but only when that name identifies one output.
-        return outputs.count { norm(it.name) == savedName } == 1
+        return currentFingerprint == savedFingerprint
     }
 
-    /** Communication route for the named headset only; unavailable routes are rejected. */
+    /** Communication route for the approved paired headset only. */
     fun approvedCommunicationDevice(context: Context): AudioDeviceInfo? {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
-        val savedName = norm(approvedDeviceName(context))
-        if (savedName.isBlank()) return null
-        val savedAddress = approvedAddressFingerprint(context)
-        val audio = context.getSystemService(AudioManager::class.java) ?: return null
+        if (!isApprovedHeadsetConnected(context)) return null
 
+        val savedName = norm(approvedDeviceName(context))
+        val audio = context.getSystemService(AudioManager::class.java) ?: return null
         return try {
             val candidates = audio.availableCommunicationDevices.filter { device ->
                 (device.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
                     device.type == AudioDeviceInfo.TYPE_BLE_HEADSET) &&
-                    device.isSink
+                    device.isSink &&
+                    norm(device.productName?.toString().orEmpty()) == savedName
             }
-            if (savedAddress.isNotBlank()) {
-                candidates.firstOrNull { addressFingerprint(it) == savedAddress }
-            } else {
-                val matching = candidates.filter { norm(it.productName?.toString().orEmpty()) == savedName }
-                matching.singleOrNull()
-            }
+            candidates.singleOrNull()
         } catch (_: Exception) {
             null
         }
