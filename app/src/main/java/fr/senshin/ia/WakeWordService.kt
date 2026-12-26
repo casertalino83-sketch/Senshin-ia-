@@ -213,7 +213,8 @@ class WakeWordService : Service() {
                 AudioFormat.ENCODING_PCM_16BIT
             )
             if (minBuffer <= 0) throw IllegalStateException("Taille de tampon microphone invalide.")
-            val buffer = ByteArray(maxOf(minBuffer * 2, 8_192))
+            // Read in moderate chunks for faster partial wake-word hypotheses.
+            val buffer = ByteArray(maxOf(minBuffer, 4_096))
 
             var utteranceAudioBytes = 0L
             var previousPartialWakeText = ""
@@ -272,7 +273,7 @@ class WakeWordService : Service() {
                     // decoder acts as a local speech signal; transcript text is not retained.
                     val nowElapsed = android.os.SystemClock.elapsedRealtime()
                     if (stablePartialWakeReads >= 2 &&
-                        partialDurationMs >= 700 &&
+                        partialDurationMs >= 450 &&
                         partial.isNotBlank() &&
                         SenshinBluetoothProfile.isApprovedHeadsetConnected(this) &&
                         getSystemService(android.media.AudioManager::class.java)?.let { audio ->
@@ -447,28 +448,30 @@ class WakeWordService : Service() {
         val normalized = normalizeSpeech(value)
         if (normalized.isBlank()) return false
         val tokens = normalized.split(" ").filter { it.isNotBlank() }
-        if (tokens.isEmpty() || tokens.size > 4) return false
-        val durationOkay = if (partial) durationMs in 180..4_500 else durationMs in 180..12_000
+        if (tokens.isEmpty()) return false
+        val durationOkay = if (partial) durationMs in 300..5_500 else durationMs in 180..12_000
         if (!durationOkay) return false
 
         val directNames = setOf("senshin", "senshine", "senshinia", "shenzhen")
-        if (tokens.any { it in directNames } || normalized == "shen zhen") {
-            return isPrimaryHypothesis || (confidence != null && confidence >= 0.28f)
+        // The user may say "hey Senshin" or continue with a command in the same
+        // sentence. Do not reject a valid wake word simply because more than four
+        // words follow it.
+        val directNameIndex = tokens.indexOfFirst { it in directNames }
+        if (directNameIndex in 0..1 || normalized.startsWith("shen zhen")) {
+            return isPrimaryHypothesis || (confidence != null && confidence >= 0.24f)
         }
 
+        if (tokens.size > 4) return false
         val observedMisrecognitions = setOf(
             "une chine", "une scene", "sunshine", "la sunshine",
             "sun shine", "la sun shine", "scene chine", "la scene chine",
             "une scene chine"
         )
         if (normalized in observedMisrecognitions) {
-            return isPrimaryHypothesis || (confidence != null && confidence >= 0.28f)
+            return isPrimaryHypothesis || (confidence != null && confidence >= 0.30f)
         }
-
-        // 16 first syllables x 16 final syllables x spaced/concatenated spellings:
-        // more than 500 exact phrase spellings, only accepted from a strong N-best score.
         return !partial && normalized in generatedPhoneticAliases &&
-            confidence != null && confidence >= 0.38f
+            confidence != null && confidence >= 0.42f
     }
 
     private fun requestWakeConversation(match: SpeechCandidate, durationMs: Int): Boolean {

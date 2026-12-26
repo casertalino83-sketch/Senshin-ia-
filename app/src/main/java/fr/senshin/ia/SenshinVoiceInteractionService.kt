@@ -49,7 +49,19 @@ class SenshinVoiceInteractionService : VoiceInteractionService() {
                             "Android affiche Senshinia dans les réglages, mais son service Assistant vocal n'est pas actif."
                         }
                         Log.e("SenshiniaWake", detail)
-                        WakeWordService.reportWakeActivityFailed(appContext, detail)
+                        val directFallback = Intent(appContext, MainActivity::class.java).apply {
+                            action = MainActivity.ACTION_WAKE_WORD
+                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                            putExtra(MainActivity.EXTRA_START_VOICE, true)
+                            putExtra(MainActivity.EXTRA_WAKE_REQUEST_ID, requestId)
+                        }
+                        try {
+                            appContext.startActivity(directFallback)
+                            Log.w("SenshiniaWake", "Lancement direct de secours de MainActivity après délai du service Assistant.")
+                        } catch (launchError: Exception) {
+                            Log.e("SenshiniaWake", "Le lancement direct de secours a été bloqué.", launchError)
+                            WakeWordService.reportWakeActivityFailed(appContext, detail)
+                        }
                         return
                     }
                     readinessHandler.postDelayed(this, WAKE_READY_RETRY_MS)

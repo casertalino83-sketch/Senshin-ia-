@@ -148,6 +148,10 @@ class MainActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         resumeCounter++
+        try { CalendarReminderScheduler.restore(this) }
+        catch (error: Exception) {
+            android.util.Log.e("SenshinCalendarReminder", "Restauration des préavis d'agenda impossible.", error)
+        }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -162,8 +166,9 @@ class MainActivity : ComponentActivity() {
         }
         try {
             restoreOneShotReminder(this)
+            CalendarReminderScheduler.restore(this)
         } catch (error: Exception) {
-            android.util.Log.e("SenshinStartup", "Le rappel ponctuel n'a pas pu être restauré.", error)
+            android.util.Log.e("SenshinStartup", "La restauration des rappels n'a pas abouti.", error)
         }
         handleVoiceLaunchIntent(intent)
         createNotificationChannel(this)
@@ -844,8 +849,8 @@ private fun SenshinScreen(context: Context) {
             return
         }
 
-        // Register one specific Bluetooth audio device for the voice-pause feature only.
-        // Incoming-call identification and answering are left entirely to Android's Phone settings.
+        // Bluetooth registration is only for the optional voice-pause feature.
+        // Caller identification and answering are deliberately left in Android Phone settings.
         val disableHeadsetVoicePause =
             normalizedQuestion.contains("desactive") &&
                 (normalizedQuestion.contains("pause vocale") || normalizedQuestion.contains("fonctions vocales")) &&
@@ -901,7 +906,7 @@ private fun SenshinScreen(context: Context) {
                 val noReminder = answerNorm.contains("sans rappel") ||
                     answerNorm.contains("aucun rappel") || answerNorm.contains("pas de rappel")
                 val defaultReminder = answerNorm.contains("par defaut") || answerNorm == "defaut"
-                val hasOffset = Regex("""\b(?:\d+|un|une|deux|trois|cinq|sept|dix|douze|quinze|vingt(?: cinq)?|trente|quarante(?: cinq)?|cinquante|soixante|cent)\s*(?:minutes?|mins?|heures?|h|jours?|semaines?)(?:\s+et\s+(?:\d+|un|une|deux|trois|cinq|sept|dix|douze|quinze|vingt(?: cinq)?|trente|quarante(?: cinq)?|cinquante|soixante|cent)\s*(?:minutes?|mins?|heures?|h|jours?|semaines?))*\s+avant\b""")
+                val hasOffset = Regex("""\b(?:\d+|un|une|deux|trois|cinq|sept|dix|douze|quinze|vingt(?: cinq)?|trente|quarante(?: cinq)?|cinquante|soixante|cent)\s*(?:minutes?|mins?|heures?|h|jours?|semaines?)(?:\s*(?:,|et)\s*(?:\d+|un|une|deux|trois|cinq|sept|dix|douze|quinze|vingt(?: cinq)?|trente|quarante(?: cinq)?|cinquante|soixante|cent)\s*(?:minutes?|mins?|heures?|h|jours?|semaines?))*\s+avant\b""")
                     .containsMatchIn(answerNorm)
                 if (!noReminder && !defaultReminder && !hasOffset) {
                     status = "Dis-moi le délai : 15 minutes, 1 heure, 2 jours ou 1 semaine avant. Tu peux aussi dire « sans rappel »."
@@ -914,7 +919,7 @@ private fun SenshinScreen(context: Context) {
                     defaultReminder -> " rappel quinze minutes avant"
                     else -> {
                         val spokenLeadTime = message.trim()
-                        val explicitBefore = Regex("""\\bavant\\b""").containsMatchIn(answerNorm)
+                        val explicitBefore = Regex("""\bavant\b""").containsMatchIn(answerNorm)
                         " rappel " + spokenLeadTime + if (explicitBefore) "" else " avant"
                     }
                 }
@@ -958,7 +963,7 @@ private fun SenshinScreen(context: Context) {
                         chat.add(ChatMessage(false, status))
                         speak(status)
                     } else {
-                        val hasOffset = Regex("""\b(?:\d+|un|une|deux|trois|cinq|sept|dix|douze|quinze|vingt(?: cinq)?|trente|quarante(?: cinq)?|cinquante|soixante|cent)\s*(?:minutes?|mins?|heures?|h|jours?|semaines?)(?:\s+et\s+(?:\d+|un|une|deux|trois|cinq|sept|dix|douze|quinze|vingt(?: cinq)?|trente|quarante(?: cinq)?|cinquante|soixante|cent)\s*(?:minutes?|mins?|heures?|h|jours?|semaines?))*\s+avant\b""")
+                        val hasOffset = Regex("""\b(?:\d+|un|une|deux|trois|cinq|sept|dix|douze|quinze|vingt(?: cinq)?|trente|quarante(?: cinq)?|cinquante|soixante|cent)\s*(?:minutes?|mins?|heures?|h|jours?|semaines?)(?:\s*(?:,|et)\s*(?:\d+|un|une|deux|trois|cinq|sept|dix|douze|quinze|vingt(?: cinq)?|trente|quarante(?: cinq)?|cinquante|soixante|cent)\s*(?:minutes?|mins?|heures?|h|jours?|semaines?))*\s+avant\b""")
                             .containsMatchIn(normalizedCombined)
                         if (hasOffset || normalizedCombined.contains("sans rappel") || normalizedCombined.contains("aucun rappel")) {
                             pendingCalendarInput = ""
@@ -1417,7 +1422,7 @@ private fun SenshinScreen(context: Context) {
                 speak(status)
             } else {
                 val normalizedInput = normalizeContactName(message)
-                val hasOffset = Regex("""\b(?:\d+|un|une|deux|trois|cinq|sept|dix|douze|quinze|vingt(?: cinq)?|trente|quarante(?: cinq)?|cinquante|soixante|cent)\s*(?:minutes?|mins?|heures?|h|jours?|semaines?)(?:\s+et\s+(?:\d+|un|une|deux|trois|cinq|sept|dix|douze|quinze|vingt(?: cinq)?|trente|quarante(?: cinq)?|cinquante|soixante|cent)\s*(?:minutes?|mins?|heures?|h|jours?|semaines?))*\s+avant\b""")
+                val hasOffset = Regex("""\b(?:\d+|un|une|deux|trois|cinq|sept|dix|douze|quinze|vingt(?: cinq)?|trente|quarante(?: cinq)?|cinquante|soixante|cent)\s*(?:minutes?|mins?|heures?|h|jours?|semaines?)(?:\s*(?:,|et)\s*(?:\d+|un|une|deux|trois|cinq|sept|dix|douze|quinze|vingt(?: cinq)?|trente|quarante(?: cinq)?|cinquante|soixante|cent)\s*(?:minutes?|mins?|heures?|h|jours?|semaines?))*\s+avant\b""")
                     .containsMatchIn(normalizedInput)
                 if (hasOffset || normalizedInput.contains("sans rappel") || normalizedInput.contains("aucun rappel")) {
                     submitCalendarDraft(draft)
@@ -3966,6 +3971,7 @@ class BootReceiver : BroadcastReceiver() {
             AlarmManager.ACTION_SCHEDULE_EXACT_ALARM_PERMISSION_STATE_CHANGED -> {
                 restoreRoundAlarm(context)
                 restoreOneShotReminder(context)
+                CalendarReminderScheduler.restore(context)
             }
         }
     }

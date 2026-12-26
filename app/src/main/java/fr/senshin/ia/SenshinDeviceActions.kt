@@ -357,26 +357,46 @@ object SenshinDeviceActions {
             appendQueryParameter("utm_source", "senshinia")
         }.build()
 
-        val appIntent = Intent(Intent.ACTION_VIEW, buildUri("waze://"))
+        val httpsUri = buildUri("https://waze.com/ul")
+        val appLinkIntent = Intent(Intent.ACTION_VIEW, httpsUri)
+            .setPackage("com.waze")
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            if (appLinkIntent.resolveActivity(context.packageManager) != null) {
+                context.startActivity(appLinkIntent)
+                return if (query.isBlank()) "J'ouvre Waze."
+                else "J'envoie la destination $query à Waze pour préparer l'itinéraire."
+            }
+        } catch (error: Exception) {
+            android.util.Log.w("SenshinWaze", "Lien profond HTTPS Waze non disponible.", error)
+        }
+
+        val schemeIntent = Intent(Intent.ACTION_VIEW, buildUri("waze://"))
+            .setPackage("com.waze")
+            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+        try {
+            if (schemeIntent.resolveActivity(context.packageManager) != null) {
+                context.startActivity(schemeIntent)
+                return if (query.isBlank()) "J'ouvre Waze."
+                else "J'envoie la destination $query à Waze pour préparer l'itinéraire."
+            }
+        } catch (error: Exception) {
+            android.util.Log.w("SenshinWaze", "Schéma Waze non disponible.", error)
+        }
+
         return try {
-            if (appIntent.resolveActivity(context.packageManager) != null) {
-                context.startActivity(appIntent)
-                if (query.isBlank()) "J'ouvre Waze."
-                else "J'envoie la destination $query directement à Waze."
+            val browserIntent = Intent(Intent.ACTION_VIEW, httpsUri)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            if (browserIntent.resolveActivity(context.packageManager) == null) {
+                "Je ne trouve ni Waze ni navigateur pour ouvrir cet itinéraire."
             } else {
-                val webIntent = Intent(Intent.ACTION_VIEW, buildUri("https://waze.com/ul"))
-                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                if (webIntent.resolveActivity(context.packageManager) == null) {
-                    return "Waze n'est pas disponible et je ne trouve pas de navigateur pour ouvrir l'itinéraire."
-                }
-                context.startActivity(webIntent)
+                context.startActivity(browserIntent)
                 if (query.isBlank()) "J'ouvre le lien Waze."
                 else "J'ouvre le lien Waze vers $query."
             }
         } catch (error: Exception) {
-            android.util.Log.e("SenshinWaze", "Navigation Waze impossible.", error)
-            "Android n'a pas réussi à ouvrir Waze. Vérifie que Waze est installé et autorisé à ouvrir les liens."
+            android.util.Log.e("SenshinWaze", "Ouverture du lien Waze impossible.", error)
+            "Android n'a pas réussi à ouvrir l'itinéraire Waze. Vérifie que Waze est installé et autorisé à ouvrir ses liens."
         }
     }
 
