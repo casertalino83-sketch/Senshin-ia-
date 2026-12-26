@@ -542,6 +542,15 @@ private fun SenshinScreen(context: Context) {
         }
     }
 
+    val bluetoothConnectPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        status = if (granted) {
+            "Accès Bluetooth autorisé. Redis « active les fonctions vocales avec ces écouteurs » pour enregistrer le périphérique."
+        } else {
+            "L’accès Bluetooth a été refusé. Je ne peux pas identifier tes écouteurs de manière fiable."
+        }
+        chat.add(ChatMessage(false, status))
+        speak(status)
+    }
     val contactsPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         phoneContactsAccessGranted = granted
         if (granted) {
@@ -822,6 +831,16 @@ private fun SenshinScreen(context: Context) {
             normalizedQuestion.contains("active la pause vocale avec ces ecouteurs") ||
             normalizedQuestion.contains("active l annonce des appels avec mes ecouteurs")
         if (configureCallAnnouncement) {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
+            ) {
+                status = "Autorise l’accès Bluetooth « Appareils à proximité » pour que je puisse identifier uniquement tes écouteurs."
+                chat.add(ChatMessage(false, status))
+                speakThen(status) {
+                    bluetoothConnectPermissionLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
+                }
+                return
+            }
             val registeredName = SenshinBluetoothProfile.registerCurrentBluetoothOutput(context)
             if (registeredName == null) {
                 status = "Je ne peux pas identifier un seul périphérique Bluetooth. Connecte uniquement les écouteurs que tu veux autoriser, déconnecte la voiture et les enceintes, puis redis la commande."
