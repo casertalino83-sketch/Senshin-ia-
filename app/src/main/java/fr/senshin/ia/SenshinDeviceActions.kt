@@ -700,7 +700,7 @@ private fun normalizeFrenchPhrase(value: String): String =
         .replace(Regex("\\s+"), " ")
 
 fun parseFrenchDateTimeMillis(text: String, now: LocalDateTime = LocalDateTime.now()): Long? {
-    val normalized = normalizeFrenchPhrase(text)
+    val normalized = normalizeFrenchPhrase(stripReminderLeadTime(text))
     val today = now.toLocalDate()
     val zone = ZoneId.systemDefault()
 
@@ -766,36 +766,60 @@ fun parseFrenchDateTimeMillis(text: String, now: LocalDateTime = LocalDateTime.n
 }
 
 private fun spokenReminderAmount(value: String): Int? =
-    value.toIntOrNull() ?: when (value.trim()) {
+    value.toIntOrNull() ?: when (normalizeFrenchPhrase(value)) {
         "un", "une" -> 1
         "deux" -> 2
         "trois" -> 3
+        "cinq" -> 5
+        "sept" -> 7
         "dix" -> 10
+        "douze" -> 12
         "quinze" -> 15
         "vingt" -> 20
+        "vingt cinq" -> 25
         "trente" -> 30
+        "quarante" -> 40
         "quarante cinq" -> 45
+        "cinquante" -> 50
         "soixante" -> 60
+        "cent" -> 100
         else -> null
     }
+
+private fun reminderLeadTimePattern(): Regex {
+    val amount = """(?:\d+|un|une|deux|trois|cinq|sept|dix|douze|quinze|vingt(?: cinq)?|trente|quarante(?: cinq)?|cinquante|soixante|cent)"""
+    val unit = """(?:minutes?|mins?|heures?|h|jours?|semaines?)"""
+    return Regex(
+        """(?i)(?:\b(?:rappel|alerte|rappelle(?:[- ]moi)?|previens(?:[- ]moi)?)\b\s*)?$amount\s*$unit(?:\s+et\s+$amount\s*$unit)*\s+avant\b.*$"""
+    )
+}
+
+/** Remove only a genuine lead-time suffix; preserve the task after the word "rappel". */
+private fun stripReminderLeadTime(text: String): String {
+    val normalized = normalizeFrenchPhrase(text)
+    val match = reminderLeadTimePattern().findAll(normalized).lastOrNull() ?: return text
+    val prefix = normalized.substring(0, match.range.first).trim()
+    return prefix.ifBlank { text }
+}
 
 fun parseCalendarReminderOffsets(text: String): List<Int> {
     val normalized = normalizeFrenchPhrase(text)
     if (Regex("""\b(?:sans rappel|pas de rappel|aucun rappel)\b""").containsMatchIn(normalized)) {
         return emptyList()
     }
-    val start = Regex("""\b(?:rappelle(?: moi)?|previens(?: moi)?|rappel|alerte)\b""")
-        .findAll(normalized).lastOrNull()?.range?.last?.plus(1)
+    val suffix = reminderLeadTimePattern().findAll(normalized).lastOrNull()
         ?: return listOf(15)
-    val clause = normalized.substring(start)
-    val pattern = Regex("""\b(\d+|un|une|deux|trois|dix|quinze|vingt|trente|quarante cinq|soixante)\s*(minutes?|mins?|heures?|h|jours?)\b""")
-    val offsets = pattern.findAll(clause).mapNotNull { match ->
-        val amount = spokenReminderAmount(match.groupValues[1]) ?: return@mapNotNull null
-        val unit = match.groupValues[2]
+    val amount = """(?:\d+|un|une|deux|trois|cinq|sept|dix|douze|quinze|vingt(?: cinq)?|trente|quarante(?: cinq)?|cinquante|soixante|cent)"""
+    val unit = """(?:minutes?|mins?|heures?|h|jours?|semaines?)"""
+    val pattern = Regex("""($amount)\s*($unit)""")
+    val offsets = pattern.findAll(suffix.value).mapNotNull { match ->
+        val value = spokenReminderAmount(match.groupValues[1]) ?: return@mapNotNull null
+        val unitValue = match.groupValues[2]
         val minutes = when {
-            unit.startsWith("jour") -> amount * 1_440
-            unit == "h" || unit.startsWith("heure") -> amount * 60
-            else -> amount
+            unitValue.startsWith("semaine") -> value * 10_080
+            unitValue.startsWith("jour") -> value * 1_440
+            unitValue == "h" || unitValue.startsWith("heure") -> value * 60
+            else -> value
         }
         minutes.takeIf { it in 1..525_600 }
     }.distinct().toList()
@@ -803,18 +827,16 @@ fun parseCalendarReminderOffsets(text: String): List<Int> {
 }
 
 fun parseCalendarEventRequest(text: String): SenshinCalendarDraft? {
-    val start = parseFrenchDateTimeMillis(text) ?: return null
+    val cleanForDateTime = stripReminderLeadTime(text)
+    val start = parseFrenchDateTimeMillis(cleanForDateTime) ?: return null
     val reminders = parseCalendarReminderOffsets(text)
-    var title = text
+    var title = cleanForDateTime
         .replace(
-            Regex("""(?i)^(?:ajoute|crée|cree|planifie|programme|inscris|mets)\s+(?:(?:moi|un|une)\s+)?(?:événement|evenement|rendez[- ]vous|rdv)?\s*"""),
+            Regex("""(?i)^(?:ajoute|crée|cree|planifie|programme|inscris|mets|met|rappelle)(?:-moi|\s+moi)?\s+(?:(?:un|une)\s+)?(?:événement|evenement|rendez[- ]vous|rdv|rappel)?\s*"""),
             ""
         )
         .replace(Regex("""(?i)^(?:dans|à|a)\s+(?:mon|l')?\s*agenda\s*"""), "")
-        .replace(
-            Regex("""(?i)\b(?:(?:et|avec)\s+(?:un\s+)?)?(?:rappelle(?:[- ]moi)?|préviens(?:[- ]moi)?|previens(?:[- ]moi)?|rappel|alerte)\b.*$"""),
-            ""
-        )
+        .replace(Regex("""(?i)\b(?:matin|matinee|soir|soiree|apres midi)\b"""), " ")
         .replace(Regex("""(?i)\s+(?:s'il te plaît|s il te plait|stp|svp)$"""), "")
     val dateTimePatterns = listOf(
         Regex("""(?i)\b(?:aujourd'hui|aujourd hui|demain|après-demain|apres-demain|apres demain|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\b"""),
