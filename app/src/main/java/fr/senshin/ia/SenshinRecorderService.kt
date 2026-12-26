@@ -210,6 +210,8 @@ class SenshinRecorderService : Service() {
 
     override fun onDestroy() {
         if (!finished) finishRecording()
+        getSharedPreferences("senshin_local_data", MODE_PRIVATE)
+            .edit().putBoolean("recorder_active", false).apply()
         super.onDestroy()
         resumeWakeWordIfEnabled()
     }

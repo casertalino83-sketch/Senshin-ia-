@@ -780,10 +780,16 @@ private fun SenshinScreen(context: Context) {
                 speak(status)
             } else {
                 try {
+                    voiceSessionActive = false
+                    context.getSharedPreferences("senshin_local_data", Context.MODE_PRIVATE)
+                        .edit().putBoolean("recorder_active", true).apply()
                     WakeWordService.pause(context)
                     SenshinRecorderService.start(context)
                     status = "J'ai lancé l'enregistrement. Une notification reste affichée pour l'arrêter et sauvegarder le fichier dans Musique, dossier Senshinia."
                 } catch (error: Exception) {
+                    context.getSharedPreferences("senshin_local_data", Context.MODE_PRIVATE)
+                        .edit().putBoolean("recorder_active", false).apply()
+                    if (wakeWordEnabled && !microphoneManuallyDisabled) WakeWordService.resume(context)
                     status = "Je n'ai pas pu démarrer l'enregistrement : ${error.message ?: "service microphone indisponible"}."
                     chat.add(ChatMessage(false, status))
                     speak(status)
@@ -2341,7 +2347,11 @@ private fun SenshinScreen(context: Context) {
                     kotlinx.coroutines.delay(450)
                     if (voiceSessionActive && !isListening) listenNow()
                 }
-            } else if (wakeWordEnabled && !microphoneManuallyDisabled && !isPhoneCallActive(context)) {
+            } else if (wakeWordEnabled && !microphoneManuallyDisabled &&
+                !isPhoneCallActive(context) &&
+                !context.getSharedPreferences("senshin_local_data", Context.MODE_PRIVATE)
+                    .getBoolean("recorder_active", false)
+            ) {
                 WakeWordService.resume(context)
             }
         }

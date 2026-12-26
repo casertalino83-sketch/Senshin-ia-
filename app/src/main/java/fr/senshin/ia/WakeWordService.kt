@@ -275,7 +275,9 @@ class WakeWordService : Service() {
                         partialDurationMs >= 700 &&
                         partial.isNotBlank() &&
                         SenshinBluetoothProfile.isApprovedHeadsetConnected(this) &&
-                        getSystemService(android.media.AudioManager::class.java)?.isMusicActive == true &&
+                        getSystemService(android.media.AudioManager::class.java)?.let { audio ->
+                            audio.mode == android.media.AudioManager.MODE_NORMAL && audio.isMusicActive
+                        } == true &&
                         nowElapsed - lastAmbientVoicePauseAt >= 2_000L
                     ) {
                         lastAmbientVoicePauseAt = nowElapsed

@@ -38,9 +38,7 @@ class SenshinCallScreeningService : CallScreeningService() {
 
         val number = details.handle?.takeIf { it.scheme == "tel" }?.schemeSpecificPart.orEmpty()
         val label = lookupContact(number)
-        handler.postDelayed({
-            if (SenshinBluetoothProfile.isApprovedHeadsetConnected(this)) announce(label)
-        }, 500L)
+        if (SenshinBluetoothProfile.isApprovedHeadsetConnected(this)) announce(label)
     }
 
     private fun lookupContact(number: String): String {
