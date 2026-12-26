@@ -572,8 +572,7 @@ private fun SenshinScreen(context: Context) {
         pendingCalendarDraft = null
         status = when {
             granted && draft != null -> SenshinDeviceActions.insertCalendarEventDirect(context, draft)
-            draft != null -> SenshinDeviceActions.insertCalendarEvent(context, draft) +
-                " L'accès en écriture a été refusé : enregistre l'événement dans le formulaire et règle ses alertes manuellement."
+            draft != null -> "L'accès en écriture à Google Agenda a été refusé. Je n'ai pas créé l'événement. Autorise l'accès puis redis ta demande."
             else -> "Aucun rendez-vous n'est en attente."
         }
         chat.add(ChatMessage(false, status))
@@ -590,8 +589,7 @@ private fun SenshinScreen(context: Context) {
                 }
             } else {
                 pendingCalendarDraft = null
-                status = SenshinDeviceActions.insertCalendarEvent(context, draft) +
-                    " L'accès direct a été refusé ; vérifie et règle les alertes dans le formulaire."
+                status = "L'accès à Google Agenda a été refusé. Je n'ai rien créé. Autorise l'accès dans les paramètres puis redis ta demande."
                 chat.add(ChatMessage(false, status))
                 speak(status)
             }
@@ -813,7 +811,10 @@ private fun SenshinScreen(context: Context) {
             (normalizedQuestion.contains("annonce") && normalizedQuestion.contains("appel") &&
                 normalizedQuestion.contains("ecouteur")) ||
             normalizedQuestion.contains("enregistre ces ecouteurs pour les appels") ||
-            normalizedQuestion.contains("configure mes ecouteurs pour les appels")
+            normalizedQuestion.contains("configure mes ecouteurs pour les appels") ||
+            normalizedQuestion.contains("active les fonctions vocales avec ces ecouteurs") ||
+            normalizedQuestion.contains("active la pause vocale avec ces ecouteurs") ||
+            normalizedQuestion.contains("active l annonce des appels avec mes ecouteurs")
         if (configureCallAnnouncement) {
             val registeredName = SenshinBluetoothProfile.registerCurrentBluetoothOutput(context)
             if (registeredName == null) {
@@ -840,7 +841,7 @@ private fun SenshinScreen(context: Context) {
                 return
             }
             if (screeningRoleManager.isRoleHeld(RoleManager.ROLE_CALL_SCREENING)) {
-                status = "C'est prêt : Senshinia annoncera les appels uniquement dans « $registeredName ». Tu répondras avec le bouton des écouteurs. Dans la voiture, l'application Téléphone native gardera l'affichage."
+                status = "C'est prêt : la pause vocale de la musique et l'annonce des appels sont réservées à « $registeredName ». La musique ne redémarrera pas seule. Tu répondras avec le bouton des écouteurs. Dans la voiture, l'application Téléphone native gardera l'affichage."
                 chat.add(ChatMessage(false, status))
                 speak(status)
             } else {
@@ -875,7 +876,7 @@ private fun SenshinScreen(context: Context) {
                 val noReminder = answerNorm.contains("sans rappel") ||
                     answerNorm.contains("aucun rappel") || answerNorm.contains("pas de rappel")
                 val defaultReminder = answerNorm.contains("par defaut") || answerNorm == "defaut"
-                val hasOffset = Regex("""\\b(?:\\d+|un|une|deux|trois|cinq|sept|dix|quinze|vingt|trente|quarante cinq|soixante)\\s*(?:minutes?|mins?|heures?|h|jours?|semaines?)\\b""")
+                val hasOffset = Regex("""\b(?:\d+|un|une|deux|trois|cinq|sept|dix|quinze|vingt|trente|quarante cinq|soixante)\s*(?:minutes?|mins?|heures?|h|jours?|semaines?)\b""")
                     .containsMatchIn(answerNorm)
                 if (!noReminder && !defaultReminder && !hasOffset) {
                     status = "Dis-moi le délai : 15 minutes, 1 heure, 2 jours ou 1 semaine avant. Tu peux aussi dire « sans rappel »."
@@ -904,10 +905,10 @@ private fun SenshinScreen(context: Context) {
 
             val combined = pendingCalendarInput + " " + message
             val normalizedCombined = normalizeContactName(combined)
-            val hasDate = Regex("""\\b(?:aujourd hui|demain|apres demain|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\\b""")
+            val hasDate = Regex("""\b(?:aujourd hui|demain|apres demain|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\b""")
                 .containsMatchIn(normalizedCombined) ||
-                Regex("""\\b\\d{1,2}(?:/\\d{1,2}(?:/\\d{2,4})?|er)?\\b""").containsMatchIn(normalizedCombined)
-            val hasTime = Regex("""\\b(?:[01]?\\d|2[0-3])\\s*(?:h|:|heures?)\\s*(?:[0-5]?\\d)?\\b""")
+                Regex("""\b\d{1,2}(?:/\d{1,2}(?:/\d{2,4})?|er)?\b""").containsMatchIn(normalizedCombined)
+            val hasTime = Regex("""\b(?:[01]?\d|2[0-3])\s*(?:h|:|heures?)\s*(?:[0-5]?\d)?\b""")
                 .containsMatchIn(normalizedCombined)
             pendingCalendarInput = combined
             when {
@@ -928,7 +929,7 @@ private fun SenshinScreen(context: Context) {
                         chat.add(ChatMessage(false, status))
                         speak(status)
                     } else {
-                        val hasOffset = Regex("""\\b(?:\\d+|un|une|deux|trois|cinq|sept|dix|quinze|vingt|trente|quarante cinq|soixante)\\s*(?:minutes?|mins?|heures?|h|jours?|semaines?)\\b""")
+                        val hasOffset = Regex("""\b(?:\d+|un|une|deux|trois|cinq|sept|dix|quinze|vingt|trente|quarante cinq|soixante)\s*(?:minutes?|mins?|heures?|h|jours?|semaines?)\b""")
                             .containsMatchIn(normalizedCombined)
                         if (hasOffset || normalizedCombined.contains("sans rappel") || normalizedCombined.contains("aucun rappel")) {
                             pendingCalendarInput = ""
@@ -1257,7 +1258,7 @@ private fun SenshinScreen(context: Context) {
             return
         }
 
-        val deleteTaskMatch = Regex("(?i)^(?:supprime la tâche|supprime la tache|retire de ma liste)\\s+(.+)$")
+        val deleteTaskMatch = Regex("(?i)^(?:supprime la tâche|supprime la tache|retire de ma liste)\s+(.+)$")
             .find(command)
         if (deleteTaskMatch != null) {
             val target = normalizeContactName(deleteTaskMatch.groupValues[1])
@@ -1286,7 +1287,7 @@ private fun SenshinScreen(context: Context) {
 
         val oneShotRoundDelay = if (
             command.contains("ronde") && command.contains("dans") &&
-            !Regex("\\b(?:toutes les|tous les|chaque)\\b").containsMatchIn(command)
+            !Regex("\b(?:toutes les|tous les|chaque)\b").containsMatchIn(command)
         ) extractDurationMinutes(command)?.takeIf { it <= 1440 } else null
         if (oneShotRoundDelay != null) {
             val scheduled = scheduleOneShotReminder(context, oneShotRoundDelay, "C'est l'heure d'effectuer ta ronde.")
@@ -1373,10 +1374,10 @@ private fun SenshinScreen(context: Context) {
                 pendingCalendarInput = message
                 pendingCalendarAwaitingLeadTime = false
                 val normalizedInput = normalizeContactName(message)
-                val hasDate = Regex("""\\b(?:aujourd hui|demain|apres demain|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\\b""")
+                val hasDate = Regex("""\b(?:aujourd hui|demain|apres demain|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\b""")
                     .containsMatchIn(normalizedInput) ||
-                    Regex("""\\b\\d{1,2}(?:/\\d{1,2}(?:/\\d{2,4})?|er)?\\b""").containsMatchIn(normalizedInput)
-                val hasTime = Regex("""\\b(?:[01]?\\d|2[0-3])\\s*(?:h|:|heures?)\\s*(?:[0-5]?\\d)?\\b""")
+                    Regex("""\b\d{1,2}(?:/\d{1,2}(?:/\d{2,4})?|er)?\b""").containsMatchIn(normalizedInput)
+                val hasTime = Regex("""\b(?:[01]?\d|2[0-3])\s*(?:h|:|heures?)\s*(?:[0-5]?\d)?\b""")
                     .containsMatchIn(normalizedInput)
                 status = when {
                     !hasDate -> "Quel jour veux-tu faire cela ?"
@@ -1387,7 +1388,7 @@ private fun SenshinScreen(context: Context) {
                 speak(status)
             } else {
                 val normalizedInput = normalizeContactName(message)
-                val hasOffset = Regex("""\\b(?:\\d+|un|une|deux|trois|cinq|sept|dix|quinze|vingt|trente|quarante cinq|soixante)\\s*(?:minutes?|mins?|heures?|h|jours?|semaines?)\\b""")
+                val hasOffset = Regex("""\b(?:\d+|un|une|deux|trois|cinq|sept|dix|quinze|vingt|trente|quarante cinq|soixante)\s*(?:minutes?|mins?|heures?|h|jours?|semaines?)\b""")
                     .containsMatchIn(normalizedInput)
                 if (hasOffset || normalizedInput.contains("sans rappel") || normalizedInput.contains("aucun rappel")) {
                     submitCalendarDraft(draft)
