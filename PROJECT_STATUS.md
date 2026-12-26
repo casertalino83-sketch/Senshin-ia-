@@ -8,7 +8,7 @@
 - L'enregistrement exige une seule sortie audio Bluetooth active et un seul appareil appairé portant ce nom. La vérification à l'usage échoue volontairement dès qu'une autre sortie Bluetooth est connectée, ou si plusieurs appareils appairés partagent le même nom.
 - Les anciens profils enregistrés par nom sont migrés seulement si Android identifie sans ambiguïté un seul appareil appairé correspondant.
 - Permission : `BLUETOOTH_CONNECT` sur Android 12+ ; permission historique `BLUETOOTH` déclarée jusqu'à Android 11.
-- **Statut :** code source modifié ; version affichée toujours 1.9.1 / versionCode 59, aucune nouvelle APK livrée. Compilation de l'état exact à confirmer par la CI après les mises à jour documentaires. Essais POCO X7 Pro/HyperOS encore nécessaires.
+- **Statut :** code source modifié ; version affichée toujours 1.9.1 / versionCode 59. CI GitHub Actions **#435** réussie (`assembleDebug` + upload). Artefact preview `17935477298`, ZIP 26 540 227 octets, SHA-256 `ebb316f28f1fd313ff5524a730f110d2886779360b27a8573794ec7603b88e27`. Release signée ignorée faute de secrets privés. Aucun essai POCO X7 Pro/HyperOS revendiqué.
 
 
 ## Senshinia 1.9.1 — corrections micro, réveil, agenda et navigation (26 décembre 2026)
