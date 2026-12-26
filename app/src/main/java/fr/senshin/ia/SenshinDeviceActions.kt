@@ -571,9 +571,10 @@ object SenshinDeviceActions {
                 .atZone(ZoneId.systemDefault())
                 .format(DateTimeFormatter.ofPattern("EEEE d MMMM 'à' HH:mm", Locale.FRANCE))
             val reminderLabels = insertedReminders.map { minutes ->
-                when (minutes) {
-                    1_440 -> "1 jour avant"
-                    60 -> "1 heure avant"
+                when {
+                    minutes % 10_080 == 0 -> "${minutes / 10_080} semaine(s) avant"
+                    minutes % 1_440 == 0 -> "${minutes / 1_440} jour(s) avant"
+                    minutes % 60 == 0 -> "${minutes / 60} heure(s) avant"
                     else -> "$minutes minutes avant"
                 }
             }
