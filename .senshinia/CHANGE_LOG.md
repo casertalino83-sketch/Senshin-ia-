@@ -1,5 +1,22 @@
 # Senshinia — journal détaillé des développements
 
+## Senshinia 1.9.0 — journal du lot (26 décembre 2026)
+
+- Branche `android-native` uniquement ; ne jamais modifier `main`.
+- Version de développement : **1.9.0 / versionCode 58**.
+- Dernier commit source : `df86ccee472285dc9bb1a1a91d9b841bdef5db94`.
+- Code ajouté/modifié : `SenshinBluetoothProfile.kt`, `SenshinRecorderService.kt`, `SenshinCallScreeningService.kt`, `SenshinCallAnnouncementService.kt`, `MainActivity.kt`, `SenshinDeviceActions.kt`, `WakeWordService.kt`, `SenshinVoiceInteractionService.kt`, `AndroidManifest.xml`, `app/build.gradle.kts`.
+- Réveil : nouveau repli de lancement direct de MainActivity après délai du service d'assistant. Le réveil complet n'est pas encore confirmé sur POCO.
+- Agenda : demande « mets-moi un rappel » intégrée au dialogue vocal ; pose des questions sur jour, heure et préavis ; parse minutes/heures/jours/semaines et plusieurs préavis ; cible uniquement les calendriers de comptes Google. Les calendriers locaux ne sont plus un repli silencieux.
+- Enregistrement : `SenshinRecorderService` enregistre réellement en M4A, stockage local `Musique/Senshinia`, notification persistante Stop. MainActivity suspend la veille microphone pendant l'enregistrement. Le déclenchement depuis la commande vocale doit être testé avec écran verrouillé et restrictions Android 14+/HyperOS.
+- Écouteurs : profil explicitement enregistré (nom du périphérique) après connexion d'un seul appareil Bluetooth audio. La pause vocale utilise les transcriptions partielles Vosk locales comme détection approximative ; aucune reprise automatique. Risque de faux positifs avec musique chantée à vérifier. Pas d'action si un appel détient le mode audio de communication.
+- Appels : `ROLE_CALL_SCREENING` annonce le nom via un service de lecture audio séparé et court ; la réponse est laissée au bouton des écouteurs natifs. Senshinia ne rejette, ne décroche ni ne raccroche aucun appel. La voiture conserve l'interface native du téléphone si le système voiture sait afficher l'identifiant.
+- Autorisations à vérifier : RECORD_AUDIO, POST_NOTIFICATIONS, BLUETOOTH_CONNECT (API 31+), READ_CONTACTS, READ_CALENDAR, WRITE_CALENDAR, rôle ROLE_CALL_SCREENING. La permission Appareils à proximité doit être acceptée pour enregistrer les écouteurs.
+- **CI :** déclenchée par le push de cette mise à jour ; résultat à lire avant de partager l'APK.
+- **Tests POCO X7 Pro obligatoires :** réveil écran éteint ; dialogue agenda avec jour/heure manquants et offsets ; fichier M4A lisible et arrêt par notification ; voix autour pendant musique (y compris musique avec paroles) ; écouteurs autorisés vs voiture/enceinte ; appel d'un contact annoncé dans l'écouteur et appel répondu via son bouton. Aucune validation matérielle n'est revendiquée.
+- Waze/Spotify sont reportés au lot suivant : la mise à jour actuelle ne prétend pas résoudre leurs itinéraires/playlist.
+
+
 
 ## Règle de développement progressif — décision utilisateur du 26 décembre 2026
 

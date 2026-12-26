@@ -2,8 +2,19 @@
 
 Dernière mise à jour : 26 décembre 2026  
 Branche de travail : android-native uniquement  
-Version de base : 1.8.9 / versionCode 57  
-Dernier commit de base vérifié : 2a7d86bd2c6a473066931f53b03929dccaa94369
+Version de développement : 1.9.0 / versionCode 58  
+Dernier commit source : df86ccee472285dc9bb1a1a91d9b841bdef5db94
+
+## État du lot A — source intégrée, vérifications à faire
+
+- A1 Réveil : repli MainActivity ajouté ; ouverture et écoute réelles à tester.
+- A2 Google Agenda : dialogue vocal et ciblage Google uniquement ajoutés ; tests de création et préavis à faire.
+- A3 Dictaphone : enregistreur natif visible ajouté ; démarrage/arrêt/fichier et restrictions de service microphone à tester.
+- A4 Pause vocale : liaison Vosk/écouteurs autorisés ajoutée ; faux positifs et absence de reprise automatique à tester.
+- A5 Appels : annonce du contact via rôle CALL_SCREENING et service audio séparé ajoutée ; la réponse reste le bouton physique des écouteurs, sans décrochage vocal.
+- Aucune fonctionnalité n'est validée sur POCO X7 Pro à ce stade. Compilation et CI en attente de vérification.
+- Waze et Spotify sont reportés à un lot séparé.
+
 
 ## Règle de développement progressif
 
@@ -22,7 +33,7 @@ Ce fichier est la mémoire de travail persistante des demandes formulées en con
 
 ## Lot A — assistant vocal et utilité au travail
 
-Statut global : **à analyser / non implémenté dans ce lot**. Les demandes ci-dessous sont consignées, pas déclarées fonctionnelles.
+Statut global : **code source intégré en 1.9.0 ; build CI et tests sur POCO X7 Pro en attente**. Les fonctions ne sont pas considérées comme validées avant les essais.
 
 ### A1. Réparer le réveil « Senshin »
 
@@ -54,12 +65,12 @@ Critères d'acceptation : scénarios vocaux avec date et heure complètes, jour 
 
 Priorité : haute.
 
-Commande cible : **« Senshin, enregistre »**.
+Commande cible : **« Senshin, enregistre »**. Implémentation 1.9.0 : enregistreur natif Senshinia visible, avec notification persistante Arrêter, sauvegarde locale M4A dans Musique/Senshinia. Tests de permissions et de lancement en arrière-plan encore requis.
 
 Exigence non négociable : la commande doit démarrer la capture audio, pas seulement ouvrir l'application Dictaphone ou afficher son écran d'accueil. L'utilisateur pourra ensuite gérer l'enregistrement depuis l'interface de l'enregistreur.
 
 Ordre d'investigation :
-1. Identifier l'application Dictaphone réellement installée sur le POCO et vérifier si elle expose une action, un Intent, un raccourci ou une API permettant de commencer immédiatement l'enregistrement.
+1. Le premier essai d'utilisation de l'application tierce n'étant pas garanti sans API constructeur, 1.9.0 inclut un enregistreur natif Senshinia ; le tester de bout en bout sur POCO avant de le considérer validé.
 2. Tester cette action sur l'appareil. L'action Android générique MediaStore.Audio.Media.RECORD_SOUND_ACTION lance une application SoundRecorder et peut renvoyer l'URI du fichier, mais la documentation Android ne promet pas que toute application tierce commence immédiatement à enregistrer. Ne pas la présenter comme une garantie.
 3. Si l'application existante ne permet pas de lancer l'enregistrement sans toucher l'écran, étudier un enregistreur natif intégré à Senshinia avec démarrage réel par la commande, indicateur d'enregistrement visible, notification persistante, stockage local et action d'arrêt accessible à l'utilisateur.
 4. Valider les permissions micro, le service de premier plan de type microphone, les restrictions de démarrage depuis l'arrière-plan des versions Android récentes, le verrouillage écran et le comportement HyperOS. Une commande issue du service de réveil ne suffit pas à prouver que le passage au nouvel enregistreur est autorisé.
@@ -74,7 +85,7 @@ Restrictions microphone Android 14+ : https://developer.android.com/about/versio
 
 ### A4. Pause automatique de musique uniquement avec les écouteurs sélectionnés
 
-Priorité : moyenne/haute.
+Priorité : moyenne/haute. Implémentation source 1.9.0 expérimentale ; tests anti-faux-positifs requis.
 
 - Activer cette fonction uniquement lorsque le modèle Bluetooth d'écouteurs expressément sélectionné/autorisé par l'utilisateur est connecté.
 - Ne pas se baser uniquement sur le type Bluetooth A2DP : Android documente ce type comme pouvant représenter aussi bien un haut-parleur Bluetooth que des écouteurs.
@@ -91,61 +102,43 @@ Critères d'acceptation : voix proche avec musique active = pause ; musique cont
 
 Référence Android sur les types de périphériques : https://developer.android.com/reference/android/media/AudioDeviceInfo
 
-### A5. Annonce des appels entrants et réponse réservée aux écouteurs autorisés
+### A5. Annonce des appels entrants uniquement dans les écouteurs autorisés
 
-Priorité : haute pour le confort en mission ; faisabilité Android à valider avant implémentation complète.
+Priorité : haute. Code source ajouté en 1.9.0 ; validation matérielle à faire.
 
-Comportement demandé :
-- Fonction active uniquement si le modèle d'écouteurs Bluetooth précis est enregistré comme autorisé ET actuellement connecté comme sortie audio.
-- Lors d'un appel entrant, annoncer dans ces écouteurs le nom du contact si le numéro correspond au répertoire. Sinon annoncer « numéro inconnu » ou « numéro masqué » selon les informations fournies par Android.
-- Après l'annonce, demander : « Veux-tu répondre ? »
-- Prévoir une réponse vocale explicite et limitée à cet appel en attente : « oui, réponds » pour accepter ; « non » pour ne pas accepter. Une confirmation doit être associée à un appel entrant encore en sonnerie, jamais à une conversation déjà connectée.
-- Ne jamais répondre automatiquement, sur le seul déclenchement du mot « Senshin », ou lorsqu'aucun écouteur autorisé n'est connecté.
-- Avec voiture, enceinte, barre de son ou périphérique inconnu : aucune annonce Senshinia et aucune réponse automatique ; l'application Téléphone native continue de gérer l'appel normalement.
-- Conserver l'application Téléphone Android comme application par défaut. Ne pas réintroduire l'interface d'appel Senshinia ni le rôle ROLE_DIALER sans décision distincte de l'utilisateur.
-- Si l'utilisateur dit « non », ne jamais répondre. Dans un premier temps, laisser l'appel continuer à sonner et laisser le bouton de refus natif/écouteurs gérer le rejet ; ne pas prétendre pouvoir raccrocher via la voix tant que l'API est validée.
-- Aucun changement des contrôles d'appels existants ni des appels d'urgence.
+Comportement décidé avec l'utilisateur :
+- Actif uniquement quand le périphérique Bluetooth précisément enregistré est connecté.
+- Annoncer dans les écouteurs le nom du contact qui appelle (ou « numéro inconnu » si l'identité n'est pas disponible).
+- Ne pas demander une réponse vocale et ne pas tenter de décrocher par le code : l'utilisateur répond ou refuse avec le bouton physique de l'écouteur. C'est volontaire, car la fiabilité du contrôle de décroché tiers ne doit pas compromettre les appels.
+- L'application Téléphone Android reste l'application par défaut et gère la sonnerie, l'interface et l'appel.
+- Avec le Bluetooth de la voiture, aucune annonce Senshinia ; le système voiture peut afficher le nom grâce à ses propres fonctions de répertoire/identification, si elles sont prises en charge.
+- Aucune réponse, aucun rejet et aucun raccrochage automatiques.
+- L'annonce vérifie le profil d'écouteurs autorisé et route l'audio vers le périphérique de communication correspondant. Si la route ne peut pas être obtenue, Senshinia reste silencieuse ; l'appel natif continue normalement.
 
-Constats techniques du dépôt au 26 décembre 2026 :
-- Le manifeste déclare déjà READ_CONTACTS et le service SenshinMediaNotificationListener, mais aucun CallScreeningService ni InCallService n'est présent.
-- PhoneCallSupport.kt remet les appels à Android Telecom ; la décision de 1.8.7 a retiré le composeur/InCallService Senshinia afin de garder l'application Téléphone native.
-- Android fournit ROLE_CALL_SCREENING pour l'identification et le filtrage des appels. Une application choisie par l'utilisateur dans ce rôle reçoit les détails de l'appel via CallScreeningService et doit répondre à Telecom dans les 5 secondes ; il faut donc autoriser l'appel immédiatement, puis déclencher l'annonce hors du chemin critique afin de ne pas retarder la sonnerie.
-- ROLE_CALL_SCREENING est distinct de ROLE_DIALER et ne remplace pas l'application Téléphone par défaut. Son activation reste un choix explicite de l'utilisateur.
-- La gestion directe du cycle de vie et la réponse via InCallService supposent le rôle d'application Téléphone par défaut, ce qui contredirait la décision de conserver l'application native.
-- TelecomManager.acceptRingingCall() est une autre API documentée, mais dépréciée depuis Android 10/API 29 ; elle exige ANSWER_PHONE_CALLS ou MODIFY_PHONE_STATE. Étudier une tentative contrôlée avec permission utilisateur uniquement après avoir vérifié compatibilité Android/HyperOS. Ne pas la considérer garantie ni la livrer sans test sur POCO X7 Pro.
-- Le bouton d'appel des écouteurs est traité par Android/Telecom et peut rester un moyen fiable de répondre avec le téléphone natif. Vérifier le modèle d'écouteurs réel et ses événements.
-- L'annonce doit vérifier le périphérique exact autorisé, pas seulement la classe Bluetooth A2DP, et ne jamais passer par le haut-parleur ou l'autoradio.
-
-Découpage conseillé :
-1. Ajouter un réglage explicite pour demander le rôle ROLE_CALL_SCREENING et expliquer à l'utilisateur que cela donne accès aux détails des appels entrants pour l'identification.
-2. Implémenter CallScreeningService en répondant immédiatement « autoriser » à chaque appel normal, sans filtrage ni rejet automatique.
-3. Résoudre le numéro vers un nom via READ_CONTACTS ; respecter le numéro masqué/indisponible.
-4. Vérifier la connexion de l'écouteur autorisé et router l'annonce TTS exclusivement vers lui.
-5. Implémenter un état d'appel en attente à durée courte, puis tester la réponse vocale explicite via acceptRingingCall() seulement si ANSWER_PHONE_CALLS peut être accordée et si l'API fonctionne réellement sur le POCO. À défaut, annoncer clairement que la réponse doit être faite avec le bouton natif de l'écouteur.
-6. Valider que « non » n'entraîne jamais une réponse, et que déconnexion des écouteurs, appel masqué, double appel et appel déjà connecté ne produisent aucune action inattendue.
+Implémentation source :
+- `SenshinCallScreeningService` répond immédiatement « autoriser » à chaque appel et ne filtre/rejette aucun appel.
+- Le rôle facultatif `ROLE_CALL_SCREENING` est demandé à l'utilisateur ; il ne remplace pas le rôle Téléphone par défaut.
+- Le nom est recherché via `READ_CONTACTS`.
+- `SenshinCallAnnouncementService` assure la lecture TTS courte dans le profil Bluetooth autorisé après le retour du service de filtrage.
+- Configuration : connecter seulement les écouteurs à enregistrer, accorder `BLUETOOTH_CONNECT` (Android 12+), `READ_CONTACTS` puis le rôle `ROLE_CALL_SCREENING`.
+- Les numéros masqués, les restrictions de l'opérateur et les fabricants peuvent empêcher la transmission d'une identité au service ; ne pas promettre l'annonce d'un numéro masqué.
 
 Critères d'acceptation :
-- Appel d'un contact enregistré + écouteurs autorisés : nom annoncé dans les écouteurs, question de réponse entendue.
-- Numéro inconnu/masqué : annonce neutre correcte.
-- Aucun écouteur / voiture / enceinte / barre de son : aucune annonce Senshinia et aucune réponse.
-- « oui, réponds » pendant la sonnerie : réponse uniquement si l'API est disponible, permission accordée et appel toujours en attente.
-- « non » : aucun décrochage ; appel toujours géré nativement.
-- Déconnexion de l'écouteur pendant la demande : annuler toute possibilité de réponse par Senshinia.
-- Vérifier les appels entrants avec écran verrouillé, appel en attente, appels répétés, et appel déjà actif.
-
-Références Android officielles :
-- CallScreeningService / rôle CALL_SCREENING : https://developer.android.com/reference/android/telecom/CallScreeningService
-- InCallService et rôle Téléphone par défaut : https://developer.android.com/reference/android/telecom/InCallService
-- TelecomManager.acceptRingingCall() : https://developer.android.com/reference/android/telecom/TelecomManager#acceptRingingCall()
+- Appel d'un contact enregistré avec écouteurs autorisés : le bon nom est prononcé dans les écouteurs.
+- Appel masqué/inconnu : comportement neutre ; la sonnerie native continue.
+- Aucun écouteur autorisé / voiture / enceinte / barre de son : aucune annonce Senshinia.
+- Le bouton de réponse physique de l'écouteur continue à répondre via le téléphone natif.
+- Aucun contrôle d'appel Senshinia ne raccroche, ne refuse ou ne décroche.
+- Tester écran verrouillé, appel en attente, double appel et déconnexion des écouteurs pendant l'annonce.
 
 ## Lot A — ordre de réalisation proposé
 
 1. Réparer et tester le réveil « Senshin ».
 2. Refaire le flux conversationnel de Google Agenda.
 3. Prouver la faisabilité de l'action Dictaphone ; si l'application actuelle ne démarre pas la capture, décider puis développer le dictaphone intégré.
-4. Implémenter la pause vocale limitée aux écouteurs autorisés et sans reprise automatique.
-5. Ajouter l'annonce des appels et tester la réponse uniquement avec les écouteurs autorisés, sans reprendre le rôle Téléphone par défaut.
-6. Exécuter les tests d'acceptation sur POCO X7 Pro avant de déclarer les fonctions opérationnelles.
+4. Tester la pause vocale limitée aux écouteurs autorisés et sans reprise automatique, notamment avec musique contenant des paroles.
+5. Tester l'annonce des appels avec le rôle CALL_SCREENING et les écouteurs autorisés ; utiliser uniquement le bouton physique pour répondre.
+6. Corriger les erreurs CI puis exécuter les tests d'acceptation sur POCO X7 Pro avant de déclarer les fonctions opérationnelles.
 
 ## Suivi de validation
 

@@ -1,5 +1,26 @@
 # Senshinia — feuille de route proposée
 
+## Senshinia 1.9.0 — assistant vocal quotidien (26 décembre 2026)
+
+- **Version de développement :** 1.9.0 / `versionCode 58`, branche `android-native`.
+- **Réveil « Senshin » :** ajout d'un chemin de lancement de secours vers MainActivity lorsque le service VoiceInteraction Android ne devient pas prêt à temps. L'ouverture réelle et l'écoute après réveil restent à confirmer sur POCO X7 Pro.
+- **Google Agenda :** flux conversationnel pour les demandes « mets-moi un rappel » : demander le jour et l'heure manquants, puis le préavis. L'écriture directe ne sélectionne que les calendriers visibles/modifiables associés à un compte Google (`ACCOUNT_TYPE=com.google`). Préavis en minutes, heures, jours et semaines ; plusieurs alertes si le fournisseur les accepte.
+- **Dictaphone :** intégration d'un enregistreur Senshinia qui démarre réellement la capture audio après « Senshin, enregistre », sauvegarde localement dans `Musique/Senshinia` et garde une notification persistante avec action Arrêter. L'autorisation micro et les restrictions de démarrage d'un service microphone Android restent à tester sur l'appareil.
+- **Pause vocale :** le décodeur Vosk local sert d'indice d'activité vocale uniquement quand les écouteurs Bluetooth explicitement enregistrés sont connectés et qu'un média est en lecture. La pause ne relance jamais automatiquement la musique. Il s'agit d'une détection expérimentale à tester contre les paroles chantées et les voix de la musique.
+- **Appels entrants :** ajout du rôle facultatif `ROLE_CALL_SCREENING` pour identifier les appels et annoncer le nom du contact uniquement dans les écouteurs enregistrés. L'application Téléphone Android reste la gestionnaire d'appel. Répondre avec le bouton physique des écouteurs ; aucune réponse ou fin d'appel automatique par Senshinia.
+- **Configuration écouteurs :** nécessite de connecter uniquement les écouteurs à enregistrer, d'autoriser « Appareils à proximité » sur Android 12+, l'accès aux contacts et le rôle d'identification des appels.
+- **Périmètre reporté :** Waze et Spotify restent hors de ce lot. Les commandes existantes qui ne font qu'ouvrir l'application ne sont pas considérées comme corrigées.
+- **État validation :** code source poussé ; compilation/CI à vérifier ; aucun test matériel POCO X7 Pro encore revendiqué.
+
+Dernier commit source avant cette mise à jour documentaire : `df86ccee472285dc9bb1a1a91d9b841bdef5db94`.
+
+## Prochain lot — Waze et Spotify
+
+- Corriger les parcours de bout en bout : Waze doit ouvrir la destination et construire l'itinéraire, pas seulement démarrer l'application ; Spotify doit sélectionner et démarrer réellement la playlist, pas seulement ouvrir les résultats ou l'accueil.
+- Distinguer une tentative d'ouverture, une recherche affichée et une lecture/navigation effectivement démarrée.
+- Le lot suivant devra être essayé sur POCO X7 Pro avec une destination concrète et une playlist test.
+
+
 
 ## Demandes regroupées du 26 décembre 2026 — lot assistant quotidien
 
