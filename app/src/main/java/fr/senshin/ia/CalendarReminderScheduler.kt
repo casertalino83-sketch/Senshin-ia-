@@ -6,6 +6,7 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.Context
+import android.content.BroadcastReceiver
 import android.content.Intent
 import android.os.Build
 import android.provider.Settings
@@ -132,6 +133,7 @@ object CalendarReminderScheduler {
         exactAllowed: Boolean
     ) {
         val pending = pendingIntent(context, entry, PendingIntent.FLAG_UPDATE_CURRENT)
+            ?: throw IllegalStateException("Impossible de créer le PendingIntent du préavis.")
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !exactAllowed) {
             // Keep the alert scheduled even when exact-alarm special access is off.
             // Android may defer delivery while the device is idle.
