@@ -930,8 +930,8 @@ private fun SenshinScreen(context: Context) {
 
             val combined = pendingCalendarInput + " " + message
             val normalizedCombined = normalizeContactName(combined)
-            val hasDate = Regex("""\b(?:aujourd hui|demain|apres demain|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\b""") ||
-                Regex("""\b(?:le )?\d{1,2}(?:er)?\s+(?:janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)\b""")
+            val hasDate = Regex("""\b(?:aujourd hui|demain|apres demain|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\b""").containsMatchIn(normalizedCombined) ||
+                Regex("""\b(?:le )?\d{1,2}(?:er)?\s+(?:janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)\b""").containsMatchIn(normalizedCombined)
                 .containsMatchIn(normalizedCombined) ||
                 Regex("""\b\d{1,2}(?:/\d{1,2}(?:/\d{2,4})?|er)?\b""").containsMatchIn(normalizedCombined)
             val hasTime = Regex("""\b(?:[01]?\d|2[0-3])\s*(?:h|:|heures?)\s*(?:[0-5]?\d)?\b""")
@@ -1284,7 +1284,7 @@ private fun SenshinScreen(context: Context) {
             return
         }
 
-        val deleteTaskMatch = Regex("(?i)^(?:supprime la tâche|supprime la tache|retire de ma liste)\s+(.+)$")
+        val deleteTaskMatch = Regex("(?i)^(?:supprime la tâche|supprime la tache|retire de ma liste)\\s+(.+)$")
             .find(command)
         if (deleteTaskMatch != null) {
             val target = normalizeContactName(deleteTaskMatch.groupValues[1])
@@ -1400,8 +1400,8 @@ private fun SenshinScreen(context: Context) {
                 pendingCalendarInput = message
                 pendingCalendarAwaitingLeadTime = false
                 val normalizedInput = normalizeContactName(message)
-                val hasDate = Regex("""\b(?:aujourd hui|demain|apres demain|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\b""") ||
-                Regex("""\b(?:le )?\d{1,2}(?:er)?\s+(?:janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)\b""")
+                val hasDate = Regex("""\b(?:aujourd hui|demain|apres demain|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\b""").containsMatchIn(normalizedInput) ||
+                    Regex("""\b(?:le )?\d{1,2}(?:er)?\s+(?:janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)\b""").containsMatchIn(normalizedInput)
                     .containsMatchIn(normalizedInput) ||
                     Regex("""\b\d{1,2}(?:/\d{1,2}(?:/\d{2,4})?|er)?\b""").containsMatchIn(normalizedInput)
                 val hasTime = Regex("""\b(?:[01]?\d|2[0-3])\s*(?:h|:|heures?)\s*(?:[0-5]?\d)?\b""")
