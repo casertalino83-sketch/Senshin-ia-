@@ -62,12 +62,14 @@ class SenshinCallScreeningService : CallScreeningService() {
     private fun announce(label: String) {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return
         val audio = getSystemService(AudioManager::class.java) ?: return
-        val approved = SenshinBluetoothProfile.approvedCommunicationDevice(this) ?: return
         releaseAnnouncement()
         val oldMode = audio.mode
         try {
+            // Enter communication mode before querying available communication routes;
+            // some Bluetooth headsets expose their SCO/BLE route only in this mode.
             audio.mode = AudioManager.MODE_IN_COMMUNICATION
-            if (!audio.setCommunicationDevice(approved)) {
+            val approved = SenshinBluetoothProfile.approvedCommunicationDevice(this)
+            if (approved == null || !audio.setCommunicationDevice(approved)) {
                 audio.mode = oldMode
                 return
             }
