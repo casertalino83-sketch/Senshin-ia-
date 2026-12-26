@@ -578,15 +578,54 @@ object SenshinDeviceActions {
                     else -> "$minutes minutes avant"
                 }
             }
-            val reminderSummary = when {
-                requestedReminders.isEmpty() -> "Aucun rappel n'a été demandé."
-                insertedReminders.size == requestedReminders.size ->
-                    "Rappels enregistrés : " + reminderLabels.joinToString(", ") + "."
-                insertedReminders.isNotEmpty() ->
-                    "Rappels enregistrés : " + reminderLabels.joinToString(", ") + ". Ce calendrier limite le nombre d'alertes."
-                else -> "Le rendez-vous est enregistré, mais l'agenda n'a pas accepté les alertes demandées."
+            // Google Calendar providers may cap native alerts (MAX_REMINDERS).
+            // Keep as many native reminders as permitted and schedule the remainder
+            // as independent Senshinia alarms instead of silently dropping them.
+            val localResult = CalendarReminderScheduler.schedule(
+                context, eventId, draft.title, draft.startMillis,
+                requestedReminders.filterNot { it in insertedReminders }
+            )
+            val nativeLabels = insertedReminders.map { minutes ->
+                when {
+                    minutes % 10_080 == 0 -> "${minutes / 10_080} semaine(s) avant"
+                    minutes % 1_440 == 0 -> "${minutes / 1_440} jour(s) avant"
+                    minutes % 60 == 0 -> "${minutes / 60} heure(s) avant"
+                    else -> "$minutes minutes avant"
+                }
             }
-            "Rendez-vous « " + draft.title + " » ajouté dans " + calendar.name + ", le " + dateLabel + ". " + reminderSummary
+            val localLabels = localResult.scheduledOffsets.map { minutes ->
+                when {
+                    minutes % 10_080 == 0 -> "${minutes / 10_080} semaine(s) avant"
+                    minutes % 1_440 == 0 -> "${minutes / 1_440} jour(s) avant"
+                    minutes % 60 == 0 -> "${minutes / 60} heure(s) avant"
+                    else -> "$minutes minutes avant"
+                }
+            }
+            val allScheduled = (insertedReminders + localResult.scheduledOffsets).distinct().sorted()
+            val summaryParts = mutableListOf<String>()
+            if (nativeLabels.isNotEmpty()) {
+                summaryParts += "Alertes Google Agenda : ${nativeLabels.joinToString(", ")}."
+            }
+            if (localLabels.isNotEmpty()) {
+                summaryParts += "Alertes supplémentaires Senshinia : ${localLabels.joinToString(", ")}."
+            }
+            if (localResult.approximate) {
+                summaryParts += "Autorise « Alarmes et rappels » pour Senshinia afin d'améliorer la précision des alertes supplémentaires."
+            }
+            if (!localResult.notificationsEnabled && localResult.scheduledOffsets.isNotEmpty()) {
+                summaryParts += "Attention : les notifications Senshinia sont désactivées dans Android ; les alertes locales ne seront pas visibles tant que tu ne les actives pas."
+            }
+            if (localResult.failedOffsets.isNotEmpty()) {
+                summaryParts += "Préavis non programmés : ${localResult.failedOffsets.joinToString(", ")} minutes."
+            }
+            if (requestedReminders.isEmpty()) {
+                summaryParts += "Aucune alerte n'a été demandée."
+            } else if (allScheduled.size == requestedReminders.size) {
+                summaryParts += "Tous les préavis demandés sont programmés."
+            } else {
+                summaryParts += "Certains préavis n'ont pas pu être programmés."
+            }
+            "Rendez-vous « " + draft.title + " » ajouté dans " + calendar.name + ", le " + dateLabel + ". " + summaryParts.joinToString(" ")
         } catch (error: SecurityException) {
             android.util.Log.e("SenshinCalendar", "Accès au calendrier refusé.", error)
             "Android a refusé l'accès à ton agenda. L'enregistrement direct n'a pas été effectué."
