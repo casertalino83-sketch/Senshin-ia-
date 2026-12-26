@@ -5,6 +5,10 @@ Branche de travail : android-native uniquement
 Version de base : 1.8.9 / versionCode 57  
 Dernier commit de base vérifié : 2a7d86bd2c6a473066931f53b03929dccaa94369
 
+## Règle de développement progressif
+
+Chaque idée doit être immédiatement inscrite dans le dépôt. Quand elle est claire, modifier directement le code source sur `android-native` sans attendre la prochaine APK. Si la solution reste incertaine, noter les questions techniques dans ce backlog, puis reprendre le code dès qu'elles sont résolues. Les compilations et APK sont regroupées par lots ; `main` reste intouchée.
+
 ## Règle de travail — regrouper avant de produire une APK
 
 Ce fichier est la mémoire de travail persistante des demandes formulées en conversation. À chaque nouvelle idée ou anomalie Senshinia, ajouter ou mettre à jour une entrée ici et dans le journal technique, puis actualiser la fiche de continuité.

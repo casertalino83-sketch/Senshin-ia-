@@ -1,6 +1,16 @@
 # Senshinia — journal de continuité technique
 
 
+## Règle de développement progressif — décision utilisateur du 26 décembre 2026
+
+- Chaque nouvelle idée, demande ou anomalie Senshinia doit être inscrite immédiatement dans le dépôt, sur `android-native`, afin qu'une nouvelle conversation puisse reprendre sans dépendre de l'ancien historique.
+- Si la demande est suffisamment précise et techniquement définie, modifier directement le **code source de l'application** dans la même session, puis documenter les fichiers et le comportement concernés. Ne pas s'arrêter à une simple note de backlog lorsque l'implémentation est claire.
+- Si une information manque, si plusieurs comportements sont possibles ou si la faisabilité dépend d'un appareil/API non vérifié, inscrire la décision et le diagnostic à faire dans le backlog au lieu d'écrire un comportement arbitraire. Dès que la solution est décidée, reprendre le code source.
+- Les modifications source peuvent être commitées progressivement sur `android-native`, sans produire une APK à chaque étape. Garder les modifications cohérentes et compilables autant que possible.
+- **La compilation, la CI et la génération d'APK sont regroupées** en un lot cohérent. Incrémenter la version et produire une APK preview lorsque le lot est prêt et que l'utilisateur demande de lancer la livraison. Ne jamais toucher à `main`.
+- À chaque reprise, lire ce backlog, cette fiche de continuité et le HEAD courant de `android-native`, puis continuer les changements source non livrés. Ne jamais présenter une idée documentée comme une fonction déjà codée.
+
+
 ## Demandes regroupées du 26 décembre 2026 — lot assistant quotidien
 
 Les demandes vocales, agenda, dictaphone et écouteurs sont regroupées dans `.senshinia/VOICE_ASSISTANT_BACKLOG.md`. Ce backlog devient la référence détaillée pour reprendre le travail dans une nouvelle conversation.
