@@ -2,13 +2,16 @@
 
 ## Durcissement de l'identification des écouteurs — 26 décembre 2026
 
-- Demande / objectif : la pause vocale doit agir uniquement avec le périphérique Bluetooth explicitement enregistré, et non sur un autre appareil portant le même nom.
-- Fichier modifié : `app/src/main/java/fr/senshin/ia/SenshinBluetoothProfile.kt`.
-- Changement : lecture de `AudioDeviceInfo.address` sur API 28+ ; validation d'une adresse Bluetooth exploitable ; calcul et stockage local d'une empreinte SHA-256 plutôt que de l'adresse brute ; comparaison de cette empreinte lors de la détection et pour la route de communication. Normalisation en majuscules avant validation de l'adresse, conformément au format Android.
-- Compatibilité : les profils déjà enregistrés restent compatibles via le nom du périphérique ; ce repli n'accepte qu'une correspondance non ambiguë. Une réinscription après mise à jour enregistre l'empreinte si Android la fournit.
-- Sécurité : aucune adresse MAC brute ajoutée au dépôt, aux journaux ou aux notifications. Aucun comportement de reprise automatique de la musique ajouté.
-- Commit source : `2b82ce3f2c229467ec5f9b2d96ffbbd2b7cb8f76`. Version inchangée : 1.9.1 / versionCode 59.
-- Validation : la CI du dépôt est déclenchée par le push ; vérifier la dernière exécution après les mises à jour de continuité. Essais POCO X7 Pro/HyperOS encore nécessaires, notamment avec un second périphérique portant un nom identique et après réenregistrement des écouteurs.
+- Objectif : réserver la pause vocale au casque Bluetooth explicitement enregistré, sans accepter un autre appareil portant le même nom.
+- Fichiers modifiés : `app/src/main/java/fr/senshin/ia/SenshinBluetoothProfile.kt` et `app/src/main/AndroidManifest.xml`.
+- La première approche examinée via `AudioDeviceInfo.address` a été abandonnée : AOSP précise que les adresses des ports audio peuvent être anonymisées par le native audioserver. Elles ne constituent donc pas une identité matérielle fiable pour cette fonction.
+- Implémentation retenue : faire correspondre le nom de la sortie audio Bluetooth connectée avec la liste des appareils Bluetooth appairés, récupérer l'adresse depuis `BluetoothDevice`, la normaliser, puis conserver localement uniquement son empreinte SHA-256. L'adresse brute n'est ni stockée ni journalisée.
+- Refus prudent : l'inscription échoue si plusieurs sorties Bluetooth sont connectées, si aucun appareil appairé unique ne correspond au nom, ou si la permission Bluetooth est absente. À l'usage, la pause échoue aussi si une seconde sortie Bluetooth est connectée ou si le nom correspond à plusieurs appareils appairés.
+- Compatibilité : les profils précédemment enregistrés par nom sont migrés vers une empreinte uniquement lorsque l'appareil appairé correspondant est unique.
+- Permissions : `BLUETOOTH_CONNECT` sur Android 12+ (déjà demandé dans le flux de configuration) ; `BLUETOOTH` limité à l'API 30 et antérieures.
+- Aucun changement au comportement « pause sans reprise automatique ». Aucun contrôle des appels ajouté.
+- Dernier commit source : `9d480d007ac6bd77e4916092dc572b90cfcb72d6`. Version inchangée : 1.9.1 / versionCode 59.
+- Validation : une exécution CI précédente a compilé la variante utilisant l'adresse AudioDeviceInfo, mais ne valide pas cette nouvelle approche. Une nouvelle CI est requise ; essais matériels sur POCO X7 Pro encore nécessaires.
 
 
 ## Senshinia 1.9.1 — état technique livré (26 décembre 2026)
