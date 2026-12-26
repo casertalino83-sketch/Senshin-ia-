@@ -2,10 +2,11 @@
 
 ## Travail source en cours après 1.9.1 — 26 décembre 2026
 
-- Dernier commit source : `2b82ce3f2c229467ec5f9b2d96ffbbd2b7cb8f76` sur `android-native`.
-- Durcissement de `SenshinBluetoothProfile.kt` : identification par empreinte SHA-256 de l'adresse Bluetooth lorsque le système fournit une adresse valide ; l'adresse brute n'est jamais enregistrée. Repli par nom uniquement si une seule sortie correspond. Normalisation en majuscules avant validation de l'adresse, conformément au format Android.
-- Les anciens profils enregistrés par nom restent compatibles. Réenregistrer les écouteurs met à jour leur profil avec une empreinte lorsqu'elle est disponible.
-- Ce changement n'incrémente pas encore la version et ne constitue pas une nouvelle livraison. Vérifier la dernière CI déclenchée par le push avant toute livraison. Les tests physiques restent à faire sur le POCO X7 Pro.
+- Dernier changement source : commit `9d480d007ac6bd77e4916092dc572b90cfcb72d6` sur `android-native`.
+- La pause vocale ne se base plus sur `AudioDeviceInfo.address`, que le native audio server peut anonymiser. Elle résout le nom de la sortie audio via les appareils Bluetooth appairés, puis stocke uniquement une empreinte SHA-256 de l'adresse `BluetoothDevice`.
+- L'inscription exige une seule sortie Bluetooth et un seul appareil appairé correspondant. À l'utilisation, la fonction se désactive lorsqu'une seconde sortie Bluetooth est présente ou que l'identité est ambiguë.
+- Les profils par nom existants sont migrés seulement lorsqu'une correspondance d'appareil appairé est unique.
+- Version affichée toujours 1.9.1 / versionCode 59 ; pas de nouvelle livraison déclarée. Attendre la CI du nouvel état et les essais sur POCO X7 Pro avant toute validation utilisateur.
 
 
 ## Senshinia 1.9.1 — corrections micro, réveil, agenda et navigation (26 décembre 2026)
