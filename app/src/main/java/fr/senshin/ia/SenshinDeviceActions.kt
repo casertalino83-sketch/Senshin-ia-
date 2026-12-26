@@ -795,16 +795,14 @@ private fun reminderLeadTimePattern(): Regex {
     val amount = """(?:\d+|un|une|deux|trois|cinq|sept|dix|douze|quinze|vingt(?: cinq)?|trente|quarante(?: cinq)?|cinquante|soixante|cent)"""
     val unit = """(?:minutes?|mins?|heures?|h|jours?|semaines?)"""
     return Regex(
-        """(?i)(?:\b(?:rappel|alerte|rappelle(?:[- ]moi)?|previens(?:[- ]moi)?)\b\s*)?$amount\s*$unit(?:\s+et\s+$amount\s*$unit)*\s+avant\b.*$"""
+        """(?i)(?:\b(?:rappel|alerte|rappelle(?:[- ]moi)?|pr[eé]viens(?:[- ]moi)?)\b\s*)?$amount\s*$unit(?:\s+et\s+$amount\s*$unit)*\s+avant\b.*$"""
     )
 }
 
 /** Remove only a genuine lead-time suffix; preserve the task after the word "rappel". */
 private fun stripReminderLeadTime(text: String): String {
-    val normalized = normalizeFrenchPhrase(text)
-    val match = reminderLeadTimePattern().findAll(normalized).lastOrNull() ?: return text
-    val prefix = normalized.substring(0, match.range.first).trim()
-    return prefix.ifBlank { text }
+    val match = reminderLeadTimePattern().findAll(text).lastOrNull() ?: return text
+    return text.substring(0, match.range.first).trim().ifBlank { text }
 }
 
 fun parseCalendarReminderOffsets(text: String): List<Int> {
