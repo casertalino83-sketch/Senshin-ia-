@@ -12,7 +12,7 @@
 - Écouteurs : profil explicitement enregistré (nom du périphérique) après connexion d'un seul appareil Bluetooth audio. La pause vocale utilise les transcriptions partielles Vosk locales comme détection approximative ; aucune reprise automatique. Risque de faux positifs avec musique chantée à vérifier. Pas d'action si un appel détient le mode audio de communication.
 - Appels : `ROLE_CALL_SCREENING` annonce le nom via un service de lecture audio séparé et court ; la réponse est laissée au bouton des écouteurs natifs. Senshinia ne rejette, ne décroche ni ne raccroche aucun appel. La voiture conserve l'interface native du téléphone si le système voiture sait afficher l'identifiant.
 - Autorisations à vérifier : RECORD_AUDIO, POST_NOTIFICATIONS, BLUETOOTH_CONNECT (API 31+), READ_CONTACTS, READ_CALENDAR, WRITE_CALENDAR, rôle ROLE_CALL_SCREENING. La permission Appareils à proximité doit être acceptée pour enregistrer les écouteurs.
-- **CI :** déclenchée par le push de cette mise à jour ; résultat à lire avant de partager l'APK.
+- **CI #405 :** succès ; l'APK preview 1.9.0 est compilée, extraite et vérifiée. Aucune validation matérielle annoncée.
 - **Tests POCO X7 Pro obligatoires :** réveil écran éteint ; dialogue agenda avec jour/heure manquants et offsets ; fichier M4A lisible et arrêt par notification ; voix autour pendant musique (y compris musique avec paroles) ; écouteurs autorisés vs voiture/enceinte ; appel d'un contact annoncé dans l'écouteur et appel répondu via son bouton. Aucune validation matérielle n'est revendiquée.
 - Waze/Spotify sont reportés au lot suivant : la mise à jour actuelle ne prétend pas résoudre leurs itinéraires/playlist.
 

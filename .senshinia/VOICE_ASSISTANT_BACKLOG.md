@@ -12,7 +12,7 @@ Dernier commit source : df86ccee472285dc9bb1a1a91d9b841bdef5db94
 - A3 Dictaphone : enregistreur natif visible ajouté ; démarrage/arrêt/fichier et restrictions de service microphone à tester.
 - A4 Pause vocale : liaison Vosk/écouteurs autorisés ajoutée ; faux positifs et absence de reprise automatique à tester.
 - A5 Appels : annonce du contact via rôle CALL_SCREENING et service audio séparé ajoutée ; la réponse reste le bouton physique des écouteurs, sans décrochage vocal.
-- Aucune fonctionnalité n'est validée sur POCO X7 Pro à ce stade. Compilation et CI en attente de vérification.
+- CI #405 réussie : APK preview 1.9.0 compilée, artefact téléchargé et archive/APK contrôlées. Aucune fonctionnalité n'est encore validée sur POCO X7 Pro.
 - Waze et Spotify sont reportés à un lot séparé.
 
 

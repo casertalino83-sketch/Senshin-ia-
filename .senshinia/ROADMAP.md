@@ -2,6 +2,13 @@
 
 ## Senshinia 1.9.0 — assistant vocal quotidien (26 décembre 2026)
 
+- **Build preview 1.9.0 :** GitHub Actions run **#405**, ID `52001234098`, conclusion **success**. Étapes `assembleDebug` et upload de l'artefact réussies. Release signée ignorée, les secrets de signature privée ne sont pas configurés.
+- **Artefact :** `senshin-ia-preview-debug-apk`, ID `17931918209`, ZIP de 26 523 946 octets ; SHA-256 `9e800b6e619a98427c92143277c67521bfa6fd201db1d713972fb8d1545a90e5`.
+- **APK extraite :** `app-debug.apk`, 53 970 766 octets ; archive APK vérifiée sans erreur ; SHA-256 `bf557bbd553e21b9905f558d6acaf18d9b7b7b7b09332fcb6ba796eff5244c05`.
+- **Limite de validation :** compilation, assemblage APK et intégrité ZIP/APK vérifiés ; aucun essai physique POCO X7 Pro/HyperOS/écouteurs n'a été exécuté. Les fonctions micro, agenda, Bluetooth, annonce d'appel et le réveil restent à tester sur téléphone réel.
+- **Branche :** `android-native` uniquement ; `main` est restée inchangée (`f3597ed4daebb8866c05679fe4790ec7d1055314`).
+- **Waze et Spotify :** reportés au lot suivant, car le lancement d'une application sans itinéraire/playlist effectivement commencé ne satisfait pas le besoin.
+
 - **Version de développement :** 1.9.0 / `versionCode 58`, branche `android-native`.
 - **Réveil « Senshin » :** ajout d'un chemin de lancement de secours vers MainActivity lorsque le service VoiceInteraction Android ne devient pas prêt à temps. L'ouverture réelle et l'écoute après réveil restent à confirmer sur POCO X7 Pro.
 - **Google Agenda :** flux conversationnel pour les demandes « mets-moi un rappel » : demander le jour et l'heure manquants, puis le préavis. L'écriture directe ne sélectionne que les calendriers visibles/modifiables associés à un compte Google (`ACCOUNT_TYPE=com.google`). Préavis en minutes, heures, jours et semaines ; plusieurs alertes si le fournisseur les accepte.
@@ -10,9 +17,9 @@
 - **Appels entrants :** ajout du rôle facultatif `ROLE_CALL_SCREENING` pour identifier les appels et annoncer le nom du contact uniquement dans les écouteurs enregistrés. L'application Téléphone Android reste la gestionnaire d'appel. Répondre avec le bouton physique des écouteurs ; aucune réponse ou fin d'appel automatique par Senshinia.
 - **Configuration écouteurs :** nécessite de connecter uniquement les écouteurs à enregistrer, d'autoriser « Appareils à proximité » sur Android 12+, l'accès aux contacts et le rôle d'identification des appels.
 - **Périmètre reporté :** Waze et Spotify restent hors de ce lot. Les commandes existantes qui ne font qu'ouvrir l'application ne sont pas considérées comme corrigées.
-- **État validation :** code source poussé ; compilation/CI à vérifier ; aucun test matériel POCO X7 Pro encore revendiqué.
+- **État validation :** CI #405 réussie, APK preview compilée et intégrité contrôlée ; tests matériels POCO X7 Pro encore nécessaires.
 
-Dernier commit source avant cette mise à jour documentaire : `df86ccee472285dc9bb1a1a91d9b841bdef5db94`.
+Dernier commit source de Senshinia 1.9.0 : `91e2c483fda5d475b25c55bae0ac3974df0778b4`.
 
 ## Prochain lot — Waze et Spotify
 
