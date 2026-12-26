@@ -2,8 +2,8 @@
 
 ## Travail source après 1.9.1 — en cours de validation (26 décembre 2026)
 
-- Commit source : `1a65945fbe61f220748296e4cb8008679bcebddf` sur `android-native`.
-- `SenshinBluetoothProfile.kt` associe désormais les écouteurs autorisés à une empreinte SHA-256 de leur adresse Bluetooth lorsque Android expose une adresse MAC valide. L'adresse brute n'est jamais enregistrée.
+- Commit source : `2b82ce3f2c229467ec5f9b2d96ffbbd2b7cb8f76` sur `android-native`.
+- `SenshinBluetoothProfile.kt` associe désormais les écouteurs autorisés à une empreinte SHA-256 de leur adresse Bluetooth lorsque Android expose une adresse MAC valide. L'adresse brute n'est jamais enregistrée. Normalisation en majuscules avant validation de l'adresse, conformément au format Android.
 - Les anciennes configurations conservent un repli sur le nom ; ce repli exige qu'un seul périphérique connecté corresponde à ce nom. Réenregistrer les écouteurs après cette mise à jour permet d'utiliser l'empreinte lorsqu'elle est disponible.
 - L'adresse peut être absente ou anonymisée selon la version Android et les permissions ; dans ce cas, le système utilise le repli prudent par nom.
 - **Statut :** modification source enregistrée ; CI déclenchée automatiquement à chaque push, résultat final à confirmer après les mises à jour documentaires. Aucun test matériel POCO revendiqué. Version affichée toujours 1.9.1 / versionCode 59 tant que le prochain lot n'est pas livré.
