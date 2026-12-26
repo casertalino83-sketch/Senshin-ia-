@@ -121,7 +121,10 @@ internal object SenshinBluetoothProfile {
         if (norm(savedName).isBlank()) return false
 
         val connected = readConnectedBluetoothOutputNames(context)
-        if (connected.count { norm(it) == norm(savedName) } != 1) return false
+        // If a car, speaker or other Bluetooth output is connected at the same
+        // time, AudioDeviceInfo cannot prove which one receives the media.
+        // Fail closed rather than pausing audio on an ambiguous route.
+        if (connected.size != 1 || norm(connected.single()) != norm(savedName)) return false
 
         val currentFingerprint = pairedDeviceFingerprintForName(context, savedName) ?: return false
         val savedFingerprint = approvedAddressFingerprint(context)
