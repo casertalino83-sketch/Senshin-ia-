@@ -85,7 +85,10 @@ class SenshinCallScreeningService : CallScreeningService() {
             routeManager = audio
             previousMode = oldMode
             routeOwned = true
-            promoteForAnnouncement()
+            if (!promoteForAnnouncement()) {
+                releaseAnnouncement()
+                return
+            }
         } catch (error: Exception) {
             Log.w("SenshinCallId", "Route vers les écouteurs non disponible.", error)
             try { audio.mode = oldMode } catch (_: Exception) {}
@@ -95,7 +98,7 @@ class SenshinCallScreeningService : CallScreeningService() {
         lateinit var tts: TextToSpeech
         tts = TextToSpeech(this) { result ->
             if (result != TextToSpeech.SUCCESS) {
-                releaseAnnouncement()
+                finishAnnouncementService()
                 return@TextToSpeech
             }
             try {
@@ -115,13 +118,13 @@ class SenshinCallScreeningService : CallScreeningService() {
             } catch (error: Exception) {
                 Log.e("SenshinCallId", "Annonce vocale impossible.", error)
                 try { tts.shutdown() } catch (_: Exception) {}
-                releaseAnnouncement()
+                finishAnnouncementService()
             }
         }
     }
 
-    private fun promoteForAnnouncement() {
-        if (announcementForeground) return
+    private fun promoteForAnnouncement(): Boolean {
+        if (announcementForeground) return true
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 getSystemService(NotificationManager::class.java).createNotificationChannel(
@@ -144,9 +147,10 @@ class SenshinCallScreeningService : CallScreeningService() {
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_MEDIA_PLAYBACK else 0
             ServiceCompat.startForeground(this, ANNOUNCEMENT_NOTIFICATION_ID, notification, type)
             announcementForeground = true
+            return true
         } catch (error: Exception) {
             Log.w("SenshinCallId", "Impossible de maintenir le service pendant l'annonce audio.", error)
-            finishAnnouncementService()
+            return false
         }
     }
 
