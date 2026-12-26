@@ -1,5 +1,13 @@
 # Senshinia — backlog regroupé des améliorations vocales et quotidiennes
 
+## Durcissement de l'autorisation Bluetooth — 26 décembre 2026
+
+- Source modifiée dans `SenshinBluetoothProfile.kt` : l'autorisation du casque s'appuie maintenant sur l'empreinte SHA-256 de l'adresse Bluetooth lorsque `AudioDeviceInfo.address` fournit une adresse MAC valide.
+- L'adresse brute ne quitte pas la mémoire de l'exécution et n'est jamais conservée ; seul le hash est stocké localement.
+- Les profils précédemment enregistrés par nom restent compatibles, avec refus des correspondances multiples. Réenregistrer les écouteurs après mise à jour permet d'enregistrer l'empreinte si Android l'expose.
+- CI à vérifier après le push documentaire ; test matériel requis avec les écouteurs autorisés, un autre appareil Bluetooth et un nom de périphérique identique.
+
+
 ## Senshinia 1.9.1 — corrections micro, réveil, agenda et navigation (26 décembre 2026)
 
 - **Version :** 1.9.1 / `versionCode 59`, source sur `android-native`.
