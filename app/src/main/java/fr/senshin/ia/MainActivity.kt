@@ -328,6 +328,8 @@ private fun SenshinScreen(context: Context) {
     }
     var pendingContactCommand by remember { mutableStateOf("") }
     var pendingCalendarDraft by remember { mutableStateOf<SenshinCalendarDraft?>(null) }
+    var pendingCalendarInput by remember { mutableStateOf("") }
+    var pendingCalendarAwaitingLeadTime by remember { mutableStateOf(false) }
     var awaitingEmergencyTestRecipient by remember { mutableStateOf(false) }
     var pendingEmergencyTestRecipientCommand by remember { mutableStateOf("") }
     val notes = remember { mutableStateListOf<QuickNote>().apply { addAll(loadNotes(context)) } }
@@ -724,6 +726,36 @@ private fun SenshinScreen(context: Context) {
         speak(status)
     }
 
+    fun submitCalendarDraft(draft: SenshinCalendarDraft) {
+        val reminderDescription = if (draft.reminderMinutes.isEmpty()) "sans alerte"
+        else draft.reminderMinutes.joinToString(", ") { minutes ->
+            when {
+                minutes % 10_080 == 0 -> "${minutes / 10_080} semaine(s) avant"
+                minutes % 1_440 == 0 -> "${minutes / 1_440} jour(s) avant"
+                minutes % 60 == 0 -> "${minutes / 60} heure(s) avant"
+                else -> "$minutes minutes avant"
+            }
+        }
+        pendingCalendarDraft = draft
+        status = "Je prépare « ${draft.title} » dans Google Agenda, avec le rappel ${reminderDescription}."
+        chat.add(ChatMessage(false, status))
+        speakThen(status) {
+            when {
+                ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED ->
+                    calendarPermissionLauncher.launch(Manifest.permission.READ_CALENDAR)
+                ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_CALENDAR) != PackageManager.PERMISSION_GRANTED ->
+                    calendarWritePermissionLauncher.launch(Manifest.permission.WRITE_CALENDAR)
+                else -> {
+                    pendingCalendarDraft = null
+                    val result = SenshinDeviceActions.insertCalendarEventDirect(context, draft)
+                    status = result
+                    chat.add(ChatMessage(false, result))
+                    speak(result)
+                }
+            }
+        }
+    }
+
     fun processMessage(
         raw: String,
         fromVoice: Boolean = false,
@@ -737,6 +769,181 @@ private fun SenshinScreen(context: Context) {
             .replace(Regex("^(?:hey|hé)?\\s*senshin(?:\\s*ia)?[, :]*"), "").trim()
             .trimEnd('.', '!', '?', ',')
         val normalizedQuestion = normalizeContactName(command)
+        // Start a real, visible recording only after an explicit voice request.
+        val startRecorder = normalizedQuestion == "enregistre" ||
+            normalizedQuestion == "commence l enregistrement" ||
+            normalizedQuestion == "demarre l enregistrement" ||
+            normalizedQuestion == "lance l enregistrement" ||
+            normalizedQuestion == "enregistre la conversation"
+        if (startRecorder) {
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                status = "L'autorisation du microphone est nécessaire pour enregistrer. Active-la dans les paramètres de Senshinia."
+                chat.add(ChatMessage(false, status))
+                speak(status)
+            } else {
+                try {
+                    WakeWordService.pause(context)
+                    SenshinRecorderService.start(context)
+                    status = "J'ai lancé l'enregistrement. Une notification reste affichée pour l'arrêter et sauvegarder le fichier dans Musique, dossier Senshinia."
+                } catch (error: Exception) {
+                    status = "Je n'ai pas pu démarrer l'enregistrement : ${error.message ?: "service microphone indisponible"}."
+                    chat.add(ChatMessage(false, status))
+                    speak(status)
+                }
+                chat.add(ChatMessage(false, status))
+                if (status.startsWith("J'ai lancé")) speak(status)
+            }
+            return
+        }
+
+        // Register exactly one currently connected Bluetooth audio device for all
+        // headset-only features. The user must run this while the intended earbuds
+        // are connected and the car/speakers are disconnected.
+        val disableCallAnnouncement = normalizedQuestion.contains("desactive") &&
+            normalizedQuestion.contains("annonce") && normalizedQuestion.contains("appel")
+        if (disableCallAnnouncement) {
+            SenshinBluetoothProfile.clearApprovedDevice(context)
+            status = "Les fonctions réservées à tes écouteurs sont désactivées. La voiture et les enceintes ne seront pas concernées."
+            chat.add(ChatMessage(false, status))
+            speak(status)
+            return
+        }
+
+        val configureCallAnnouncement =
+            (normalizedQuestion.contains("annonce") && normalizedQuestion.contains("appel") &&
+                normalizedQuestion.contains("ecouteur")) ||
+            normalizedQuestion.contains("enregistre ces ecouteurs pour les appels") ||
+            normalizedQuestion.contains("configure mes ecouteurs pour les appels")
+        if (configureCallAnnouncement) {
+            val registeredName = SenshinBluetoothProfile.registerCurrentBluetoothOutput(context)
+            if (registeredName == null) {
+                status = "Je ne peux pas identifier un seul périphérique Bluetooth. Connecte uniquement les écouteurs que tu veux autoriser, déconnecte la voiture et les enceintes, puis redis la commande."
+                chat.add(ChatMessage(false, status))
+                speak(status)
+                return
+            }
+            if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
+                status = "Les écouteurs « $registeredName » sont mémorisés. Autorise aussi l'accès aux contacts pour que je puisse annoncer les noms, puis redis : active l'annonce des appels avec ces écouteurs."
+                chat.add(ChatMessage(false, status))
+                speak(status)
+                contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
+                return
+            }
+            val screeningRoleManager = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+                context.getSystemService(RoleManager::class.java) else null
+            if (screeningRoleManager == null ||
+                !screeningRoleManager.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING)
+            ) {
+                status = "Les écouteurs « $registeredName » sont mémorisés, mais cette version d'Android ne propose pas le rôle d'identification des appels."
+                chat.add(ChatMessage(false, status))
+                speak(status)
+                return
+            }
+            if (screeningRoleManager.isRoleHeld(RoleManager.ROLE_CALL_SCREENING)) {
+                status = "C'est prêt : Senshinia annoncera les appels uniquement dans « $registeredName ». Tu répondras avec le bouton des écouteurs. Dans la voiture, l'application Téléphone native gardera l'affichage."
+                chat.add(ChatMessage(false, status))
+                speak(status)
+            } else {
+                status = "Les écouteurs « $registeredName » sont mémorisés. Android va te demander d'autoriser Senshinia à identifier les appels entrants. Cela ne remplace pas l'application Téléphone."
+                chat.add(ChatMessage(false, status))
+                speakThen(status) {
+                    try {
+                        context.startActivity(screeningRoleManager.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING))
+                    } catch (error: Exception) {
+                        status = "Android n'a pas ouvert l'autorisation d'identification des appels."
+                        chat.add(ChatMessage(false, status))
+                        speak(status)
+                    }
+                }
+            }
+            return
+        }
+
+        // A pending calendar request is a short voice dialogue: ask only for missing
+        // date/time, then ask for the notification lead time before writing to Google Calendar.
+        if (pendingCalendarInput.isNotBlank()) {
+            if (normalizedQuestion in setOf("annule", "annuler", "stop", "laisse tomber")) {
+                pendingCalendarInput = ""
+                pendingCalendarAwaitingLeadTime = false
+                status = "D'accord, je n'ai rien ajouté dans Google Agenda."
+                chat.add(ChatMessage(false, status))
+                speak(status)
+                return
+            }
+            if (pendingCalendarAwaitingLeadTime) {
+                val answerNorm = normalizeContactName(message)
+                val noReminder = answerNorm.contains("sans rappel") ||
+                    answerNorm.contains("aucun rappel") || answerNorm.contains("pas de rappel")
+                val defaultReminder = answerNorm.contains("par defaut") || answerNorm == "defaut"
+                val hasOffset = Regex("""\\b(?:\\d+|un|une|deux|trois|cinq|sept|dix|quinze|vingt|trente|quarante cinq|soixante)\\s*(?:minutes?|mins?|heures?|h|jours?|semaines?)\\b""")
+                    .containsMatchIn(answerNorm)
+                if (!noReminder && !defaultReminder && !hasOffset) {
+                    status = "Dis-moi le délai : 15 minutes, 1 heure, 2 jours ou 1 semaine avant. Tu peux aussi dire « sans rappel »."
+                    chat.add(ChatMessage(false, status))
+                    speak(status)
+                    return
+                }
+                val addition = when {
+                    noReminder -> " sans rappel"
+                    defaultReminder -> " rappel quinze minutes avant"
+                    else -> " rappel $message"
+                }
+                val combined = pendingCalendarInput + addition
+                val draft = parseCalendarEventRequest(combined)
+                if (draft == null) {
+                    status = "Je n'arrive pas à finaliser ce rappel. Redis-moi le délai souhaité, par exemple « une heure avant »."
+                    chat.add(ChatMessage(false, status))
+                    speak(status)
+                    return
+                }
+                pendingCalendarInput = ""
+                pendingCalendarAwaitingLeadTime = false
+                submitCalendarDraft(draft)
+                return
+            }
+
+            val combined = pendingCalendarInput + " " + message
+            val normalizedCombined = normalizeContactName(combined)
+            val hasDate = Regex("""\\b(?:aujourd hui|demain|apres demain|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\\b""")
+                .containsMatchIn(normalizedCombined) ||
+                Regex("""\\b\\d{1,2}(?:/\\d{1,2}(?:/\\d{2,4})?|er)?\\b""").containsMatchIn(normalizedCombined)
+            val hasTime = Regex("""\\b(?:[01]?\\d|2[0-3])\\s*(?:h|:|heures?)\\s*(?:[0-5]?\\d)?\\b""")
+                .containsMatchIn(normalizedCombined)
+            pendingCalendarInput = combined
+            when {
+                !hasDate -> {
+                    status = "Quel jour veux-tu faire cela ? Tu peux dire par exemple mercredi ou demain."
+                    chat.add(ChatMessage(false, status))
+                    speak(status)
+                }
+                !hasTime -> {
+                    status = "À quelle heure mercredi ? Donne-moi une heure précise, par exemple 9 heures ou 9 h 30."
+                    chat.add(ChatMessage(false, status))
+                    speak(status)
+                }
+                else -> {
+                    val draft = parseCalendarEventRequest(combined)
+                    if (draft == null) {
+                        status = "J'ai le jour et l'heure, mais je n'arrive pas à comprendre le rendez-vous. Redis-moi ce que je dois inscrire."
+                        chat.add(ChatMessage(false, status))
+                        speak(status)
+                    } else {
+                        val hasOffset = Regex("""\\b(?:\\d+|un|une|deux|trois|cinq|sept|dix|quinze|vingt|trente|quarante cinq|soixante)\\s*(?:minutes?|mins?|heures?|h|jours?|semaines?)\\b""")
+                            .containsMatchIn(normalizedCombined)
+                        if (hasOffset || normalizedCombined.contains("sans rappel") || normalizedCombined.contains("aucun rappel")) {
+                            pendingCalendarInput = ""
+                            submitCalendarDraft(draft)
+                        } else {
+                            pendingCalendarAwaitingLeadTime = true
+                            status = "Combien de temps avant veux-tu être prévenu ? Tu peux dire 15 minutes, 1 heure, 2 jours ou 1 semaine avant. Par défaut, je mets 15 minutes."
+                            chat.add(ChatMessage(false, status))
+                            speak(status)
+                        }
+                    }
+                }
+            }
+            return
+        }
         val asksCreator = listOf(
             "qui est ton createur", "qui est le createur", "qui t a cree",
             "qui t a concu", "qui t a developpe", "ton createur", "ton developpeur"
@@ -1158,40 +1365,39 @@ private fun SenshinScreen(context: Context) {
             "planifie un rendez-vous", "planifie un rendez vous", "planifie un événement", "planifie un evenement",
             "programme un rendez-vous", "programme un rendez vous",
             "mets dans mon agenda", "inscris dans mon agenda"
-        ).any { command.startsWith(it) }
+        ).any { command.startsWith(it) } ||
+            listOf("mets moi un rappel", "met moi un rappel", "mets un rappel", "met un rappel").any { normalizedQuestion.startsWith(it) }
         if (isCalendarCreateRequest) {
             val draft = parseCalendarEventRequest(message)
-            if (draft != null) {
-                val reminderDescription = if (draft.reminderMinutes.isEmpty()) "sans alerte"
-                else draft.reminderMinutes.joinToString(", ") { minutes ->
-                    when (minutes) {
-                        1_440 -> "1 jour avant"
-                        60 -> "1 heure avant"
-                        else -> "$minutes minutes avant"
-                    }
+            if (draft == null) {
+                pendingCalendarInput = message
+                pendingCalendarAwaitingLeadTime = false
+                val normalizedInput = normalizeContactName(message)
+                val hasDate = Regex("""\\b(?:aujourd hui|demain|apres demain|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\\b""")
+                    .containsMatchIn(normalizedInput) ||
+                    Regex("""\\b\\d{1,2}(?:/\\d{1,2}(?:/\\d{2,4})?|er)?\\b""").containsMatchIn(normalizedInput)
+                val hasTime = Regex("""\\b(?:[01]?\\d|2[0-3])\\s*(?:h|:|heures?)\\s*(?:[0-5]?\\d)?\\b""")
+                    .containsMatchIn(normalizedInput)
+                status = when {
+                    !hasDate -> "Quel jour veux-tu faire cela ?"
+                    !hasTime -> "À quelle heure veux-tu le faire ?"
+                    else -> "Je n'ai pas compris la date ou l'heure. Redonne-moi le jour et l'heure."
                 }
-                pendingCalendarDraft = draft
-                status = "Je prépare « ${draft.title} » dans ton agenda, avec le rappel ${reminderDescription}."
-                chat.add(ChatMessage(false, status))
-                speakThen(status) {
-                    when {
-                        ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CALENDAR) != PackageManager.PERMISSION_GRANTED ->
-                            calendarPermissionLauncher.launch(Manifest.permission.READ_CALENDAR)
-                        ContextCompat.checkSelfPermission(context, Manifest.permission.WRITE_CALENDAR) != PackageManager.PERMISSION_GRANTED ->
-                            calendarWritePermissionLauncher.launch(Manifest.permission.WRITE_CALENDAR)
-                        else -> {
-                            pendingCalendarDraft = null
-                            val result = SenshinDeviceActions.insertCalendarEventDirect(context, draft)
-                            status = result
-                            chat.add(ChatMessage(false, result))
-                            speak(result)
-                        }
-                    }
-                }
-            } else {
-                status = "Pour ajouter un rendez-vous, dis-moi le jour et l'heure, par exemple : demain à 14 heures."
                 chat.add(ChatMessage(false, status))
                 speak(status)
+            } else {
+                val normalizedInput = normalizeContactName(message)
+                val hasOffset = Regex("""\\b(?:\\d+|un|une|deux|trois|cinq|sept|dix|quinze|vingt|trente|quarante cinq|soixante)\\s*(?:minutes?|mins?|heures?|h|jours?|semaines?)\\b""")
+                    .containsMatchIn(normalizedInput)
+                if (hasOffset || normalizedInput.contains("sans rappel") || normalizedInput.contains("aucun rappel")) {
+                    submitCalendarDraft(draft)
+                } else {
+                    pendingCalendarInput = message
+                    pendingCalendarAwaitingLeadTime = true
+                    status = "Combien de temps avant veux-tu être prévenu ? Tu peux dire 15 minutes, 1 heure, 2 jours ou 1 semaine avant. Par défaut, je mets 15 minutes."
+                    chat.add(ChatMessage(false, status))
+                    speak(status)
+                }
             }
             return
         }
