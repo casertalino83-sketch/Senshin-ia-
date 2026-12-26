@@ -41,7 +41,7 @@ internal object SenshinBluetoothProfile {
     private fun addressFingerprint(device: AudioDeviceInfo): String {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return ""
         val address = try {
-            device.address.trim()
+            device.address.trim().uppercase(Locale.ROOT)
         } catch (_: Exception) {
             ""
         }
@@ -49,7 +49,7 @@ internal object SenshinBluetoothProfile {
 
         return try {
             val digest = MessageDigest.getInstance("SHA-256")
-                .digest(address.uppercase(Locale.ROOT).toByteArray(Charsets.UTF_8))
+                .digest(address.toByteArray(Charsets.UTF_8))
             digest.joinToString("") { byte -> "%02x".format(byte.toInt() and 0xff) }
         } catch (_: Exception) {
             ""
