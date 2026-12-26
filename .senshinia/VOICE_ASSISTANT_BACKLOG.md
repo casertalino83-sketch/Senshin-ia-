@@ -91,8 +91,6 @@ Critères d'acceptation : voix proche avec musique active = pause ; musique cont
 
 Référence Android sur les types de périphériques : https://developer.android.com/reference/android/media/AudioDeviceInfo
 
-## Lot A — ordre de réalisation proposé
-
 ### A5. Annonce des appels entrants et réponse réservée aux écouteurs autorisés
 
 Priorité : haute pour le confort en mission ; faisabilité Android à valider avant implémentation complète.
@@ -140,12 +138,14 @@ Références Android officielles :
 - InCallService et rôle Téléphone par défaut : https://developer.android.com/reference/android/telecom/InCallService
 - TelecomManager.acceptRingingCall() : https://developer.android.com/reference/android/telecom/TelecomManager#acceptRingingCall()
 
+## Lot A — ordre de réalisation proposé
 
 1. Réparer et tester le réveil « Senshin ».
 2. Refaire le flux conversationnel de Google Agenda.
 3. Prouver la faisabilité de l'action Dictaphone ; si l'application actuelle ne démarre pas la capture, décider puis développer le dictaphone intégré.
 4. Implémenter la pause vocale limitée aux écouteurs autorisés et sans reprise automatique.
-5. Exécuter les tests d'acceptation sur POCO X7 Pro avant de déclarer les fonctions opérationnelles.
+5. Ajouter l'annonce des appels et tester la réponse uniquement avec les écouteurs autorisés, sans reprendre le rôle Téléphone par défaut.
+6. Exécuter les tests d'acceptation sur POCO X7 Pro avant de déclarer les fonctions opérationnelles.
 
 ## Suivi de validation
 
@@ -155,3 +155,4 @@ Références Android officielles :
 | Google Agenda | À corriger | À faire après lot | À faire | Non validé |
 | Démarrage Dictaphone | Faisabilité à vérifier | À faire après choix | À faire | Non validé |
 | Pause vocale écouteurs | À concevoir | À faire après lot | À faire | Non validé |
+| Annonce et réponse aux appels avec écouteurs | Faisabilité rôle/permission à valider | À faire après lot | À faire | Non validé |
