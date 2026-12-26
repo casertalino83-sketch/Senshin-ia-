@@ -16,6 +16,7 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.provider.Settings
+import android.provider.MediaStore
 import android.provider.ContactsContract
 import android.util.Base64
 import android.security.keystore.KeyGenParameterSpec
@@ -24,6 +25,7 @@ import android.app.role.RoleManager
 import android.speech.RecognizerIntent
 import android.speech.RecognitionListener
 import android.speech.SpeechRecognizer
+import android.speech.RecognitionService
 import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -542,6 +544,25 @@ private fun SenshinScreen(context: Context) {
         }
     }
 
+    val soundRecorderLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
+        context.getSharedPreferences("senshin_local_data", Context.MODE_PRIVATE)
+            .edit().putBoolean("recorder_active", false).apply()
+        val recordingUri = result.data?.data
+        status = when {
+            result.resultCode == Activity.RESULT_OK && recordingUri != null ->
+                "Le dictaphone a terminé et a remis le fichier audio à Android. Tu peux le retrouver dans tes enregistrements."
+            result.resultCode == Activity.RESULT_OK ->
+                "Le dictaphone s'est fermé. Vérifie que le fichier apparaît dans la liste des enregistrements."
+            else ->
+                "Le dictaphone a été fermé sans confirmer de fichier enregistré. Vérifie la liste de tes enregistrements."
+        }
+        chat.add(ChatMessage(false, status))
+        speak(status)
+        if (wakeWordEnabled && !microphoneManuallyDisabled && !isPhoneCallActive(context)) {
+            WakeWordService.resume(context)
+        }
+    }
+
     val bluetoothConnectPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         status = if (granted) {
             "Accès Bluetooth autorisé. Redis « active les fonctions vocales avec ces écouteurs » pour enregistrer le périphérique."
@@ -776,65 +797,77 @@ private fun SenshinScreen(context: Context) {
             .replace(Regex("^(?:hey|hé)?\\s*senshin(?:\\s*ia)?[, :]*"), "").trim()
             .trimEnd('.', '!', '?', ',')
         val normalizedQuestion = normalizeContactName(command)
-        // Start a real, visible recording only after an explicit voice request.
-        val startRecorder = normalizedQuestion == "enregistre" ||
-            normalizedQuestion == "commence l enregistrement" ||
-            normalizedQuestion == "demarre l enregistrement" ||
-            normalizedQuestion == "lance l enregistrement" ||
-            normalizedQuestion == "enregistre la conversation"
+        // Open the phone's own SoundRecorder through Android's documented action.
+        val startRecorder = normalizedQuestion in setOf(
+            "enregistre", "commence l enregistrement", "demarre l enregistrement",
+            "lance l enregistrement", "enregistre la conversation", "enregistre ma voix",
+            "ouvre le dictaphone", "ouvre dictaphone", "lance le dictaphone",
+            "demarre le dictaphone", "ouvre l enregistreur vocal"
+        ) || normalizedQuestion.startsWith("enregistre ma voix ") ||
+            normalizedQuestion.startsWith("lance un enregistrement")
         if (startRecorder) {
-            if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
-                status = "L'autorisation du microphone est nécessaire pour enregistrer. Active-la dans les paramètres de Senshinia."
-                chat.add(ChatMessage(false, status))
-                speak(status)
-            } else {
+            voiceSessionActive = false
+            pendingMicrophoneMode = "command"
+            context.getSharedPreferences("senshin_local_data", Context.MODE_PRIVATE)
+                .edit().putBoolean("recorder_active", true).apply()
+            WakeWordService.pause(context)
+            status = "J'ouvre le dictaphone Android. Si l'enregistrement ne démarre pas automatiquement, appuie sur le bouton rouge dans le dictaphone."
+            chat.add(ChatMessage(false, status))
+            speakThen(status) {
                 try {
-                    voiceSessionActive = false
-                    context.getSharedPreferences("senshin_local_data", Context.MODE_PRIVATE)
-                        .edit().putBoolean("recorder_active", true).apply()
-                    WakeWordService.pause(context)
-                    SenshinRecorderService.start(context)
-                    status = "J'ai lancé l'enregistrement. Une notification reste affichée pour l'arrêter et sauvegarder le fichier dans Musique, dossier Senshinia."
+                    val recordIntent = Intent(MediaStore.Audio.Media.RECORD_SOUND_ACTION)
+                    val launchIntent = if (recordIntent.resolveActivity(context.packageManager) != null) {
+                        recordIntent
+                    } else {
+                        context.packageManager.getLaunchIntentForPackage("com.android.soundrecorder")
+                            ?: context.packageManager.getLaunchIntentForPackage("com.miui.soundrecorder")
+                    }
+                    if (launchIntent == null) {
+                        context.getSharedPreferences("senshin_local_data", Context.MODE_PRIVATE)
+                            .edit().putBoolean("recorder_active", false).apply()
+                        status = "Je ne trouve pas le dictaphone Xiaomi sur ce téléphone. Installe ou active l'application Enregistreur."
+                        chat.add(ChatMessage(false, status))
+                        speak(status)
+                        if (wakeWordEnabled && !microphoneManuallyDisabled) WakeWordService.resume(context)
+                    } else {
+                        soundRecorderLauncher.launch(launchIntent)
+                    }
                 } catch (error: Exception) {
                     context.getSharedPreferences("senshin_local_data", Context.MODE_PRIVATE)
                         .edit().putBoolean("recorder_active", false).apply()
-                    if (wakeWordEnabled && !microphoneManuallyDisabled) WakeWordService.resume(context)
-                    status = "Je n'ai pas pu démarrer l'enregistrement : ${error.message ?: "service microphone indisponible"}."
+                    status = "Android n'a pas réussi à ouvrir le dictaphone : ${error.message ?: "application indisponible"}."
                     chat.add(ChatMessage(false, status))
                     speak(status)
+                    if (wakeWordEnabled && !microphoneManuallyDisabled) WakeWordService.resume(context)
                 }
-                chat.add(ChatMessage(false, status))
-                if (status.startsWith("J'ai lancé")) speak(status)
             }
             return
         }
 
-        // Register exactly one currently connected Bluetooth audio device for all
-        // headset-only features. The user must run this while the intended earbuds
-        // are connected and the car/speakers are disconnected.
-        val disableCallAnnouncement = normalizedQuestion.contains("desactive") &&
-            normalizedQuestion.contains("annonce") && normalizedQuestion.contains("appel")
-        if (disableCallAnnouncement) {
+        // Register one specific Bluetooth audio device for the voice-pause feature only.
+        // Incoming-call identification and answering are left entirely to Android's Phone settings.
+        val disableHeadsetVoicePause =
+            normalizedQuestion.contains("desactive") &&
+                (normalizedQuestion.contains("pause vocale") || normalizedQuestion.contains("fonctions vocales")) &&
+                normalizedQuestion.contains("ecouteur")
+        if (disableHeadsetVoicePause) {
             SenshinBluetoothProfile.clearApprovedDevice(context)
-            status = "Les fonctions réservées à tes écouteurs sont désactivées. La voiture et les enceintes ne seront pas concernées."
+            status = "La pause vocale réservée à tes écouteurs est désactivée. Les appels restent gérés par l'application Téléphone Android."
             chat.add(ChatMessage(false, status))
             speak(status)
             return
         }
 
-        val configureCallAnnouncement =
-            (normalizedQuestion.contains("annonce") && normalizedQuestion.contains("appel") &&
-                normalizedQuestion.contains("ecouteur")) ||
-            normalizedQuestion.contains("enregistre ces ecouteurs pour les appels") ||
-            normalizedQuestion.contains("configure mes ecouteurs pour les appels") ||
-            normalizedQuestion.contains("active les fonctions vocales avec ces ecouteurs") ||
+        val configureHeadsetVoicePause =
             normalizedQuestion.contains("active la pause vocale avec ces ecouteurs") ||
-            normalizedQuestion.contains("active l annonce des appels avec mes ecouteurs")
-        if (configureCallAnnouncement) {
+            normalizedQuestion.contains("active les fonctions vocales avec ces ecouteurs") ||
+            normalizedQuestion.contains("enregistre ces ecouteurs pour la pause vocale") ||
+            normalizedQuestion.contains("configure mes ecouteurs pour la pause vocale")
+        if (configureHeadsetVoicePause) {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
                 ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
             ) {
-                status = "Autorise l’accès Bluetooth « Appareils à proximité » pour que je puisse identifier uniquement tes écouteurs."
+                status = "Autorise l'accès Bluetooth « Appareils à proximité » pour identifier précisément tes écouteurs."
                 chat.add(ChatMessage(false, status))
                 speakThen(status) {
                     bluetoothConnectPermissionLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
@@ -842,46 +875,13 @@ private fun SenshinScreen(context: Context) {
                 return
             }
             val registeredName = SenshinBluetoothProfile.registerCurrentBluetoothOutput(context)
-            if (registeredName == null) {
-                status = "Je ne peux pas identifier un seul périphérique Bluetooth. Connecte uniquement les écouteurs que tu veux autoriser, déconnecte la voiture et les enceintes, puis redis la commande."
-                chat.add(ChatMessage(false, status))
-                speak(status)
-                return
-            }
-            if (ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) {
-                status = "Les écouteurs « $registeredName » sont mémorisés. Autorise aussi l'accès aux contacts pour que je puisse annoncer les noms, puis redis : active l'annonce des appels avec ces écouteurs."
-                chat.add(ChatMessage(false, status))
-                speak(status)
-                contactsPermissionLauncher.launch(Manifest.permission.READ_CONTACTS)
-                return
-            }
-            val screeningRoleManager = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
-                context.getSystemService(RoleManager::class.java) else null
-            if (screeningRoleManager == null ||
-                !screeningRoleManager.isRoleAvailable(RoleManager.ROLE_CALL_SCREENING)
-            ) {
-                status = "Les écouteurs « $registeredName » sont mémorisés, mais cette version d'Android ne propose pas le rôle d'identification des appels."
-                chat.add(ChatMessage(false, status))
-                speak(status)
-                return
-            }
-            if (screeningRoleManager.isRoleHeld(RoleManager.ROLE_CALL_SCREENING)) {
-                status = "C'est prêt : la pause vocale de la musique et l'annonce des appels sont réservées à « $registeredName ». La musique ne redémarrera pas seule. Tu répondras avec le bouton des écouteurs. Dans la voiture, l'application Téléphone native gardera l'affichage."
-                chat.add(ChatMessage(false, status))
-                speak(status)
+            status = if (registeredName == null) {
+                "Je ne peux pas identifier un seul périphérique Bluetooth. Connecte uniquement les écouteurs que tu veux autoriser, déconnecte la voiture et les enceintes, puis redis la commande."
             } else {
-                status = "Les écouteurs « $registeredName » sont mémorisés. Android va te demander d'autoriser Senshinia à identifier les appels entrants. Cela ne remplace pas l'application Téléphone."
-                chat.add(ChatMessage(false, status))
-                speakThen(status) {
-                    try {
-                        context.startActivity(screeningRoleManager.createRequestRoleIntent(RoleManager.ROLE_CALL_SCREENING))
-                    } catch (error: Exception) {
-                        status = "Android n'a pas ouvert l'autorisation d'identification des appels."
-                        chat.add(ChatMessage(false, status))
-                        speak(status)
-                    }
-                }
+                "La pause vocale est associée à « $registeredName ». Elle ne s'activera qu'avec ces écouteurs et ne relancera jamais la musique automatiquement. Les appels restent gérés dans les paramètres du téléphone."
             }
+            chat.add(ChatMessage(false, status))
+            speak(status)
             return
         }
 
@@ -912,7 +912,11 @@ private fun SenshinScreen(context: Context) {
                 val addition = when {
                     noReminder -> " sans rappel"
                     defaultReminder -> " rappel quinze minutes avant"
-                    else -> " rappel $message"
+                    else -> {
+                        val spokenLeadTime = message.trim()
+                        val explicitBefore = Regex("""\\bavant\\b""").containsMatchIn(answerNorm)
+                        " rappel " + spokenLeadTime + if (explicitBefore) "" else " avant"
+                    }
                 }
                 val combined = pendingCalendarInput + addition
                 val draft = parseCalendarEventRequest(combined)
@@ -1993,12 +1997,11 @@ private fun SenshinScreen(context: Context) {
     }
     var isListening by remember { mutableStateOf(false) }
     var retrySpeechCapture by remember { mutableStateOf<(() -> Unit)?>(null) }
+    // Prefer Google's installed French speech service when available; otherwise
+    // respect the phone's configured recognition engine. Never use Senshinia's
+    // own adapter as its delegate, which would create a recursive recognizer.
     val speechRecognizer = remember {
-        try {
-            if (SpeechRecognizer.isRecognitionAvailable(context)) {
-                SpeechRecognizer.createSpeechRecognizer(context)
-            } else null
-        } catch (_: Exception) { null }
+        createBestSpeechRecognizer(context)
     }
     DisposableEffect(speechRecognizer) {
         speechRecognizer?.setRecognitionListener(object : RecognitionListener {
@@ -2087,9 +2090,10 @@ private fun SenshinScreen(context: Context) {
                             .trim().trimEnd('.', '!', '?', ',') in confirmationWords
                     }
                 } else null
-                val spoken = (selectedCandidate ?: chooseBestVoiceCandidate(candidates)).trim()
+                val confidenceScores = results?.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES)
+                val spoken = (selectedCandidate ?: chooseBestVoiceCandidate(candidates, confidenceScores)).trim()
                 val selectedIndex = candidates.indexOf(spoken).takeIf { it >= 0 } ?: 0
-                val confidence = results?.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES)?.getOrNull(selectedIndex)
+                val confidence = confidenceScores?.getOrNull(selectedIndex)
                 if (spoken.isNotBlank()) {
                     if (latestPendingCall != null) latestProcessMessage(spoken, true, candidates, confidence)
                     else if (pendingMicrophoneMode == "note") {
@@ -3182,6 +3186,49 @@ private fun sendPosition(context: Context, location: Location, onStatus: (String
     } catch (_: Exception) { onStatus("Impossible d'ouvrir le partage de position.") }
 }
 
+private fun createBestSpeechRecognizer(context: Context): SpeechRecognizer? {
+    if (!SpeechRecognizer.isRecognitionAvailable(context)) return null
+    val services = try {
+        context.packageManager.queryIntentServices(
+            Intent(RecognitionService.SERVICE_INTERFACE),
+            PackageManager.MATCH_DEFAULT_ONLY
+        )
+    } catch (error: Exception) {
+        android.util.Log.w("SenshinSpeech", "Liste des moteurs vocaux indisponible.", error)
+        emptyList()
+    }
+    val googleService = services.asSequence()
+        .mapNotNull { it.serviceInfo }
+        .firstOrNull {
+            it.enabled && it.exported &&
+                it.packageName == "com.google.android.googlequicksearchbox"
+        }?.let { ComponentName(it.packageName, it.name) }
+
+    val configuredService = Settings.Secure.getString(
+        context.contentResolver,
+        "voice_recognition_service"
+    )?.let(ComponentName::unflattenFromString)
+        ?.takeIf { it.packageName != context.packageName }
+
+    val selectedService = googleService ?: configuredService
+    return try {
+        if (selectedService != null) {
+            android.util.Log.i("SenshinSpeech", "Moteur vocal sélectionné : $selectedService")
+            SpeechRecognizer.createSpeechRecognizer(context, selectedService)
+        } else {
+            android.util.Log.i("SenshinSpeech", "Utilisation du moteur vocal par défaut d'Android.")
+            SpeechRecognizer.createSpeechRecognizer(context)
+        }
+    } catch (error: Exception) {
+        android.util.Log.w("SenshinSpeech", "Moteur vocal préféré indisponible ; repli sur Android.", error)
+        try { SpeechRecognizer.createSpeechRecognizer(context) }
+        catch (fallbackError: Exception) {
+            android.util.Log.e("SenshinSpeech", "Aucun moteur vocal Android ne peut être créé.", fallbackError)
+            null
+        }
+    }
+}
+
 private fun isPhoneCallActive(context: Context): Boolean {
     return try {
         context.getSystemService(android.telecom.TelecomManager::class.java)?.isInCall == true
@@ -3192,13 +3239,25 @@ private fun speechIntent() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).ap
     putExtra(RecognizerIntent.EXTRA_LANGUAGE_MODEL, RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
     putExtra(RecognizerIntent.EXTRA_LANGUAGE, "fr-FR")
     putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "fr-FR")
-    // Do not force the smaller offline model: allow the handset's best available French engine.
     putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
     putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-    putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 7)
-    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 2600L)
-    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1700L)
-    putExtra(RecognizerIntent.EXTRA_PROMPT, "Parle clairement à Senshin")
+    putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
+    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 3_500L)
+    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 2_400L)
+    putExtra(RecognizerIntent.EXTRA_PROMPT, "Parle naturellement à Senshin")
+    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+        putStringArrayListExtra(
+            RecognizerIntent.EXTRA_BIASING_STRINGS,
+            arrayListOf(
+                "Senshin", "Senshinia", "Google Agenda", "rendez-vous", "rappelle-moi",
+                "rappel", "cinq minutes avant", "dix minutes avant", "quinze minutes avant",
+                "une heure avant", "demain", "après-demain", "dictaphone", "enregistre",
+                "Waze", "navigue vers", "itinéraire", "Spotify", "playlist"
+            )
+        )
+        putExtra(RecognizerIntent.EXTRA_ENABLE_BIASING_DEVICE_CONTEXT, true)
+        putExtra(RecognizerIntent.EXTRA_ENABLE_FORMATTING, RecognizerIntent.FORMATTING_OPTIMIZE_QUALITY)
+    }
 }
 
 private fun getLocalVaultKey(): SecretKey {
@@ -3358,19 +3417,20 @@ private fun loadPhoneBookContacts(context: Context): List<PhoneBookContact> {
     }
 }
 
-private fun chooseBestVoiceCandidate(candidates: List<String>): String {
-    if (candidates.isEmpty()) return ""
-    val actionWords = listOf(
-        "appelle", "appeler", "police", "gendarmes", "gendarmerie", "forces de l'ordre",
-        "ronde", "rondes", "rappel", "rappelle", "minutes", "heure", "note",
-        "main courante", "bonjour", "salut", "bonsoir", "quelle heure", "quelle date",
-        "prochaine", "décale", "decale", "préviens", "previens", "ouvre", "arrête",
-        "arrete", "démarre", "demarre", "prépare l'ia", "prepare l'ia"
-    )
-    return candidates.firstOrNull { candidate ->
-        val normalized = normalizeContactName(candidate)
-        actionWords.any { normalized.contains(normalizeContactName(it)) }
-    } ?: candidates.first()
+private fun chooseBestVoiceCandidate(
+    candidates: List<String>,
+    confidenceScores: FloatArray?
+): String {
+    val clean = candidates.mapIndexedNotNull { index, candidate ->
+        candidate.trim().takeIf { it.isNotBlank() }?.let { Triple(index, it, confidenceScores?.getOrNull(index)) }
+    }
+    if (clean.isEmpty()) return ""
+    // SpeechRecognizer returns its N-best candidates in rank order. Only use
+    // confidence scores when it actually provides valid scores; never replace the
+    // engine's best full sentence with a weaker alternative just because it has
+    // one keyword such as "rappel" or "note".
+    val scored = clean.filter { it.third != null && it.third!! >= 0f }
+    return if (scored.isNotEmpty()) scored.maxByOrNull { it.third!! }!!.second else clean.first().second
 }
 
 private fun parseFrenchNumberWords(raw: String): Int? {
