@@ -171,3 +171,5 @@ Dernière mise à jour : 22 décembre 2026.
 
 ---
 Dernière mise à jour de cette fiche : 22 décembre 2026.
+
+- Nouvel élément A5 : annonce du correspondant et demande de réponse uniquement avec les écouteurs Bluetooth précisément autorisés ; examiner ROLE_CALL_SCREENING pour l'identification, préserver le téléphone natif et valider séparément la réponse vocale (acceptRingingCall dépréciée et permission ANSWER_PHONE_CALLS). Aucun comportement d'appel n'est encore codé ou activé.

@@ -525,3 +525,5 @@ Les composants ci-dessous décrivent les versions antérieures et ne sont plus p
 - Artefact : `senshin-ia-preview-debug-apk`, ID **17505195515**, archive ZIP **26 523 948 octets**, SHA-256 `b07b94b63909f990647a1d946deca07d3bc581302531f06e0d44aceffac5248c`.
 - APK extrait : `app-debug.apk`, **53 970 385 octets**, archive vérifiée sans erreur. SHA-256 APK : `0a043cd092436da507cbc9b9d9e12b20e13dba43c05ede8066a3fbb109a2b12c`.
 - Essais matériels requis sur téléphone et écouteurs : bouton simple qui met en pause/reprend le lecteur, maintien de 2 secondes, lecture pendant réponse TTS, arrêt après fin TTS, et commande vocale explicite de reprise. Aucune validation matérielle n'est revendiquée par la CI.
+
+- Nouvel élément A5 : annonce du correspondant et demande de réponse uniquement avec les écouteurs Bluetooth précisément autorisés ; examiner ROLE_CALL_SCREENING pour l'identification, préserver le téléphone natif et valider séparément la réponse vocale (acceptRingingCall dépréciée et permission ANSWER_PHONE_CALLS). Aucun comportement d'appel n'est encore codé ou activé.

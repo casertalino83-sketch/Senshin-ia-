@@ -915,3 +915,5 @@ Le dépôt GitHub est public. Ce journal n'est pas secret et ne doit contenir au
 - Le geste Volume + n'a pas encore été validé physiquement sur le POCO X7 Pro. Sans activation du service et réception KeyEvent, l'app ne peut pas garantir le déclenchement.
 - Le mode test doit être armé vers un numéro personnel avant l'essai ; jamais tester avec 15/17/18/112/114.
 - Workflow : https://github.com/casertalino83-sketch/Senshin-ia-/actions/runs/50970281652
+
+- Nouvel élément A5 : annonce du correspondant et demande de réponse uniquement avec les écouteurs Bluetooth précisément autorisés ; examiner ROLE_CALL_SCREENING pour l'identification, préserver le téléphone natif et valider séparément la réponse vocale (acceptRingingCall dépréciée et permission ANSWER_PHONE_CALLS). Aucun comportement d'appel n'est encore codé ou activé.

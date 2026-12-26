@@ -396,3 +396,5 @@ Méthode : à chaque session, identifier les améliorations à plus forte valeur
 - Demander uniquement le destinataire : nom d'un contact configuré, contact du répertoire ou numéro dicté, y compris le numéro personnel.
 - Après sélection, le prochain maintien de cinq secondes déclenche un seul appel et un SMS de test vers ce numéro uniquement. Pas de délai d'une minute ; armement en mémoire jusqu'au geste, annulation ou arrêt du processus. Aucune persistance après redémarrage ou mise à jour.
 - Ne jamais tester avec les numéros de secours ; validation physique à réaliser sur le POCO et les écouteurs.
+
+- Nouvel élément A5 : annonce du correspondant et demande de réponse uniquement avec les écouteurs Bluetooth précisément autorisés ; examiner ROLE_CALL_SCREENING pour l'identification, préserver le téléphone natif et valider séparément la réponse vocale (acceptRingingCall dépréciée et permission ANSWER_PHONE_CALLS). Aucun comportement d'appel n'est encore codé ou activé.

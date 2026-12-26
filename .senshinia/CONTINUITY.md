@@ -421,3 +421,5 @@ Cette directive vaut pour toutes les futures conversations et sessions de dével
 - EmergencySupport.kt et MainActivity.kt : migration des canaux de notifications afin de conserver le son personnalisé de l'ancien canal ; son de notification de secours si aucun son n'était défini. L'usage audio des rappels de ronde est réglé sur notification plutôt que sur alarme.
 - HeadsetButtonService.kt : seuil maintenu à 2 secondes. Les callbacks Bluetooth sans horodatage ne donnent toutefois aucune durée mesurable ; le diagnostic reste nécessaire si le casque ne transmet pas DOWN/UP.
 - Version cible : 1.7.5 / versionCode 43. Compilation CI puis tests physiques sur POCO X7 Pro/écouteurs et essai réel du son de notification restent obligatoires. Aucun appel réel ni aucun test matériel n'est revendiqué.
+
+- Nouvel élément A5 : annonce du correspondant et demande de réponse uniquement avec les écouteurs Bluetooth précisément autorisés ; examiner ROLE_CALL_SCREENING pour l'identification, préserver le téléphone natif et valider séparément la réponse vocale (acceptRingingCall dépréciée et permission ANSWER_PHONE_CALLS). Aucun comportement d'appel n'est encore codé ou activé.
