@@ -1,5 +1,18 @@
 # Senshinia — journal détaillé des développements
 
+
+## Demandes regroupées du 26 décembre 2026 — lot assistant quotidien
+
+Les demandes vocales, agenda, dictaphone et écouteurs sont regroupées dans `.senshinia/VOICE_ASSISTANT_BACKLOG.md`. Ce backlog devient la référence détaillée pour reprendre le travail dans une nouvelle conversation.
+
+Décisions enregistrées :
+- Ne pas compiler ni produire une APK pour chaque petite demande. Regrouper les améliorations, proposer un lot cohérent, puis attendre l'accord explicite de l'utilisateur avant de lancer son implémentation et sa livraison.
+- Réparer en priorité le réveil « Senshin » et l'ouverture réelle de l'assistant.
+- Google Agenda doit être la destination des demandes « mets-moi un rappel ». Senshinia doit demander les informations manquantes (jour, heure), cibler un calendrier Google, proposer des préavis de quelques minutes jusqu'à une semaine et vérifier l'écriture réelle.
+- La commande « Senshin, enregistre » doit démarrer réellement l'audio. Ouvrir seulement l'application Dictaphone ne répond pas au besoin. Tester d'abord l'action du dictaphone installé ; si elle ne démarre pas l'enregistrement, étudier un enregistreur natif Senshinia sous réserve des restrictions Android du microphone en arrière-plan.
+- Pause vocale uniquement avec les écouteurs Bluetooth explicitement autorisés ; pause sans reprise automatique ; aucune action avec voiture, barre de son, enceinte ou appareil inconnu ; aucun contrôle de raccrochage ou d'appel téléphonique.
+- Aucun des éléments ci-dessus n'est déclaré codé ou validé dans la version 1.8.9.
+
 ## Senshinia 1.8.9 — corrections Spotify, Waze et rappels (22 décembre 2026)
 
 - **Spotify :** commande vocale élargie pour « lance ma playlist [nom] ». Senshinia vérifie d'abord si Spotify accepte l'intention Android de recherche/lecture, puis tente le lien de recherche Spotify et enfin ouvre l'application si nécessaire. Si Spotify ne prend pas en charge la lecture par recherche, la playlist ne démarre pas automatiquement ; un lien/URI exact peut être ouvert. La lecture fiable d'un nom libre nécessite l'intégration Spotify App Remote et une application Spotify Developer autorisée (Client ID).
