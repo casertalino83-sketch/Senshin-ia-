@@ -102,7 +102,8 @@ class SenshinCallAnnouncementService : Service() {
     }
 
     private fun speakCaller(label: String, startId: Int) {
-        val speech = TextToSpeech(this) { result ->
+        lateinit var speech: TextToSpeech
+        speech = TextToSpeech(this) { result ->
             if (result != TextToSpeech.SUCCESS) {
                 finish(startId)
                 return@TextToSpeech
