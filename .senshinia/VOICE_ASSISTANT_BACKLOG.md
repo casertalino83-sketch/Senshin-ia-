@@ -159,5 +159,5 @@ Statut : **retirée du périmètre Senshinia à la demande de l'utilisateur le 2
 | Réveil « Senshin » | Vosk tolère commandes après nom + fallback Activity | CI #414 OK | À faire | Non validé |
 | Google Agenda | Multi-offsets natifs + alarmes locales supplémentaires | CI #414 OK | À faire | Non validé |
 | Dictaphone natif | RECORD_SOUND_ACTION ouvre l'enregistreur ; auto-start OEM à vérifier | CI #414 OK | À faire | Non validé |
-| Pause vocale écouteurs | Vosk local + identité Bluetooth appairée par empreinte, refus si route multiple | Nouvelle vérification CI requise | À faire | Non validé |
+| Pause vocale écouteurs | Vosk local + identité Bluetooth appairée par empreinte, refus si route multiple | CI #435 OK | À faire | Non validé |
 | Identification des appels | Gérée par les paramètres Téléphone Android, pas par Senshinia | Hors périmètre | Réglage utilisateur | Non applicable |
