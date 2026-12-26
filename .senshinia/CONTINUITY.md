@@ -3,11 +3,13 @@
 ## Reprise immédiate — après la source 1.9.1 (26 décembre 2026)
 
 - Branche exclusive : `android-native`. Ne pas modifier `main`.
-- Dernier changement source : commit `2b82ce3f2c229467ec5f9b2d96ffbbd2b7cb8f76` — `SenshinBluetoothProfile.kt`.
-- La liste d'autorisation Bluetooth utilise maintenant une empreinte SHA-256 de l'adresse Bluetooth valide fournie par `AudioDeviceInfo.address` (API 28+). L'adresse brute n'est pas stockée. Si Android ne fournit pas d'adresse exploitable, l'application retombe sur le nom mais refuse une correspondance ambiguë. Normalisation en majuscules avant validation de l'adresse, conformément au format Android.
-- Les anciens profils enregistrés par nom restent compatibles ; demander à l'utilisateur de réenregistrer ses écouteurs lorsque ce sera possible afin d'enregistrer l'empreinte.
-- Version/versionCode toujours 1.9.1/59 ; ne pas annoncer une nouvelle APK livrée. La CI est déclenchée automatiquement par les commits ; vérifier sa dernière exécution après la mise à jour des documents.
-- Prochaine action : vérifier résultat CI et inspecter les éventuelles erreurs de compilation ; puis poursuivre le lot assistant quotidien en gardant réveil, agenda, dictaphone et pause vocale en statut « non testé matériel » jusqu'aux essais POCO X7 Pro.
+- Dernier changement source : commit `9d480d007ac6bd77e4916092dc572b90cfcb72d6` — `SenshinBluetoothProfile.kt` ; manifeste mis à jour pour les permissions Bluetooth héritées.
+- Pour éviter une identité audio anonymisée, l'application compare le nom de sortie audio avec les appareils Bluetooth appairés, puis calcule une empreinte SHA-256 de l'adresse fournie par `BluetoothDevice`. Seul le hash est stocké.
+- L'inscription et l'activation refusent les correspondances non uniques ; la pause vocale est désactivée lorsqu'une autre sortie audio Bluetooth est connectée.
+- Les anciennes configurations par nom sont migrées uniquement si l'appareil appairé correspondant est unique.
+- Version/versionCode toujours 1.9.1/59 ; aucune nouvelle APK livrée. L'exécution CI de la variante exacte après ce changement reste à confirmer.
+- Tests POCO X7 Pro requis : enregistrer le casque seul, vérifier la pause à la voix, connecter ensuite une voiture/enceinte et confirmer que la fonction se désactive ; tester aussi deux appareils appairés de même nom si possible.
+- Le réveil, Google Agenda, le dictaphone, Waze et Spotify restent non validés matériellement jusqu'aux essais réels.
 
 
 ## Senshinia 1.9.1 — état technique livré (26 décembre 2026)
