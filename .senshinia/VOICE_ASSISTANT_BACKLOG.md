@@ -8,7 +8,7 @@
 - Refuser la configuration si le nom est ambigu, si aucun appareil appairé correspondant n'est trouvé, ou si plusieurs sorties audio Bluetooth sont connectées.
 - Pendant l'utilisation, désactiver la pause vocale si une seconde sortie Bluetooth est connectée ou si l'identité n'est plus unique.
 - L'adresse matérielle brute ne doit jamais être enregistrée, journalisée ou ajoutée au dépôt.
-- Dernier changement source : `9d480d007ac6bd77e4916092dc572b90cfcb72d6`. CI de cette approche et essai réel sur POCO X7 Pro requis.
+- Dernier changement source : `9d480d007ac6bd77e4916092dc572b90cfcb72d6`. CI GitHub Actions #435 réussie (`assembleDebug` + upload preview), artefact `17935477298`. Test réel POCO X7 Pro encore requis.
 
 
 ## Senshinia 1.9.1 — corrections micro, réveil, agenda et navigation (26 décembre 2026)
