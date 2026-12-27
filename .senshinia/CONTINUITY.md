@@ -1,3 +1,16 @@
+## Validation CI 1.10.4 — APK preview compilée (27 décembre 2026)
+
+- Commit source compilé : `128448133d65a4dfb0567b7903a6fc8e6a56e7a7`.
+- GitHub Actions #473, run `52164507494` : conclusion `success`; `assembleDebug` et téléversement de l'artefact réussis.
+- Artefact `senshin-ia-preview-debug-apk`, ID `17997866850`, archive `senshinia-1.10.4-preview.zip`, 26 644 297 octets.
+- APK extraite : 54 085 962 octets ; SHA-256 `0ae2b2ccf79537c77517a2da0658acdd5edee8e64b6c66652ae3d98228bf0b03`.
+- Archive ZIP SHA-256 : `731bee589b67ccf00e225ab2f2578c82b31096ba484eb6ec4009dc2676dcb8bb`.
+- ZIP contrôlée sans erreur. Build release signé ignoré : secrets privés de signature non configurés.
+- Limite : la compilation est confirmée ; réveil écran éteint, transfert Assistant, pause/reprise et transcription M4A doivent encore être essayés sur POCO X7 Pro/HyperOS. La transcription a été ajoutée en traitement local Vosk/MediaCodec, sans validation physique de sa qualité.
+- Main vérifiée inchangée : `f3597ed4daebb8866c05679fe4790ec7d1055314`.
+
+---
+
 ## Senshinia 1.10.4 — reprise du réveil, Dictaphone complet et transcription hors ligne (27 décembre 2026)
 
 - **Pause musicale automatique par voix supprimée :** recherche des chemins restants. Aucun appel de pause média depuis la détection de parole, `SpeechRecognizer.onBeginningOfSpeech`, le mot de réveil ou la fin TTS. Les commandes explicites « mets la musique en pause » / « arrête la musique » restent. Les pauses de sécurité dans `EmergencySupport` restent exclusivement réservées à une urgence réelle ou un test physique.
