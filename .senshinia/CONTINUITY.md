@@ -1,3 +1,11 @@
+## Reprise — priorités utilisateur du 27 décembre 2026
+
+- Agenda : utiliser exclusivement le compte Google `casertalino83@gmail.com`. Ne plus demander de choisir entre plusieurs mails. Lecture de l'agenda filtrée sur le même compte.
+- Pause auto : supprimer intégralement la mise en pause déclenchée par voix, y compris au début de la parole Android et à la fin de la synthèse TTS. Les commandes musicales manuelles restent.
+- Wake word : priorité absolue au réveil écran éteint. Microphone de reconnaissance du téléphone uniquement ; enlever la surveillance des routes Bluetooth qui pouvait réinitialiser AudioRecord. Garder le diagnostic RMS écran éteint et le verrou CPU.
+- Dictaphone : onglet intégré dans Senshinia pour voir, lire, supprimer et créer/arrêter les enregistrements.
+- Version 1.10.2 / code 70 ; branche android-native. Aucun test appareil revendiqué avant validation physique POCO X7 Pro.
+
 ## CI 1.10.1 — compilation preview réussie (27 décembre 2026)
 
 - Commit source compilé : `eb416147fc8b041507b069f2d04a7302a3a8b22a`.

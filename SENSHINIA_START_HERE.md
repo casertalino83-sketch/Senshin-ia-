@@ -1,3 +1,14 @@
+# Senshinia 1.10.2 — agenda fixe, pause auto retirée, réveil prioritaire, gestion des enregistrements (27 décembre 2026)
+
+- Agenda : destination imposée au compte Google `casertalino83@gmail.com`. Le code ne regarde plus les autres comptes et ne demande plus de choisir un mail à l'oral. La lecture de l'agenda du jour filtre aussi sur ce même compte. Le calendrier principal modifiable est choisi automatiquement.
+- Pause automatique : supprimée de la détection vocale en fond, du début de parole Android et de la fin de la voix TTS. La musique n'est plus mise en pause automatiquement par Senshinia ; les commandes manuelles restent séparées.
+- Réveil vocal : micro de reconnaissance du téléphone uniquement. La surveillance et la recréation de route Bluetooth ont été supprimées pour éviter d'interrompre le flux. Le RMS reste un diagnostic écran éteint, sans classification de parole ni commande média. Le service micro de premier plan et le PARTIAL_WAKE_LOCK restent en place.
+- Enregistrements : onglet Audio intégré avec liste, lecture, suppression et démarrage/arrêt. Les fichiers restent dans Musique/Senshinia.
+- Validation : compilation et essai POCO X7 Pro/HyperOS en attente. L'écran éteint doit être testé physiquement.
+- Version 1.10.2 / code 70 ; branche exclusive `android-native`. Ne pas modifier `main`.
+
+---
+
 ## CI 1.10.1 — compilation preview réussie (27 décembre 2026)
 
 - Commit source compilé : `eb416147fc8b041507b069f2d04a7302a3a8b22a`.

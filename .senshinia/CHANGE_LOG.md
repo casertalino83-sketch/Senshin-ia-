@@ -1,3 +1,13 @@
+## 27 décembre 2026 — lot 1.10.2 demandé par l'utilisateur
+
+- Agenda : destination fixée à `casertalino83@gmail.com`, suppression du choix vocal multi-comptes et filtrage de la lecture de l'agenda sur ce compte.
+- Pause : retrait des déclencheurs par VAD, `SpeechRecognizer.onBeginningOfSpeech` et fin de TTS ; la musique n'est plus suspendue automatiquement.
+- Réveil : retrait du couplage aux routes Bluetooth et utilisation exclusive du micro du téléphone. Le RMS écran éteint reste une mesure de diagnostic, sans classifier la voix ni envoyer d'action média.
+- Audio : nouvel onglet intégré pour lister, écouter, supprimer, démarrer et arrêter un enregistrement.
+- Compilation CI et essais matériels à venir ; aucune validation physique revendiquée.
+
+---
+
 ## CI 1.10.1 — compilation preview réussie (27 décembre 2026)
 
 - Commit source compilé : `eb416147fc8b041507b069f2d04a7302a3a8b22a`.

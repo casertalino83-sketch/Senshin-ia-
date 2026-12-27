@@ -1,3 +1,12 @@
+## Lot 1.10.2 — changements source (27 décembre 2026)
+
+- [x] Forcer le compte Google Agenda `casertalino83@gmail.com`, supprimer le sélecteur vocal multi-comptes et filtrer aussi la lecture d'agenda du jour.
+- [x] Supprimer la pause automatique liée à la détection vocale, au début de la parole et à la fin de la voix TTS.
+- [x] Découpler le service de réveil des profils/événements de route Bluetooth ; micro de téléphone dédié, RMS uniquement comme diagnostic écran éteint.
+- [x] Ajouter l'écran intégré de gestion des enregistrements.
+- [ ] Compiler via GitHub Actions.
+- [ ] Tester sur POCO X7 Pro : écran éteint, mot « Senshin », dictaphone démarrage/arrêt, liste/lecture/suppression, rendez-vous dans le compte demandé.
+
 ## CI 1.10.1 — compilation preview réussie (27 décembre 2026)
 
 - Commit source compilé : `eb416147fc8b041507b069f2d04a7302a3a8b22a`.

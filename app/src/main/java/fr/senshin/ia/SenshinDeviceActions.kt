@@ -36,6 +36,7 @@ data class SenshinCalendarDraft(
 )
 
 object SenshinDeviceActions {
+    private const val REQUIRED_GOOGLE_CALENDAR_ACCOUNT = "casertalino83@gmail.com"
     private const val SPOTIFY_PACKAGE = "com.spotify.music"
     private const val MAPS_PACKAGE = "com.google.android.apps.maps"
 
@@ -70,8 +71,6 @@ object SenshinDeviceActions {
      * own URI search, the official web search link, and finally its app launcher.
      */
     fun openSpotifyPlaylistOrSearch(context: Context, query: String): String {
-        // An explicit playlist request invalidates delayed speech-pause callbacks.
-        synchronized(this) { speechPauseRevision += 1L }
         val value = query.trim()
         if (value.isBlank()) return "Dis-moi le nom de la playlist à lancer."
         val playlistUrl = Regex(
@@ -160,144 +159,10 @@ object SenshinDeviceActions {
         }
     }
 
-    private val mediaHandler = Handler(Looper.getMainLooper())
-    private var speechPauseRevision = 0L
-
     private fun dispatchMediaKey(context: Context, keyCode: Int): Boolean =
         HeadsetButtonService.dispatchMediaKeyToExternalPlayer(context, keyCode)
 
-    /**
-     * Pause active players without toggling an already-paused player.
-     * If notification access is enabled, an existing external session is authoritative:
-     * when it is already paused, do not send a global key that could undo the pause.
-     */
-    fun pauseAllActiveMedia(context: Context): Int {
-        var pausedSessions = 0
-        if (hasMediaAccess(context)) {
-            try {
-                val manager = context.getSystemService(MediaSessionManager::class.java)
-                val listener = ComponentName(context, SenshinMediaNotificationListener::class.java)
-                val sessions = manager?.getActiveSessions(listener).orEmpty()
-                    .filter { it.packageName != context.packageName }
-
-                sessions.forEach { controller ->
-                    val playback = controller.playbackState?.state
-                    if (playback == PlaybackState.STATE_PLAYING ||
-                        playback == PlaybackState.STATE_BUFFERING
-                    ) {
-                        controller.transportControls.pause()
-                        pausedSessions++
-                    }
-                }
-
-                // If a session command succeeded, do not send a second global key.
-                // Otherwise allow the idempotent MEDIA_PAUSE fallback only while
-                // Android still reports an active music stream.
-                if (pausedSessions > 0) return pausedSessions
-            } catch (error: Exception) {
-                android.util.Log.w(
-                    "SenshinMedia",
-                    "Pause par session impossible ; tentative de la touche média globale.",
-                    error
-                )
-            }
-        }
-
-        val audioManager = context.getSystemService(AudioManager::class.java) ?: return pausedSessions
-        // MEDIA_PAUSE is idempotent, but avoid sending it when no music is playing.
-        if (audioManager.isMusicActive && dispatchMediaKey(context, KeyEvent.KEYCODE_MEDIA_PAUSE)) {
-            pausedSessions = 1
-        }
-        return pausedSessions
-    }
-
-    /**
-     * Pause media as soon as the approved-headset voice detector fires.
-     * Do not gate this on isMusicActive: several Bluetooth/OEM routes report false,
-     * and MEDIA_PAUSE is idempotent (unlike PLAY_PAUSE).
-     */
-    fun pauseExternalMediaForVoice(context: Context): Boolean {
-        var sessionPauseRequested = false
-        var sessionSummary = "accès notifications désactivé"
-        if (hasMediaAccess(context)) {
-            try {
-                val manager = context.getSystemService(MediaSessionManager::class.java)
-                val listener = ComponentName(context, SenshinMediaNotificationListener::class.java)
-                val sessions = manager?.getActiveSessions(listener).orEmpty()
-                    .filter { it.packageName != context.packageName }
-                sessionSummary = sessions.joinToString { controller ->
-                    val state = controller.playbackState?.state
-                    controller.packageName + ":" + (
-                        when (state) {
-                            PlaybackState.STATE_PLAYING -> "PLAYING"
-                            PlaybackState.STATE_BUFFERING -> "BUFFERING"
-                            PlaybackState.STATE_PAUSED -> "PAUSED"
-                            PlaybackState.STATE_STOPPED -> "STOPPED"
-                            PlaybackState.STATE_NONE -> "NONE"
-                            else -> "OTHER"
-                        }
-                    )
-                }.ifBlank { "aucune session média externe" }
-
-                sessions.forEach { controller ->
-                    val state = controller.playbackState?.state
-                    if (state == PlaybackState.STATE_PLAYING ||
-                        state == PlaybackState.STATE_BUFFERING
-                    ) {
-                        try {
-                            controller.transportControls.pause()
-                            sessionPauseRequested = true
-                        } catch (error: Exception) {
-                            android.util.Log.w("SenshinMedia", "Pause de session refusée ; repli sur MEDIA_PAUSE.", error)
-                        }
-                    }
-                }
-            } catch (error: Exception) {
-                android.util.Log.w("SenshinMedia", "Sessions média inaccessibles ; repli sur MEDIA_PAUSE.", error)
-                sessionSummary = "lecture des sessions refusée"
-            }
-        }
-
-        // Always follow the session request with an explicit, idempotent PAUSE key.
-        // Some players publish a session but do not honour transportControls.pause();
-        // sending PAUSE as well cannot restart music (unlike PLAY_PAUSE/TOGGLE).
-        val mediaKeyPauseSent = dispatchMediaKey(context, KeyEvent.KEYCODE_MEDIA_PAUSE)
-        val accepted = sessionPauseRequested || mediaKeyPauseSent
-        android.util.Log.i(
-            "SenshinHeadsetVoicePause",
-            "Pause média demandée ; sessions=" + sessionSummary +
-                " ; pauseSession=" + sessionPauseRequested +
-                " ; MEDIA_PAUSE envoyé=" + mediaKeyPauseSent +
-                " ; accepté=" + accepted + "."
-        )
-        return accepted
-    }
-
-    /**
-     * Some players automatically resume after a transient speech/audio-focus loss.
-     * Pause again after TTS finishes, including short delayed checks after Android
-     * has restored the previous audio focus. An explicit music command invalidates
-     * these delayed checks so a requested PLAY is never undone.
-     */
-    fun pauseMediaAfterAssistantSpeech(context: Context) {
-        val revision = synchronized(this) {
-            speechPauseRevision += 1L
-            speechPauseRevision
-        }
-        pauseAllActiveMedia(context)
-        listOf(350L, 900L, 1_600L).forEach { delayMs ->
-            mediaHandler.postDelayed({
-                val stillCurrent = synchronized(this) { speechPauseRevision == revision }
-                if (stillCurrent) pauseAllActiveMedia(context)
-            }, delayMs)
-        }
-    }
-
-    /**
-     * Voice-pause detection must not depend solely on AudioManager.isMusicActive:
-     * some Bluetooth/OEM routes report false while a media session is clearly playing.
-     * Prefer external MediaSession playback state, then use AudioManager as fallback.
-     */
+    /** Detect whether an external media session or audio stream is currently playing. */
     fun isAnyExternalMediaPlaying(context: Context): Boolean {
         if (hasMediaAccess(context)) {
             try {
@@ -342,9 +207,6 @@ object SenshinDeviceActions {
     }
 
     fun controlSpotify(context: Context, command: SenshinMediaCommand): String {
-        // Any explicit media command supersedes delayed pause checks from the last reply.
-        synchronized(this) { speechPauseRevision += 1L }
-
         if (!hasMediaAccess(context)) {
             if (command == SenshinMediaCommand.NOW) {
                 openMediaAccessSettings(context)
@@ -574,95 +436,6 @@ object SenshinDeviceActions {
     }
 
     /**
-     * Stores a user-selected writable Google calendar. This avoids silently choosing
-     * the first primary calendar when several Google accounts are configured.
-     */
-    fun selectGoogleCalendar(context: Context, requestedName: String): String {
-        if (context.checkSelfPermission(android.Manifest.permission.READ_CALENDAR) !=
-            android.content.pm.PackageManager.PERMISSION_GRANTED
-        ) {
-            return "Autorise d'abord l'accès à Google Agenda en créant un premier rappel. Ensuite, dis « liste mes agendas » pour choisir le bon calendrier."
-        }
-        return try {
-            data class Option(val id: Long, val name: String, val account: String)
-            val options = mutableListOf<Option>()
-            val projection = arrayOf(
-                CalendarContract.Calendars._ID,
-                CalendarContract.Calendars.CALENDAR_DISPLAY_NAME,
-                CalendarContract.Calendars.ACCOUNT_NAME,
-                CalendarContract.Calendars.ACCOUNT_TYPE,
-                CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL,
-                CalendarContract.Calendars.VISIBLE,
-                CalendarContract.Calendars.SYNC_EVENTS
-            )
-            context.contentResolver.query(
-                CalendarContract.Calendars.CONTENT_URI, projection, null, null,
-                CalendarContract.Calendars.IS_PRIMARY + " DESC"
-            )?.use { cursor ->
-                val idColumn = cursor.getColumnIndexOrThrow(CalendarContract.Calendars._ID)
-                val nameColumn = cursor.getColumnIndexOrThrow(CalendarContract.Calendars.CALENDAR_DISPLAY_NAME)
-                val accountColumn = cursor.getColumnIndexOrThrow(CalendarContract.Calendars.ACCOUNT_NAME)
-                val typeColumn = cursor.getColumnIndexOrThrow(CalendarContract.Calendars.ACCOUNT_TYPE)
-                val accessColumn = cursor.getColumnIndexOrThrow(CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL)
-                val visibleColumn = cursor.getColumnIndexOrThrow(CalendarContract.Calendars.VISIBLE)
-                val syncColumn = cursor.getColumnIndex(CalendarContract.Calendars.SYNC_EVENTS)
-                while (cursor.moveToNext()) {
-                    if (!cursor.getString(typeColumn).orEmpty().equals("com.google", true)) continue
-                    if (cursor.getInt(accessColumn) < CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR) continue
-                    if (cursor.getInt(visibleColumn) == 0) continue
-                    if (syncColumn >= 0 && cursor.getInt(syncColumn) == 0) continue
-                    options += Option(
-                        cursor.getLong(idColumn),
-                        cursor.getString(nameColumn).orEmpty().ifBlank { "Agenda Google" },
-                        cursor.getString(accountColumn).orEmpty()
-                    )
-                }
-            }
-            if (options.isEmpty()) {
-                return "Je ne trouve aucun agenda Google visible, synchronisé et modifiable. Vérifie le compte Google ajouté dans Google Agenda."
-            }
-            val cleanQuery = normalizeCalendarLabel(requestedName)
-            if (cleanQuery.isBlank()) {
-                return "Agendas Google disponibles : " + options.joinToString(" ; ") {
-                    it.name + " (" + it.account + ")"
-                } + ". Pour en choisir un, dis « utilise l'agenda » suivi de son nom."
-            }
-            val matches = options.filter {
-                normalizeCalendarLabel(it.name).contains(cleanQuery) ||
-                    normalizeCalendarLabel(it.account).contains(cleanQuery)
-            }
-            if (matches.size != 1) {
-                val list = options.joinToString(" ; ") { it.name + " (" + it.account + ")" }
-                return if (matches.isEmpty()) {
-                    "Je ne trouve pas un agenda correspondant à « $requestedName ». Agendas disponibles : $list."
-                } else {
-                    "Plusieurs agendas correspondent à « $requestedName ». Précise le nom du calendrier ou le compte : $list."
-                }
-            }
-            val chosen = matches.single()
-            context.getSharedPreferences("senshin_local_data", Context.MODE_PRIVATE).edit()
-                .putLong("preferred_google_calendar_id", chosen.id)
-                .putString("preferred_google_calendar_name", chosen.name)
-                .putString("preferred_google_calendar_account", chosen.account)
-                .apply()
-            "Agenda Google sélectionné : ${chosen.name} (${chosen.account}). Les prochains rendez-vous seront enregistrés dans ce calendrier."
-        } catch (error: SecurityException) {
-            android.util.Log.e("SenshinCalendar", "Lecture des calendriers Google refusée.", error)
-            "Android refuse l'accès en lecture à l'agenda. Autorise-le dans les paramètres puis réessaie."
-        } catch (error: Exception) {
-            android.util.Log.e("SenshinCalendar", "Liste des calendriers Google indisponible.", error)
-            "Je n'arrive pas à lire les calendriers Google. Vérifie la synchronisation du compte puis réessaie."
-        }
-    }
-
-    private fun normalizeCalendarLabel(value: String): String =
-        Normalizer.normalize(value.lowercase(Locale.ROOT), Normalizer.Form.NFD)
-            .replace(Regex("\\p{Mn}+"), "")
-            .replace(Regex("[^a-z0-9@.]+"), " ")
-            .trim()
-            .replace(Regex("\\s+"), " ")
-
-    /**
      * Creates an event and its requested alerts directly in the primary writable
      * calendar. The caller must first obtain READ_CALENDAR and WRITE_CALENDAR.
      */
@@ -721,7 +494,9 @@ object SenshinDeviceActions {
                 while (cursor.moveToNext()) {
                     val access = cursor.getInt(accessColumn)
                     val accountType = cursor.getString(accountTypeColumn).orEmpty()
+                    val accountName = cursor.getString(accountNameColumn).orEmpty()
                     if (!accountType.equals("com.google", ignoreCase = true) ||
+                        !accountName.equals(REQUIRED_GOOGLE_CALENDAR_ACCOUNT, ignoreCase = true) ||
                         access < CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR ||
                         cursor.getInt(visibleColumn) == 0
                     ) continue
@@ -753,27 +528,15 @@ object SenshinDeviceActions {
             }
 
             if (candidates.isEmpty()) {
-                return "Aucun calendrier Google visible, synchronisé et modifiable n'est disponible. Je n'ai rien enregistré dans un calendrier local. Ajoute ou synchronise ton compte Google dans Google Agenda, puis réessaie."
+                return "Je ne trouve aucun agenda Google modifiable pour le compte " +
+                    REQUIRED_GOOGLE_CALENDAR_ACCOUNT +
+                    ". Vérifie que ce compte est ajouté à Google Agenda et que son calendrier principal est synchronisé."
             }
-            val calendarPreferences = context.getSharedPreferences("senshin_local_data", Context.MODE_PRIVATE)
-            val preferredCalendarId = calendarPreferences.getLong("preferred_google_calendar_id", -1L)
-            val preferredCalendar = candidates.firstOrNull { it.id == preferredCalendarId }
-            val primaryCandidates = candidates.filter { it.primary }
-            val calendar = preferredCalendar ?: when {
-                candidates.size == 1 -> candidates.single()
-                primaryCandidates.size == 1 -> primaryCandidates.single()
-                else -> {
-                    val options = candidates.joinToString(" ; ") { it.name + " (" + it.accountName + ")" }
-                    return "Plusieurs agendas Google sont disponibles et aucun choix unique n'est enregistré : $options. Dis « liste mes agendas », puis « utilise l'agenda » suivi du nom exact avant de refaire le rendez-vous."
-                }
-            }
-            if (preferredCalendarId != -1L && preferredCalendar == null) {
-                calendarPreferences.edit()
-                    .remove("preferred_google_calendar_id")
-                    .remove("preferred_google_calendar_name")
-                    .remove("preferred_google_calendar_account")
-                    .apply()
-            }
+            val calendar = candidates.sortedWith(
+                compareByDescending<CalendarTarget> { it.primary }
+                    .thenByDescending { it.syncEnabled }
+                    .thenBy { it.name.lowercase(Locale.ROOT) }
+            ).first()
 
             val reminderMethod = when {
                 CalendarContract.Reminders.METHOD_ALERT in calendar.allowedReminderMethods ->
@@ -835,11 +598,6 @@ object SenshinDeviceActions {
                 )
                 return "Android a renvoyé un identifiant, mais la relecture de Google Agenda n'a pas confirmé l'événement. Je ne t'annonce pas qu'il est enregistré ; vérifie Agenda avant de réessayer."
             }
-            calendarPreferences.edit()
-                .putLong("preferred_google_calendar_id", calendar.id)
-                .putString("preferred_google_calendar_name", calendar.name)
-                .putString("preferred_google_calendar_account", calendar.accountName)
-                .apply()
             android.util.Log.i(
                 "SenshinCalendar",
                 "Événement relu et vérifié : id=" + eventId +
@@ -1014,19 +772,53 @@ object SenshinDeviceActions {
             .appendPath(start.toString())
             .appendPath(end.toString())
             .build()
-        val projection = arrayOf(
-            CalendarContract.Instances.TITLE,
-            CalendarContract.Instances.BEGIN,
-            CalendarContract.Instances.END,
-            CalendarContract.Instances.EVENT_LOCATION
-        )
         return try {
+            val allowedCalendarIds = mutableSetOf<Long>()
+            val calendarProjection = arrayOf(
+                CalendarContract.Calendars._ID,
+                CalendarContract.Calendars.ACCOUNT_NAME,
+                CalendarContract.Calendars.ACCOUNT_TYPE,
+                CalendarContract.Calendars.VISIBLE
+            )
+            context.contentResolver.query(
+                CalendarContract.Calendars.CONTENT_URI,
+                calendarProjection,
+                null,
+                null,
+                null
+            )?.use { calendars ->
+                val idColumn = calendars.getColumnIndexOrThrow(CalendarContract.Calendars._ID)
+                val accountColumn = calendars.getColumnIndexOrThrow(CalendarContract.Calendars.ACCOUNT_NAME)
+                val typeColumn = calendars.getColumnIndexOrThrow(CalendarContract.Calendars.ACCOUNT_TYPE)
+                val visibleColumn = calendars.getColumnIndexOrThrow(CalendarContract.Calendars.VISIBLE)
+                while (calendars.moveToNext()) {
+                    if (calendars.getString(accountColumn).orEmpty()
+                            .equals(REQUIRED_GOOGLE_CALENDAR_ACCOUNT, ignoreCase = true) &&
+                        calendars.getString(typeColumn).orEmpty().equals("com.google", ignoreCase = true) &&
+                        calendars.getInt(visibleColumn) != 0
+                    ) {
+                        allowedCalendarIds += calendars.getLong(idColumn)
+                    }
+                }
+            }
+            if (allowedCalendarIds.isEmpty()) {
+                return "Aucun agenda visible n'est trouvé pour le compte " +
+                    REQUIRED_GOOGLE_CALENDAR_ACCOUNT + "."
+            }
+            val projection = arrayOf(
+                CalendarContract.Instances.TITLE,
+                CalendarContract.Instances.BEGIN,
+                CalendarContract.Instances.END,
+                CalendarContract.Instances.EVENT_LOCATION,
+                CalendarContract.Instances.CALENDAR_ID
+            )
             val rows = mutableListOf<String>()
             context.contentResolver.query(
                 uri,
                 projection,
-                null,
-                null,
+                CalendarContract.Instances.CALENDAR_ID + " IN (" +
+                    allowedCalendarIds.joinToString(",") { "?" } + ")",
+                allowedCalendarIds.map { it.toString() }.toTypedArray(),
                 "${CalendarContract.Instances.BEGIN} ASC"
             )?.use { cursor ->
                 val titleIndex = cursor.getColumnIndex(CalendarContract.Instances.TITLE)

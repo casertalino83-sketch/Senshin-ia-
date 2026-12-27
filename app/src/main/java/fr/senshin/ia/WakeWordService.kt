@@ -14,8 +14,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
 import android.content.pm.PackageManager
-import android.media.AudioDeviceCallback
-import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
@@ -134,7 +132,6 @@ class WakeWordService : Service() {
     @Volatile private var paused = false
     @Volatile private var serviceDestroyed = false
     @Volatile private var lastWakeAt = 0L
-    @Volatile private var lastAmbientVoicePauseAt = 0L
     @Volatile private var audioRecord: AudioRecord? = null
     @Volatile private var cpuWakeLock: PowerManager.WakeLock? = null
     @Volatile private var retryDelayMs = 1_000L
@@ -142,7 +139,6 @@ class WakeWordService : Service() {
     @Volatile private var wakeHandoffPending = false
     @Volatile private var screenIsOff = false
     @Volatile private var lastScreenAudioDiagnosticAt = 0L
-    private val routeRestartRequested = AtomicBoolean(false)
     private var worker: Thread? = null
 
     /**
@@ -183,34 +179,6 @@ class WakeWordService : Service() {
         }
     }
 
-    private fun isBluetoothMicrophone(device: AudioDeviceInfo): Boolean =
-        device.isSource && (
-            device.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
-                (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                    device.type == AudioDeviceInfo.TYPE_BLE_HEADSET)
-        )
-
-    private val audioDeviceCallback = object : AudioDeviceCallback() {
-        override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
-            if (addedDevices.any(::isBluetoothMicrophone)) requestInputRouteRefresh("micro Bluetooth ajouté")
-        }
-
-        override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
-            if (removedDevices.any(::isBluetoothMicrophone)) requestInputRouteRefresh("micro Bluetooth retiré")
-        }
-    }
-
-    private fun requestInputRouteRefresh(reason: String) {
-        if (serviceDestroyed || paused || !running.get()) return
-        if (!routeRestartRequested.compareAndSet(false, true)) return
-        Log.i("SenshinBluetoothVoice", "Changement d'entrée audio : " + reason + " ; recréation de l'AudioRecord.")
-        try {
-            audioRecord?.stop()
-        } catch (error: Exception) {
-            Log.w("SenshinBluetoothVoice", "Arrêt temporaire de l'entrée audio impossible.", error)
-        }
-    }
-
     private fun obtainWakeModel(): Model {
         synchronized(this) {
             cachedWakeModel?.let { return it }
@@ -224,13 +192,6 @@ class WakeWordService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        SenshinBluetoothProfile.initialize(this)
-        try {
-            getSystemService(android.media.AudioManager::class.java)
-                ?.registerAudioDeviceCallback(audioDeviceCallback, mainHandler)
-        } catch (error: Exception) {
-            Log.w("SenshinBluetoothVoice", "Surveillance des entrées Bluetooth indisponible.", error)
-        }
         try {
             ContextCompat.registerReceiver(
                 this,
@@ -403,28 +364,11 @@ class WakeWordService : Service() {
             var previousPartialWakeText = ""
             var stablePartialWakeReads = 0
             var recorderWakeHeardAtMs = 0L
-            var noiseFloorRms = 80.0
-            var speechFrameStreak = 0
-            var speechSilenceFrames = 0
-            var voicePauseTriggered = false
             while (running.get()) {
-                if (routeRestartRequested.compareAndSet(true, false)) {
-                    releaseRecorder()
-                    utteranceAudioBytes = 0L
-                    previousPartialWakeText = ""
-                    stablePartialWakeReads = 0
-                    speechFrameStreak = 0
-                    speechSilenceFrames = 0
-                    voicePauseTriggered = false
-                    Log.i("SenshinBluetoothVoice", "Entrée audio recréée après changement de route.")
-                }
                 if (paused) {
                     utteranceAudioBytes = 0L
                     previousPartialWakeText = ""
                     stablePartialWakeReads = 0
-                    speechFrameStreak = 0
-                    speechSilenceFrames = 0
-                    voicePauseTriggered = false
                     Thread.sleep(100)
                     continue
                 }
@@ -439,21 +383,8 @@ class WakeWordService : Service() {
                         throw IllegalStateException("Le microphone n'est pas passé en mode écoute.")
                     }
                     retryDelayMs = 1_000L
-                    val routedInput = try { recorder.routedDevice } catch (_: Exception) { null }
-                    val inputLabel = routedInput?.productName?.toString()?.takeIf { it.isNotBlank() }
-                        ?: "micro Android par défaut"
-                    Log.i(
-                        "SenshinBluetoothVoice",
-                        "Route d'entrée active : " + inputLabel +
-                            " ; type=" + (routedInput?.type ?: -1) + "."
-                    )
-                    val headsetConfirmed = SenshinBluetoothProfile.isApprovedHeadsetConnected(this)
-                    val bluetoothStatus = if (headsetConfirmed) "écouteurs sport connectés"
-                        else "Bluetooth non confirmé"
-                    updateNotification(
-                        "Micro " + inputLabel + " • " + bluetoothStatus + ". Dis « Senshin »."
-                    )
-                }
+                    Log.i("SenshiniaWake", "Flux de réveil démarré sur le microphone de reconnaissance du téléphone.")
+                    updateNotification("Micro du téléphone actif. Dis « Senshin ».")                }
 
                 val count = try {
                     recorder.read(buffer, 0, buffer.size, AudioRecord.READ_NON_BLOCKING)
@@ -462,15 +393,6 @@ class WakeWordService : Service() {
                     -1
                 }
                 if (count < 0) {
-                    if (routeRestartRequested.compareAndSet(true, false)) {
-                        releaseRecorder()
-                        utteranceAudioBytes = 0L
-                        speechFrameStreak = 0
-                        speechSilenceFrames = 0
-                        voicePauseTriggered = false
-                        Log.i("SenshinBluetoothVoice", "Lecture interrompue pour reconfigurer l'entrée Bluetooth.")
-                        continue
-                    }
                     throw IllegalStateException("Erreur de lecture du microphone (code $count).")
                 }
                 if (count == 0) {
@@ -482,35 +404,17 @@ class WakeWordService : Service() {
                 }
                 utteranceAudioBytes += count.toLong()
 
-                // Voice activity is measured directly from PCM amplitude and zero crossings.
-                // It does not depend on Vosk producing a stable transcript, which previously
-                // caused ordinary speech to be ignored whenever the decoder returned no words.
-                val voiceFrame = analyzeVoiceFrame(buffer, count, noiseFloorRms)
-                noiseFloorRms = voiceFrame.noiseFloorRms
+                // RMS is retained only as a screen-off diagnostic; it never pauses music.
+                val audioRms = measureAudioRms(buffer, count)
                 if (screenIsOff) {
                     val nowElapsed = android.os.SystemClock.elapsedRealtime()
                     if (nowElapsed - lastScreenAudioDiagnosticAt >= 10_000L) {
                         lastScreenAudioDiagnosticAt = nowElapsed
                         updateNotification(
-                            "Écran éteint • micro actif • signal audio " +
-                                voiceFrame.rms.toInt() + " • dis « Senshin »."
+                            "Écran éteint • micro du téléphone actif • signal audio " +
+                                audioRms.toInt() + " • dis « Senshin »."
                         )
                     }
-                }
-                if (voiceFrame.speechLike) {
-                    speechFrameStreak = (speechFrameStreak + 1).coerceAtMost(8)
-                    speechSilenceFrames = 0
-                } else {
-                    speechFrameStreak = (speechFrameStreak - 1).coerceAtLeast(0)
-                    speechSilenceFrames++
-                }
-                if (speechSilenceFrames >= 4) {
-                    speechFrameStreak = 0
-                    voicePauseTriggered = false
-                }
-                if (!voicePauseTriggered && speechFrameStreak >= 2) {
-                    voicePauseTriggered = true
-                    pauseMusicForDetectedVoice()
                 }
 
                 val isFinal = recognizer.acceptWaveForm(buffer, count)
@@ -529,19 +433,6 @@ class WakeWordService : Service() {
                     val partialDurationMs = (
                         utteranceAudioBytes * 1_000L / (SAMPLE_RATE.toLong() * 2L)
                     ).toInt()
-
-                    // Second voice-pause detector: if Vosk itself has a stable text
-                    // hypothesis, use it as evidence of speech even when the PCM energy
-                    // detector is below the handset-specific amplitude threshold.
-                    // This is still local/on-device and remains headset-allow-listed.
-                    if (!voicePauseTriggered &&
-                        stablePartialWakeReads >= 2 &&
-                        partialDurationMs >= 250 &&
-                        normalizedPartial.isNotBlank()
-                    ) {
-                        voicePauseTriggered = true
-                        pauseMusicForDetectedVoice()
-                    }
 
                     // Wake-word matching uses partial hypotheses for low latency.
                     // Exact "Senshin" hypotheses need one stable read; phonetic aliases
@@ -584,17 +475,13 @@ class WakeWordService : Service() {
                     // Never retain or display words recorded by the phone's Dictaphone.
                     updateNotification("Dictaphone actif. Dis « Senshin, arrête l'enregistrement » pour arrêter.")
                 } else if (spoken.isNotBlank()) {
-                    if (SenshinBluetoothProfile.isApprovedHeadsetConnected(this)) {
-                        updateNotification("Écoute locale active avec les écouteurs autorisés. En attente de « Senshin ».")
-                    } else {
-                        Log.v(
-                            "SenshiniaWake",
-                            "Hypothèses locales : ${candidates.joinToString(" | ") { "${it.text} (${it.confidence ?: -1f})" }}"
-                        )
-                        updateNotification(
-                            "Entendu : « $spoken » (${utteranceDurationMs} ms). En attente de « Senshin »."
-                        )
-                    }
+                    Log.v(
+                        "SenshiniaWake",
+                        "Hypothèses locales : ${candidates.joinToString(" | ") { "${it.text} (${it.confidence ?: -1f})" }}"
+                    )
+                    updateNotification(
+                        "Entendu : « $spoken » (${utteranceDurationMs} ms). En attente de « Senshin »."
+                    )
                 }
                 val wakeMatch = candidates.withIndex().firstOrNull { (index, candidate) ->
                     isWakePhrase(candidate.text, candidate.confidence, utteranceDurationMs, index == 0, false)
@@ -613,8 +500,13 @@ class WakeWordService : Service() {
                         (hasWake || heardWakeRecently) && isRecorderStopCommand(candidate.text)
                     }
                     if (stopCommand != null) {
-                        val dispatched = SenshinMediaNotificationListener.requestRecorderStop() ||
-                            EmergencyKeyAccessibilityService.requestRecorderStopFromVisibleUi()
+                        val dispatched = try {
+                            SenshinRecorderService.stop(this)
+                            true
+                        } catch (error: Exception) {
+                            Log.w("SenshinRecorder", "Arrêt vocal de l'enregistrement Senshinia impossible.", error)
+                            false
+                        }
                         updateNotification(
                             if (dispatched) {
                                 "Commande d'arrêt envoyée au Dictaphone. Vérifie que le compteur s'arrête puis sauvegarde."
@@ -668,75 +560,18 @@ class WakeWordService : Service() {
         }
     }
 
-    private fun analyzeVoiceFrame(
-        buffer: ByteArray,
-        count: Int,
-        currentNoiseFloorRms: Double
-    ): VoiceFrameAnalysis {
+    private fun measureAudioRms(buffer: ByteArray, count: Int): Double {
         val sampleCount = count / 2
-        if (sampleCount < 80) return VoiceFrameAnalysis(false, currentNoiseFloorRms, 0.0)
-
+        if (sampleCount < 1) return 0.0
         var sumSquares = 0.0
-        var zeroCrossings = 0
-        var previousSample = 0
         for (index in 0 until sampleCount) {
             val offset = index * 2
             val low = buffer[offset].toInt() and 0xFF
             val high = buffer[offset + 1].toInt()
             val sample = (high shl 8) or low
             sumSquares += sample.toDouble() * sample.toDouble()
-            if (index > 0 && ((sample >= 0) != (previousSample >= 0))) zeroCrossings++
-            previousSample = sample
         }
-
-        val rms = kotlin.math.sqrt(sumSquares / sampleCount.toDouble())
-        val zeroCrossingRate = zeroCrossings.toDouble() / (sampleCount - 1).coerceAtLeast(1)
-        // The old fixed threshold was too high for the quiet Bluetooth/phone
-        // microphone levels produced by some HyperOS audio routes. Vosk still
-        // confirms the wake phrase separately; this detector only needs to catch
-        // ordinary nearby speech while the approved earbuds are the active output.
-        val threshold = maxOf(24.0, currentNoiseFloorRms * 1.06)
-        val speechLike = rms >= threshold &&
-            zeroCrossingRate in 0.003..0.38 &&
-            rms < 18_000.0
-        val nextNoiseFloor = if (speechLike) currentNoiseFloorRms
-        else (currentNoiseFloorRms * 0.98 + rms * 0.02).coerceIn(20.0, 1_200.0)
-        return VoiceFrameAnalysis(speechLike, nextNoiseFloor, rms)
-    }
-
-    private fun pauseMusicForDetectedVoice() {
-        val nowElapsed = android.os.SystemClock.elapsedRealtime()
-        if (nowElapsed - lastAmbientVoicePauseAt < 900L) return
-
-        val telecom = getSystemService(android.telecom.TelecomManager::class.java)
-        if (try { telecom?.isInCall == true } catch (_: Exception) { false }) return
-
-        val approved = SenshinBluetoothProfile.isApprovedHeadsetConnected(this)
-        if (!approved) {
-            val diagnostic = SenshinBluetoothProfile.diagnosticSummary(this)
-            Log.w(
-                "SenshinHeadsetVoicePause",
-                "Voix détectée, mais la sortie ne correspond pas à « écouteurs sport » : " + diagnostic
-            )
-            updateNotification("Voix détectée — pause bloquée : écouteurs « écouteurs sport » non confirmés.")
-            return
-        }
-
-        lastAmbientVoicePauseAt = nowElapsed
-        val commandSent = SenshinDeviceActions.pauseExternalMediaForVoice(this)
-        if (commandSent) {
-            Log.i(
-                "SenshinHeadsetVoicePause",
-                "Voix détectée ; MEDIA_PAUSE envoyé. " + SenshinBluetoothProfile.diagnosticSummary(this)
-            )
-            updateNotification("Voix détectée — pause envoyée à la lecture média.")
-        } else {
-            Log.e(
-                "SenshinHeadsetVoicePause",
-                "Voix détectée avec les écouteurs autorisés, mais aucun lecteur n'a accepté MEDIA_PAUSE."
-            )
-            updateNotification("Voix détectée — Spotify n'a pas accepté la commande pause.")
-        }
+        return kotlin.math.sqrt(sumSquares / sampleCount.toDouble())
     }
 
     private fun acquireCpuWakeLock() {
@@ -777,22 +612,6 @@ class WakeWordService : Service() {
             AudioFormat.ENCODING_PCM_16BIT,
             bufferSize
         )
-        val approvedBluetoothMic = SenshinBluetoothProfile.approvedBluetoothInputDevice(this)
-        if (approvedBluetoothMic != null) {
-            val selected = try {
-                recorder.setPreferredDevice(approvedBluetoothMic)
-            } catch (error: Exception) {
-                Log.w("SenshinBluetoothVoice", "Android a refusé le micro des écouteurs ; retour au micro par défaut.", error)
-                false
-            }
-            Log.i(
-                "SenshinBluetoothVoice",
-                if (selected) "Entrée micro Bluetooth autorisée sélectionnée."
-                else "Micro Bluetooth autorisé non sélectionnable ; entrée Android par défaut conservée."
-            )
-        } else {
-            Log.i("SenshinBluetoothVoice", "Aucune entrée micro Bluetooth autorisée exposée ; entrée Android par défaut conservée.")
-        }
         attachAudioEffects(recorder)
         return recorder
     }
@@ -1083,10 +902,6 @@ class WakeWordService : Service() {
         paused = true
         releaseRecorder()
         releaseCpuWakeLock()
-        try {
-            getSystemService(android.media.AudioManager::class.java)
-                ?.unregisterAudioDeviceCallback(audioDeviceCallback)
-        } catch (_: Exception) { }
         try { unregisterReceiver(screenStateReceiver) } catch (_: Exception) { }
         try {
             worker?.join(1_000L)

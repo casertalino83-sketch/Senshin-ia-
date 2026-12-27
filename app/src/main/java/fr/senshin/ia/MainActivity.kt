@@ -105,7 +105,8 @@ private data class PendingCall(val number: String, val label: String, val emerge
 private data class ChatMessage(val fromUser: Boolean, val text: String)
 private enum class CalendarFlowStep { NONE, DATE, TIME, TITLE, REMINDER, ANOTHER_REMINDER, CONFIRM }
 private enum class SenshinTab(val title: String, val symbol: String) {
-    HOME("Accueil", "⌂"), ROUNDS("Rondes", "◷"), NOTES("Notes", "▤"), TOOLS("Paramètres", "⚙")
+    HOME("Accueil", "⌂"), ROUNDS("Rondes", "◷"), NOTES("Notes", "▤"),
+    RECORDINGS("Audio", "♫"), TOOLS("Paramètres", "⚙")
 }
 
 class MainActivity : ComponentActivity() {
@@ -391,7 +392,6 @@ private fun SenshinScreen(context: Context) {
     var assistantSpeaking by remember { mutableStateOf(false) }
     var speechSequence by remember { mutableLongStateOf(0L) }
     var activeUtteranceId by remember { mutableStateOf("") }
-    var preserveMusicForActiveSpeech by remember { mutableStateOf(false) }
     val aiScope = rememberCoroutineScope()
     val localAi = remember { SenshinLocalAi(context) }
     var aiBusy by remember { mutableStateOf(false) }
@@ -408,10 +408,6 @@ private fun SenshinScreen(context: Context) {
         if (utteranceId.isNullOrBlank() || utteranceId != activeUtteranceId) return
         assistantSpeaking = false
         activeUtteranceId = ""
-        if (!preserveMusicForActiveSpeech) {
-            SenshinDeviceActions.pauseMediaAfterAssistantSpeech(context)
-        }
-        preserveMusicForActiveSpeech = false
         if (interrupted) {
             // A stopped utterance must never execute a deferred action (for example,
             // a pending call). Keep the music paused and resume the listener only.
@@ -456,7 +452,6 @@ private fun SenshinScreen(context: Context) {
         speechSequence += 1L
         val utteranceId = "senshin-reply-$speechSequence"
         activeUtteranceId = utteranceId
-        preserveMusicForActiveSpeech = keepExternalMusicPlaying
         val result = if (ttsLanguageReady) {
             tts.speak(message, TextToSpeech.QUEUE_FLUSH, null, utteranceId)
         } else {
@@ -610,45 +605,6 @@ private fun SenshinScreen(context: Context) {
         }
     }
 
-    val soundRecorderLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
-        context.getSharedPreferences("senshin_local_data", Context.MODE_PRIVATE)
-            .edit()
-            .putBoolean("recorder_active", false)
-            .remove("recorder_package")
-            .remove("recorder_start_state")
-            .apply()
-        val recordingUri = result.data?.data
-        status = when {
-            result.resultCode == Activity.RESULT_OK && recordingUri != null ->
-                "Le dictaphone a terminé et a remis le fichier audio à Android. Tu peux le retrouver dans tes enregistrements."
-            result.resultCode == Activity.RESULT_OK ->
-                "Le dictaphone s'est fermé. Vérifie que le fichier apparaît dans la liste des enregistrements."
-            else ->
-                "Le dictaphone a été fermé sans confirmer de fichier enregistré. Vérifie la liste de tes enregistrements."
-        }
-        chat.add(ChatMessage(false, status))
-        if (wakeWordEnabled && !microphoneManuallyDisabled && !isPhoneCallActive(context)) {
-            // Do not reopen Vosk while Senshin is speaking the save/close confirmation.
-            speakThen(status) {
-                val recorderPrefs = context.getSharedPreferences("senshin_local_data", Context.MODE_PRIVATE)
-                if (!recorderPrefs.getBoolean("recorder_active", false)) {
-                    WakeWordService.resume(context)
-                }
-            }
-        } else {
-            speak(status)
-        }
-    }
-
-    val bluetoothConnectPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        status = if (granted) {
-            "Accès Bluetooth autorisé. Redis « active les fonctions vocales avec ces écouteurs » pour enregistrer le périphérique."
-        } else {
-            "L’accès Bluetooth a été refusé. Je ne peux pas identifier tes écouteurs de manière fiable."
-        }
-        chat.add(ChatMessage(false, status))
-        speak(status)
-    }
     val contactsPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         phoneContactsAccessGranted = granted
         if (granted) {
@@ -886,8 +842,7 @@ private fun SenshinScreen(context: Context) {
         val startRecorder = normalizedQuestion in setOf(
             "enregistre", "commence l enregistrement", "demarre l enregistrement",
             "lance l enregistrement", "enregistre la conversation", "enregistre ma voix",
-            "ouvre le dictaphone", "ouvre dictaphone", "lance le dictaphone",
-            "demarre le dictaphone", "ouvre l enregistreur vocal"
+            "demarre un enregistrement", "lance un enregistrement vocal"
         ) || normalizedQuestion.startsWith("enregistre ma voix ") ||
             normalizedQuestion.startsWith("lance un enregistrement")
         if (startRecorder) {
@@ -923,72 +878,6 @@ private fun SenshinScreen(context: Context) {
                     if (wakeWordEnabled && !microphoneManuallyDisabled) WakeWordService.resume(context)
                 }
             }
-            return
-        }
-
-        // Bluetooth registration is only for the optional voice-pause feature.
-        // Caller identification and answering are deliberately left in Android Phone settings.
-        val disableHeadsetVoicePause =
-            normalizedQuestion.contains("desactive") &&
-                (normalizedQuestion.contains("pause vocale") || normalizedQuestion.contains("fonctions vocales")) &&
-                normalizedQuestion.contains("ecouteur")
-        if (disableHeadsetVoicePause) {
-            SenshinBluetoothProfile.clearApprovedDevice(context)
-            status = "La pause vocale réservée à tes écouteurs est désactivée. Les appels restent gérés par l'application Téléphone Android."
-            chat.add(ChatMessage(false, status))
-            speak(status)
-            return
-        }
-
-        val configureHeadsetVoicePause =
-            normalizedQuestion.contains("active la pause vocale avec ces ecouteurs") ||
-            normalizedQuestion.contains("active les fonctions vocales avec ces ecouteurs") ||
-            normalizedQuestion.contains("enregistre ces ecouteurs pour la pause vocale") ||
-            normalizedQuestion.contains("configure mes ecouteurs pour la pause vocale")
-        if (configureHeadsetVoicePause) {
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                ContextCompat.checkSelfPermission(context, Manifest.permission.BLUETOOTH_CONNECT) != PackageManager.PERMISSION_GRANTED
-            ) {
-                status = "Autorise l'accès Bluetooth « Appareils à proximité » pour identifier précisément tes écouteurs."
-                chat.add(ChatMessage(false, status))
-                speakThen(status) {
-                    bluetoothConnectPermissionLauncher.launch(Manifest.permission.BLUETOOTH_CONNECT)
-                }
-                return
-            }
-            val requiredHeadsetName = context.getString(R.string.senshin_approved_headset_name).trim()
-            val registeredName = SenshinBluetoothProfile.registerCurrentBluetoothOutput(context)
-            status = when {
-                requiredHeadsetName == "__CONFIGURE_EXACT_HEADSET_NAME__" ->
-                    "Le nom Bluetooth exact de tes écouteurs doit d'abord être configuré. La pause automatique restera inactive jusqu'à cette configuration."
-                registeredName == null ->
-                    "Je n'ai pas détecté « $requiredHeadsetName » seul. La pause vocale ne se déclenchera qu'avec ce modèle précis, jamais avec la voiture ou une autre enceinte."
-                else ->
-                    "La pause automatique est associée à « $registeredName ». Elle fonctionne uniquement lorsque ce périphérique est la seule sortie Bluetooth connectée. Elle ne relancera jamais la musique automatiquement."
-            }
-            chat.add(ChatMessage(false, status))
-            speak(status)
-            return
-        }
-
-        val listGoogleCalendars = normalizedQuestion in setOf(
-            "liste mes agendas", "liste les agendas", "quels sont mes agendas",
-            "affiche mes agendas", "montre mes agendas"
-        )
-        val calendarSelectionPrefixes = listOf(
-            "utilise l agenda ", "choisis l agenda ", "selectionne l agenda ",
-            "utilise le calendrier ", "choisis le calendrier ", "selectionne le calendrier "
-        )
-        val calendarSelectionPrefix = calendarSelectionPrefixes.firstOrNull {
-            normalizedQuestion.startsWith(it)
-        }
-        if (listGoogleCalendars || calendarSelectionPrefix != null) {
-            val requestedCalendar = calendarSelectionPrefix
-                ?.let { normalizedQuestion.removePrefix(it).trim() }
-                .orEmpty()
-            status = SenshinDeviceActions.selectGoogleCalendar(context, requestedCalendar)
-            chat.add(ChatMessage(false, status))
-            speak(status)
             return
         }
 
@@ -1971,6 +1860,19 @@ private fun SenshinScreen(context: Context) {
                 requestCall(number, label)
             }
 
+            command.contains("ouvre mes enregistrements") ||
+                command.contains("ouvre les enregistrements") ||
+                command.contains("affiche mes enregistrements") ||
+                command.contains("montre mes enregistrements") ||
+                command.contains("mes enregistrements") ||
+                command.contains("ouvre le dictaphone") ||
+                command.contains("ouvre l enregistreur vocal") -> {
+                selectedTab = SenshinTab.RECORDINGS
+                status = "Voici tes enregistrements. Tu peux les écouter, les supprimer ou en créer un nouveau directement ici."
+                chat.add(ChatMessage(false, status))
+                speak(status)
+            }
+
             command.contains("lis mes notes") || command.contains("relis mes notes") ||
                 command.contains("lire mes notes") || command.contains("ouvre mes notes") ||
                 command.contains("ouvre les notes") -> {
@@ -2217,17 +2119,6 @@ private fun SenshinScreen(context: Context) {
             }
             override fun onBeginningOfSpeech() {
                 status = "Je t'écoute. Parle naturellement."
-                // This is a second, independent speech-triggered pause path:
-                // Android has confirmed actual speech capture. It is still restricted
-                // to the one approved headset; the car is never targeted.
-                if (SenshinBluetoothProfile.isApprovedHeadsetConnected(context)) {
-                    val sent = SenshinDeviceActions.pauseExternalMediaForVoice(context)
-                    android.util.Log.i(
-                        "SenshinHeadsetVoicePause",
-                        if (sent) "SpeechRecognizer a confirmé la voix ; MEDIA_PAUSE envoyé aux écouteurs autorisés."
-                        else "Voix confirmée, mais la commande média n'a pas été acceptée."
-                    )
-                }
             }
             override fun onRmsChanged(rmsdB: Float) {}
             override fun onBufferReceived(buffer: ByteArray?) {}
@@ -2737,6 +2628,11 @@ private fun SenshinScreen(context: Context) {
                         }
                     }
                 )
+                SenshinTab.RECORDINGS -> SenshinRecordingsPage(
+                    context = context,
+                    modifier = Modifier.padding(innerPadding),
+                    onStatus = { status = it }
+                )
                 SenshinTab.TOOLS -> ToolsPage(
                     context = context,
                     modifier = Modifier.padding(innerPadding),
@@ -2864,7 +2760,7 @@ private fun HomePage(
                         onClick = onStopSpeaking,
                         modifier = Modifier.fillMaxWidth()
                     ) {
-                        Text("PAUSE VOCALE — ARRÊTER LA PAROLE", fontWeight = FontWeight.Bold)
+                        Text("ARRÊTER LA RÉPONSE VOCALE", fontWeight = FontWeight.Bold)
                     }
                 }
             }
@@ -3276,19 +3172,18 @@ private fun ToolsPage(
             }
         }
 
-        val voicePauseHeadsetName = context.getString(R.string.senshin_approved_headset_name).trim()
         Card(
             Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = Color(0xFF141D2A)),
             shape = RoundedCornerShape(20.dp)
         ) {
             Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("MUSIQUE ET ÉCOUTEURS", color = Color.White, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text("COMMANDES MUSICALES", color = Color.White, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
                 Text(
                     if (mediaControlAccessEnabled) {
-                        "Accès aux notifications activé. Senshinia peut identifier les sessions média, contrôler Spotify et reprendre la priorité des boutons d'écouteurs."
+                        "Accès aux notifications activé. Senshinia peut lire l'état du lecteur et transmettre les commandes musicales."
                     } else {
-                        "Accès aux notifications nécessaire pour cibler Spotify et récupérer les boutons d'écouteurs lorsque Spotify prend la priorité. Sans cet accès, seules les commandes média générales sont disponibles."
+                        "L'accès aux notifications permet à Senshinia de lire l'état du lecteur. Les commandes des boutons média restent disponibles séparément."
                     },
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 12.sp
@@ -3297,21 +3192,7 @@ private fun ToolsPage(
                     Text(if (mediaControlAccessEnabled) "Gérer l'accès aux notifications" else "Activer l'accès aux notifications")
                 }
                 Text(
-                    if (voicePauseHeadsetName == "__CONFIGURE_EXACT_HEADSET_NAME__") {
-                        "Pause automatique à configurer avec le nom exact de tes écouteurs. Aucun autre Bluetooth ne sera accepté."
-                    } else {
-                        "Pause vocale uniquement avec « $voicePauseHeadsetName ». Toute sortie Bluetooth différente (voiture, enceinte, autre casque) bloque la fonction."
-                    },
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 12.sp
-                )
-                Text(
-                    "La détection utilise le micro Bluetooth de ces écouteurs si Android l'expose ; sinon elle conserve le micro du téléphone. Senshinia ne force pas le mode appel, pour ne pas dégrader la musique.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 11.sp
-                )
-                Text(
-                    "La notification de veille affiche l'entrée micro réellement utilisée. « écouteurs sport » signifie que le micro des écouteurs est pris en charge ; « micro Android par défaut » signifie qu'HyperOS ne l'a pas exposé.",
+                    "La veille « Senshin » utilise le microphone du téléphone et reste indépendante de la musique et des écouteurs. Aucune pause automatique ne sera envoyée quand une voix est entendue.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 11.sp
                 )

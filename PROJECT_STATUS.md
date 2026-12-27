@@ -1,3 +1,11 @@
+## Senshinia 1.10.2 — modifications source (27 décembre 2026)
+
+- Agenda : compte Google forcé à `casertalino83@gmail.com`, sans sélection vocale multi-comptes. L'agenda du jour utilise le même filtre.
+- Pause automatique par détection de voix, début de parole et après TTS supprimée. Les commandes manuelles de lecture restent indépendantes.
+- Réveil : micro du téléphone exclusivement, pas de réinitialisation de flux par surveillance Bluetooth ; RMS seulement pour diagnostic écran éteint. Test matériel restant.
+- Nouvel onglet Audio intégré pour lister, lire, supprimer et démarrer/arrêter les enregistrements.
+- Version 1.10.2 / versionCode 70. Compilation et tests POCO à effectuer.
+
 ## CI 1.10.1 — compilation preview réussie (27 décembre 2026)
 
 - Commit source compilé : `eb416147fc8b041507b069f2d04a7302a3a8b22a`.
