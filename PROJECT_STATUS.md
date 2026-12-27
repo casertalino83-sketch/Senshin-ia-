@@ -1,3 +1,15 @@
+## Validation CI 1.10.2 — APK preview compilée (27 décembre 2026)
+
+- Commit source : `286789065e2f83ba0a4b24ffe7f591146ead6334`.
+- GitHub Actions #464, run `52070126023` : conclusion build `success`; `assembleDebug` et téléversement d'artefact réussis.
+- Artefact `senshin-ia-preview-debug-apk`, ID `17960446681`, archive `senshinia-1.10.2-preview.zip`.
+- APK extraite : 54 036 774 octets ; SHA-256 `4627d89ff821b660a37cd98bbe4714c1ee6775291eda4505a6957f3899fb3d7b`.
+- Archive ZIP SHA-256 : `97fd5291c1ce07b297aa320f5982cc6786f66cb165d1137f514cffd1b8370038`.
+- Release signée ignorée (secrets privés de signature non configurés).
+- Limite : compilation vérifiée ; réveil écran éteint, insertion agenda et gestion réelle de fichiers restent à essayer sur POCO X7 Pro/HyperOS.
+
+---
+
 ## Correctif compilation 1.10.2 — pause d'urgence seulement (27 décembre 2026)
 
 La méthode `pauseAllActiveMedia` est conservée uniquement pour `EmergencySupport` (urgence réelle ou test physique), afin de ne pas rompre cette sécurité. Elle n'est reliée ni au microphone de veille, ni au speech recognizer, ni à la fin de la voix TTS. La pause automatique quand quelqu'un parle reste supprimée.
