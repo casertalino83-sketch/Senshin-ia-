@@ -3,7 +3,7 @@
 - Branche exclusive : `android-native`. Ne pas modifier `main`.
 - Version de livraison : **1.9.4 / versionCode 62**.
 - Base : parcours agenda conversationnel 1.9.3 déjà intégré sur le HEAD précédent.
-- Dictaphone OEM : MainActivity ouvre toujours l'application d'enregistrement du téléphone via `MediaStore.Audio.Media.RECORD_SOUND_ACTION`. La veille Vosk n'est plus mise en pause au lancement, lorsque le mode réveil est activé.
+- Dictaphone OEM : MainActivity ouvre toujours l'application d'enregistrement du téléphone via `MediaStore.Audio.Media.RECORD_SOUND_ACTION`. La veille Vosk est mise en pause pendant la phrase vocale de confirmation, puis relancée 900 ms après l'ouverture du Dictaphone lorsque le mode réveil est activé.
 - Pendant `recorder_active=true`, Vosk traite localement « Senshin, arrête l'enregistrement » (ou « Senshin », puis « arrête l'enregistrement » dans les 8 secondes) sans ouvrir l'interface de conversation.
 - Arrêt : priorité à l'action `Stop/Arrêter` exposée par la notification du paquet Xiaomi/Android Recorder, via NotificationListenerService. Repli sur le bouton Arrêter visible de l'application via AccessibilityService. Une réponse positive indique que l'action a été envoyée, pas que l'enregistrement a été effectivement finalisé.
 - Démarrage automatique : AccessibilityService tente de cliquer une seule fois sur un contrôle visible et explicitement étiqueté Record/Enregistrer, jusqu'à huit essais espacés, et s'arrête s'il détecte déjà un contrôle Stop. Nécessite le service d'accessibilité Senshinia activé et un contrôle exposé par le Dictaphone.

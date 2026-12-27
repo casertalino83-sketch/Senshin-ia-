@@ -4,7 +4,7 @@
 - Version cible : **1.9.4 / versionCode 62**.
 - Conserver le parcours Google Agenda ajouté en 1.9.3 : dialogue progressif, préavis multiples, validation finale avant écriture.
 - Dictaphone : lancer l'application native par `MediaStore.Audio.Media.RECORD_SOUND_ACTION`, sans basculer vers un autre enregistreur.
-- Pendant `recorder_active=true`, garder la veille Vosk active quand le mode réveil de l'utilisateur est activé. Traiter localement « Senshin, arrête l'enregistrement » (ou le mot Senshin suivi de la commande d'arrêt dans les 8 secondes) afin de ne pas ouvrir MainActivity par-dessus le Dictaphone.
+- Pendant `recorder_active=true`, suspendre la veille Vosk pendant le message de confirmation, ouvrir le Dictaphone, puis relancer la veille 900 ms après l'ouverture si le mode réveil est activé. Traiter localement « Senshin, arrête l'enregistrement » (ou le mot Senshin suivi de la commande d'arrêt dans les 8 secondes) afin de ne pas ouvrir MainActivity par-dessus le Dictaphone.
 - Utiliser d'abord l'action Arrêter de la notification active de l'application Dictaphone via NotificationListenerService, puis tenter le bouton Arrêter exposé par l'arbre d'accessibilité si l'app est au premier plan.
 - Le service d'accessibilité existant tente aussi de cliquer le bouton Record/Enregistrer au démarrage, uniquement si un contrôle accessible est exposé et si aucun bouton Stop n'est détecté.
 - Prérequis : service d'accessibilité Senshinia activé pour l'automatisation des boutons ; Notification Access pour le clic de notification, avec repli d'écran au premier plan.

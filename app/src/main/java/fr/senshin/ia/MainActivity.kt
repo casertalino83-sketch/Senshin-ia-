@@ -827,14 +827,10 @@ private fun SenshinScreen(context: Context) {
             pendingMicrophoneMode = "command"
             context.getSharedPreferences("senshin_local_data", Context.MODE_PRIVATE)
                 .edit().putBoolean("recorder_active", true).apply()
-            // Keep the local wake-word listener alive during the OEM recorder session.
-            // It handles only an explicit "Senshin, stop recording" command and never opens
-            // the normal assistant conversation while the Recorder owns the foreground UI.
-            if (wakeWordEnabled && !microphoneManuallyDisabled && WakeWordModel.isReady(context)) {
-                runCatching { WakeWordService.resume(context) }
-                    .onFailure { android.util.Log.w("SenshinRecorder", "Écoute de commande pendant l'enregistrement indisponible.", it) }
-            }
-            status = "J'ouvre le Dictaphone. Senshin reste à l'écoute de la commande « arrête l'enregistrement »."
+            // Pause the detector while Senshinia speaks, then resume after the OEM Dictaphone
+            // has been launched. This avoids hearing Senshinia's own spoken prompt as a wake word.
+            WakeWordService.pause(context)
+            status = "J'ouvre le Dictaphone et je tente de démarrer l'enregistrement automatiquement. Dis « arrête l'enregistrement » pour l'arrêter."
             chat.add(ChatMessage(false, status))
             speakThen(status) {
                 try {
@@ -854,6 +850,16 @@ private fun SenshinScreen(context: Context) {
                         if (wakeWordEnabled && !microphoneManuallyDisabled) WakeWordService.resume(context)
                     } else {
                         soundRecorderLauncher.launch(launchIntent)
+                        if (wakeWordEnabled && !microphoneManuallyDisabled && WakeWordModel.isReady(context)) {
+                            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
+                                val stillRecording = context.getSharedPreferences("senshin_local_data", Context.MODE_PRIVATE)
+                                    .getBoolean("recorder_active", false)
+                                if (stillRecording) {
+                                    runCatching { WakeWordService.resume(context) }
+                                        .onFailure { android.util.Log.w("SenshinRecorder", "Reprise de l'écoute de commande impossible.", it) }
+                                }
+                            }, 900L)
+                        }
                     }
                 } catch (error: Exception) {
                     context.getSharedPreferences("senshin_local_data", Context.MODE_PRIVATE)

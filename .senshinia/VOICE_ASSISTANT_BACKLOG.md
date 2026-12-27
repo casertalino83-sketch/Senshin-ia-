@@ -1,7 +1,7 @@
 ## Correctif demandé — Dictaphone OEM, auto-démarrage et arrêt vocal (27 décembre 2026)
 
 - Préférence confirmée : utiliser le Dictaphone natif Xiaomi, conserver sa transcription, éviter un deuxième enregistreur séparé.
-- Implémenté dans la source 1.9.4 sur `android-native` : ouverture native via l'action Android officielle ; tentative de cliquer le bouton Record/Enregistrer visible par AccessibilityService ; la veille Vosk reste active si elle était configurée.
+- Implémenté dans la source 1.9.4 sur `android-native` : ouverture native via l'action Android officielle ; tentative de cliquer le bouton Record/Enregistrer visible par AccessibilityService ; la veille Vosk est relancée après l'ouverture du Dictaphone si elle était configurée (elle est suspendue pendant le message vocal pour éviter l'auto-détection de la voix de Senshinia).
 - Commande d'arrêt : « Senshin, arrête l'enregistrement » dans une phrase, ou « Senshin » puis la commande d'arrêt dans les 8 secondes. Le moteur ne doit pas ouvrir la conversation Senshinia pendant l'enregistrement.
 - Arrêt via notification : envoi de l'action Arrêter/Stop du Dictaphone si exposée. Repli : clic sur le bouton Arrêter visible via Accessibilité quand l'application est au premier plan.
 - Aucun intent privé Xiaomi non documenté ni commande faussement annoncée comme terminée. « Action envoyée » ne veut pas dire que le fichier est déjà sauvegardé.

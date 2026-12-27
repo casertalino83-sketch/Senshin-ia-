@@ -2,7 +2,7 @@
 
 - **Version prévue :** 1.9.4 / `versionCode 62`, branche `android-native`.
 - **Agenda :** parcours vocal 1.9.3 conservé : date/heure, titre, plusieurs préavis et confirmation avant écriture Google Agenda.
-- **Dictaphone :** ouverture de l'application native par `RECORD_SOUND_ACTION`; veille Vosk maintenue si le mode réveil est activé.
+- **Dictaphone :** ouverture de l'application native par `RECORD_SOUND_ACTION`; veille Vosk suspendue pendant le TTS puis relancée 900 ms après l'ouverture du Dictaphone si le mode réveil est activé.
 - **Arrêt vocal :** « Senshin, arrête l'enregistrement » ou « Senshin » puis commande d'arrêt dans les 8 secondes. Aucune fenêtre de conversation ne vient recouvrir l'enregistreur.
 - **Action d'arrêt :** envoi de l'action Arrêter de la notification active du Dictaphone ; repli par clic du bouton Arrêter visible via le service d'accessibilité. Un envoi d'action n'est pas une preuve de finalisation du fichier.
 - **Démarrage :** le service d'accessibilité recherche et clique un bouton Record/Enregistrer accessible dans l'application native ; il vérifie d'abord qu'un bouton Stop n'est pas déjà visible. Il arrête ses essais après huit tentatives.
