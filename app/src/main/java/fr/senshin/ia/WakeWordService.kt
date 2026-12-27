@@ -9,8 +9,10 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.PendingIntent
 import android.app.Service
+import android.content.BroadcastReceiver
 import android.content.Context
 import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.media.AudioDeviceCallback
 import android.media.AudioDeviceInfo
@@ -101,7 +103,11 @@ class WakeWordService : Service() {
     }
 
     private data class SpeechCandidate(val text: String, val confidence: Float?)
-    private data class VoiceFrameAnalysis(val speechLike: Boolean, val noiseFloorRms: Double)
+    private data class VoiceFrameAnalysis(
+        val speechLike: Boolean,
+        val noiseFloorRms: Double,
+        val rms: Double
+    )
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val running = AtomicBoolean(false)
@@ -134,8 +140,32 @@ class WakeWordService : Service() {
     @Volatile private var retryDelayMs = 1_000L
     @Volatile private var cachedWakeModel: Model? = null
     @Volatile private var wakeHandoffPending = false
+    @Volatile private var screenIsOff = false
+    @Volatile private var lastScreenAudioDiagnosticAt = 0L
     private val routeRestartRequested = AtomicBoolean(false)
     private var worker: Thread? = null
+
+    /**
+     * HyperOS may rebuild or suspend the audio input route when the display locks.
+     * Restart the active AudioRecord at both screen transitions while keeping the
+     * microphone foreground service and partial CPU wake lock alive.
+     */
+    private val screenStateReceiver = object : BroadcastReceiver() {
+        override fun onReceive(context: Context?, intent: Intent?) {
+            when (intent?.action) {
+                Intent.ACTION_SCREEN_OFF -> {
+                    screenIsOff = true
+                    updateNotification("Écran éteint • réinitialisation du microphone de veille…")
+                    requestInputRouteRefresh("écran verrouillé")
+                }
+                Intent.ACTION_SCREEN_ON -> {
+                    screenIsOff = false
+                    updateNotification("Écran allumé • vérification du microphone de veille…")
+                    requestInputRouteRefresh("écran rallumé")
+                }
+            }
+        }
+    }
 
     private val wakeHandoffTimeout = Runnable {
         if (!wakeHandoffPending || serviceDestroyed) return@Runnable
@@ -198,6 +228,21 @@ class WakeWordService : Service() {
                 ?.registerAudioDeviceCallback(audioDeviceCallback, mainHandler)
         } catch (error: Exception) {
             Log.w("SenshinBluetoothVoice", "Surveillance des entrées Bluetooth indisponible.", error)
+        }
+        try {
+            ContextCompat.registerReceiver(
+                this,
+                screenStateReceiver,
+                IntentFilter().apply {
+                    addAction(Intent.ACTION_SCREEN_OFF)
+                    addAction(Intent.ACTION_SCREEN_ON)
+                },
+                ContextCompat.RECEIVER_NOT_EXPORTED
+            )
+            screenIsOff = !getSystemService(PowerManager::class.java).isInteractive
+            Log.i("SenshiniaWake", "Surveillance écran verrouillé installée ; écran éteint=" + screenIsOff + ".")
+        } catch (error: Exception) {
+            Log.w("SenshiniaWake", "Surveillance des transitions écran indisponible.", error)
         }
     }
 
@@ -434,6 +479,16 @@ class WakeWordService : Service() {
                 // caused ordinary speech to be ignored whenever the decoder returned no words.
                 val voiceFrame = analyzeVoiceFrame(buffer, count, noiseFloorRms)
                 noiseFloorRms = voiceFrame.noiseFloorRms
+                if (screenIsOff) {
+                    val nowElapsed = android.os.SystemClock.elapsedRealtime()
+                    if (nowElapsed - lastScreenAudioDiagnosticAt >= 10_000L) {
+                        lastScreenAudioDiagnosticAt = nowElapsed
+                        updateNotification(
+                            "Écran éteint • micro actif • signal audio " +
+                                voiceFrame.rms.toInt() + " • dis « Senshin »."
+                        )
+                    }
+                }
                 if (voiceFrame.speechLike) {
                     speechFrameStreak = (speechFrameStreak + 1).coerceAtMost(8)
                     speechSilenceFrames = 0
@@ -445,7 +500,7 @@ class WakeWordService : Service() {
                     speechFrameStreak = 0
                     voicePauseTriggered = false
                 }
-                if (!voicePauseTriggered && speechFrameStreak >= 3) {
+                if (!voicePauseTriggered && speechFrameStreak >= 2) {
                     voicePauseTriggered = true
                     pauseMusicForDetectedVoice()
                 }
@@ -611,7 +666,7 @@ class WakeWordService : Service() {
         currentNoiseFloorRms: Double
     ): VoiceFrameAnalysis {
         val sampleCount = count / 2
-        if (sampleCount < 80) return VoiceFrameAnalysis(false, currentNoiseFloorRms)
+        if (sampleCount < 80) return VoiceFrameAnalysis(false, currentNoiseFloorRms, 0.0)
 
         var sumSquares = 0.0
         var zeroCrossings = 0
@@ -632,13 +687,13 @@ class WakeWordService : Service() {
         // microphone levels produced by some HyperOS audio routes. Vosk still
         // confirms the wake phrase separately; this detector only needs to catch
         // ordinary nearby speech while the approved earbuds are the active output.
-        val threshold = maxOf(VOICE_FRAME_MIN_RMS, currentNoiseFloorRms * 1.30)
+        val threshold = maxOf(40.0, currentNoiseFloorRms * 1.12)
         val speechLike = rms >= threshold &&
-            zeroCrossingRate in 0.002..0.48 &&
+            zeroCrossingRate in 0.002..0.49 &&
             rms < 18_000.0
         val nextNoiseFloor = if (speechLike) currentNoiseFloorRms
-        else (currentNoiseFloorRms * 0.96 + rms * 0.04).coerceIn(35.0, 4_000.0)
-        return VoiceFrameAnalysis(speechLike, nextNoiseFloor)
+        else (currentNoiseFloorRms * 0.96 + rms * 0.04).coerceIn(25.0, 2_500.0)
+        return VoiceFrameAnalysis(speechLike, nextNoiseFloor, rms)
     }
 
     private fun pauseMusicForDetectedVoice() {
@@ -1024,6 +1079,7 @@ class WakeWordService : Service() {
             getSystemService(android.media.AudioManager::class.java)
                 ?.unregisterAudioDeviceCallback(audioDeviceCallback)
         } catch (_: Exception) { }
+        try { unregisterReceiver(screenStateReceiver) } catch (_: Exception) { }
         try {
             worker?.join(1_000L)
         } catch (_: InterruptedException) {

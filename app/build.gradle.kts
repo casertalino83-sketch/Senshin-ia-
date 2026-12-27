@@ -10,8 +10,8 @@ android {
         applicationId = "fr.senshin.ia"
         minSdk = 26
         targetSdk = 35
-        versionCode = 67
-        versionName = "1.9.9"
+        versionCode = 68
+        versionName = "1.10.0"
         manifestPlaceholders["appLabel"] = "Senshinia"
     }
     signingConfigs {

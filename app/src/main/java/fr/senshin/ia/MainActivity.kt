@@ -231,6 +231,9 @@ class MainActivity : ComponentActivity() {
             // This confirms activity delivery only. The request remains pending until
             // SpeechRecognizer.onReadyForSpeech confirms the conversation microphone.
             SenshinVoiceInteractionService.acknowledgeWakeActivityLaunched(this, wakeRequestId)
+            // Confirm Activity delivery before dismissing the system-owned assistant
+            // session. Never tear down the launch layer on an arbitrary short timer.
+            SenshinVoiceInteractionSessionService.dismissAfterActivityLaunched()
             incoming.removeExtra(EXTRA_WAKE_REQUEST_ID)
             if (lastHandledWakeRequestId == wakeRequestId) {
                 incoming.removeExtra(EXTRA_START_VOICE)
@@ -609,7 +612,11 @@ private fun SenshinScreen(context: Context) {
 
     val soundRecorderLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
         context.getSharedPreferences("senshin_local_data", Context.MODE_PRIVATE)
-            .edit().putBoolean("recorder_active", false).apply()
+            .edit()
+            .putBoolean("recorder_active", false)
+            .remove("recorder_package")
+            .remove("recorder_start_state")
+            .apply()
         val recordingUri = result.data?.data
         status = when {
             result.resultCode == Activity.RESULT_OK && recordingUri != null ->
@@ -898,23 +905,40 @@ private fun SenshinScreen(context: Context) {
             speakThen(status) {
                 try {
                     val recordIntent = Intent(MediaStore.Audio.Media.RECORD_SOUND_ACTION)
-                    val launchIntent = if (recordIntent.resolveActivity(context.packageManager) != null) {
-                        recordIntent
+                    val resolvedRecorder = recordIntent.resolveActivity(context.packageManager)
+                    val launchIntent = if (resolvedRecorder != null) {
+                        recordIntent.setComponent(resolvedRecorder)
                     } else {
                         context.packageManager.getLaunchIntentForPackage("com.android.soundrecorder")
                             ?: context.packageManager.getLaunchIntentForPackage("com.miui.soundrecorder")
                     }
                     if (launchIntent == null) {
                         context.getSharedPreferences("senshin_local_data", Context.MODE_PRIVATE)
-                            .edit().putBoolean("recorder_active", false).apply()
+                            .edit()
+                            .putBoolean("recorder_active", false)
+                            .remove("recorder_package")
+                            .remove("recorder_start_state")
+                            .apply()
                         status = "Je ne trouve pas le dictaphone Xiaomi sur ce téléphone. Installe ou active l'application Enregistreur."
                         chat.add(ChatMessage(false, status))
                         speak(status)
                         if (wakeWordEnabled && !microphoneManuallyDisabled) WakeWordService.resume(context)
                     } else {
+                        val recorderPackage = launchIntent.component?.packageName
+                            ?: launchIntent.resolveActivity(context.packageManager)?.packageName
+                        context.getSharedPreferences("senshin_local_data", Context.MODE_PRIVATE)
+                            .edit()
+                            .putBoolean("recorder_active", true)
+                            .putString("recorder_package", recorderPackage.orEmpty())
+                            .putString("recorder_start_state", "WAITING_FOR_RECORD_BUTTON")
+                            .apply()
+                        android.util.Log.i(
+                            "SenshinRecorder",
+                            "Dictaphone lancé via " + (launchIntent.action ?: "launcher") +
+                                " ; paquet=" + (recorderPackage ?: "inconnu") + "."
+                        )
                         soundRecorderLauncher.launch(launchIntent)
-                        // Keep Senshin's microphone fully released while the OEM Dictaphone records.
-                        // WakeWordService is restarted only after the recorder Activity returns.
+                        // Keep the Vosk microphone released for the entire OEM recording session.
                     }
                 } catch (error: Exception) {
                     context.getSharedPreferences("senshin_local_data", Context.MODE_PRIVATE)

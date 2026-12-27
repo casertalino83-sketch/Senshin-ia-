@@ -1,8 +1,13 @@
-# Reprise immédiate — livraison 1.9.9 (27 décembre 2026)
+# Reprise immédiate — livraison 1.10.0 (27 décembre 2026)
 
 - Branche exclusive : `android-native`. Le `main` doit rester inchangé.
-- Version cible : **1.9.9 / versionCode 67**.
+- Version cible : **1.10.0 / versionCode 68**.
 - Dernier lot : pause vocale via analyse PCM locale, micro Bluetooth des écouteurs si Android le rend disponible, commandes MEDIA_PAUSE explicites, mot de réveil partiel accéléré.
+- Lot 1.10.0 : filtre aux calendriers Google synchronisés, compte Google nommé, synchronisation demandée et présence de l'occurrence vérifiée via `Instances`.
+- Dictaphone Xiaomi : paquet résolu dynamiquement ; bouton Record recherché par libellé et identifiant de ressource, y compris vues non importantes ; 12 tentatives et notification d'appui manuel si aucun contrôle n'est accessible. Micro Vosk libéré jusqu'à la fermeture.
+- Réveil : la session Assistant reste active jusqu'à l'accusé de réception de MainActivity ; watchdog de 6 s. Événements écran ON/OFF surveillés et AudioRecord recréé ; la notification indique le RMS capté écran éteint.
+- Pause : route audio Bluetooth exacte et appareil appairé unique utilisés comme repli seulement si HyperOS ne fournit pas les profils A2DP/HEADSET ; VAD PCM abaissé.
+
 - Correctif 1.9.9 : agenda Google sélectionne d'abord un calendrier synchronisé et relit l'événement créé avant d'annoncer le succès.
 - Dictaphone : suppression du redémarrage de Vosk après 900 ms ; le micro Senshinia reste arrêté pendant l'enregistrement Xiaomi. Reprise seulement après retour du Dictaphone et TTS de confirmation.
 - Double appui écouteurs pendant Dictaphone : demande Arrêter via la notification ou bouton visible, sans créer une seconde session micro.

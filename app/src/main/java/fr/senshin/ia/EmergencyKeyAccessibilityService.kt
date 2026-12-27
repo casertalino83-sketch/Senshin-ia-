@@ -74,7 +74,10 @@ class EmergencyKeyAccessibilityService : AccessibilityService() {
         super.onServiceConnected()
         activeInstance = this
         serviceInfo = serviceInfo.apply {
-            flags = flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
+            flags = flags or
+                android.accessibilityservice.AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS or
+                android.accessibilityservice.AccessibilityServiceInfo.FLAG_INCLUDE_NOT_IMPORTANT_VIEWS or
+                android.accessibilityservice.AccessibilityServiceInfo.FLAG_REPORT_VIEW_IDS
         }
         EmergencySupport.recordHeadsetEvent(
             this,
@@ -128,11 +131,17 @@ class EmergencyKeyAccessibilityService : AccessibilityService() {
             return
         }
         val packageName = event.packageName?.toString() ?: return
-        if (packageName !in recorderPackages) return
+        val expectedPackage = getSharedPreferences("senshin_local_data", MODE_PRIVATE)
+            .getString("recorder_package", "").orEmpty()
+        if (expectedPackage.isNotBlank()) {
+            if (packageName != expectedPackage) return
+        } else if (packageName !in recorderPackages) {
+            return
+        }
         if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
             event.eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
         ) return
-        if (recorderStartAttempted || recorderStartAttempts >= 8 ||
+        if (recorderStartAttempted || recorderStartAttempts >= 12 ||
             pendingRecorderStart != null
         ) return
 
@@ -153,47 +162,63 @@ class EmergencyKeyAccessibilityService : AccessibilityService() {
             resetRecorderAutomation()
             return
         }
+        recorderStartAttempts++
+        lastRecorderStartAttemptAt = SystemClock.elapsedRealtime()
         val root = rootInActiveWindow ?: run {
             scheduleRecorderRetry()
             return
         }
 
-        // If a Stop control is already visible, the recorder has started; do not tap again.
-        if (findNode(root, 0) { node ->
-                val label = nodeLabel(node)
-                node.isVisibleToUser && isStopLabel(label) &&
-                    (node.isClickable || node.className?.toString()?.endsWith("Button") == true)
-            } != null
-        ) {
+        // If a Stop/Pause control is already visible, the recorder has started; do not tap again.
+        val recordingControl = findNode(root, 0) { node ->
+            node.isVisibleToUser && isRecordingControl(node)
+        }
+        if (recordingControl != null) {
             recorderStartAttempted = true
-            Log.i(TAG, "Recorder already exposes a Stop control; auto-start skipped.")
+            getSharedPreferences("senshin_local_data", MODE_PRIVATE)
+                .edit().putString("recorder_start_state", "RECORDING_CONTROL_VISIBLE").apply()
+            updateRecorderStatus("Le Dictaphone expose son contrôle Pause/Arrêter. L'enregistrement semble démarré.")
+            Log.i(TAG, "Recorder exposes a Pause/Stop control; auto-start confirmed.")
             return
         }
 
         val startNode = findNode(root, 0) { node ->
-            val label = nodeLabel(node)
-            node.isVisibleToUser &&
-                (node.isClickable || node.className?.toString()?.endsWith("Button") == true) &&
-                isStartLabel(label)
+            node.isVisibleToUser && isStartControl(node)
         }
-        recorderStartAttempts++
-        lastRecorderStartAttemptAt = SystemClock.elapsedRealtime()
         if (startNode != null && clickNodeOrClickableParent(startNode)) {
             recorderStartAttempted = true
-            Log.i(TAG, "Visible Recorder Start button clicked through accessibility.")
+            getSharedPreferences("senshin_local_data", MODE_PRIVATE)
+                .edit().putString("recorder_start_state", "RECORD_BUTTON_CLICK_SENT").apply()
+            updateRecorderStatus("Senshinia a appuyé sur le bouton Enregistrer du Dictaphone. Vérifie que le compteur avance.")
+            Log.i(
+                TAG,
+                "Recorder Start control clicked through accessibility; id=" +
+                    (startNode.viewIdResourceName ?: "sans identifiant") +
+                    " ; label=" + nodeLabel(startNode) + "."
+            )
             return
         }
         scheduleRecorderRetry()
     }
 
     private fun scheduleRecorderRetry() {
-        if (recorderStartAttempts >= 8 || pendingRecorderStart != null) return
+        if (recorderStartAttempts >= 12 || pendingRecorderStart != null) {
+            if (recorderStartAttempts >= 12) {
+                getSharedPreferences("senshin_local_data", MODE_PRIVATE)
+                    .edit().putString("recorder_start_state", "MANUAL_ACTION_REQUIRED").apply()
+                updateRecorderStatus(
+                    "Le Dictaphone est ouvert mais son bouton Enregistrer n'est pas accessible. Appuie une fois sur le bouton rouge."
+                )
+                Log.w(TAG, "Recorder start control not exposed after twelve accessibility attempts.")
+            }
+            return
+        }
         val retry = Runnable {
             pendingRecorderStart = null
             attemptRecorderAutoStart()
         }
         pendingRecorderStart = retry
-        handler.postDelayed(retry, 650L)
+        handler.postDelayed(retry, 700L)
     }
 
     private fun clickVisibleRecorderStop(): Boolean {
@@ -235,14 +260,21 @@ class EmergencyKeyAccessibilityService : AccessibilityService() {
             .replace(Regex("\\s+"), " ")
     }
 
+    private fun resourceLabel(node: AccessibilityNodeInfo): String =
+        (node.viewIdResourceName ?: "").lowercase(java.util.Locale.ROOT)
+
     private fun isStartLabel(label: String): Boolean =
         label == "record" ||
             label == "enregistrer" ||
+            label == "start" ||
+            label == "demarrer" ||
             label == "start recording" ||
             label == "start record" ||
             label == "demarrer l enregistrement" ||
             label == "commencer l enregistrement" ||
-            label.contains("start recording")
+            label == "nouvel enregistrement" ||
+            label.contains("start recording") ||
+            label.contains("enregistrer")
 
     private fun isStopLabel(label: String): Boolean =
         label == "stop" ||
@@ -252,11 +284,66 @@ class EmergencyKeyAccessibilityService : AccessibilityService() {
             label == "arreter l enregistrement" ||
             label.contains("stop recording")
 
+    private fun isRecordingControl(node: AccessibilityNodeInfo): Boolean {
+        val label = nodeLabel(node)
+        val id = resourceLabel(node)
+        return isStopLabel(label) ||
+            label == "pause" ||
+            label == "mettre en pause" ||
+            id.contains("pause") ||
+            id.contains("stop_record") ||
+            id.contains("stoprecord")
+    }
+
+    private fun isStartControl(node: AccessibilityNodeInfo): Boolean {
+        val label = nodeLabel(node)
+        val id = resourceLabel(node)
+        val clickable = node.isClickable || node.isFocusable ||
+            node.actionList.any { it.id == AccessibilityNodeInfo.ACTION_CLICK }
+        if (!clickable) return false
+        if (isRecordingControl(node)) return false
+        val recordId = id.contains("record") || id.contains("recorder") ||
+            id.contains("recording") || id.contains("btn_rec")
+        return isStartLabel(label) || recordId
+    }
+
+    private fun updateRecorderStatus(message: String) {
+        try {
+            val channelId = "senshin_recorder_automation"
+            val manager = getSystemService(android.app.NotificationManager::class.java)
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                manager.createNotificationChannel(
+                    android.app.NotificationChannel(
+                        channelId,
+                        "Démarrage du Dictaphone",
+                        android.app.NotificationManager.IMPORTANCE_LOW
+                    )
+                )
+            }
+            val notification = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                android.app.Notification.Builder(this, channelId)
+            } else {
+                @Suppress("DEPRECATION")
+                android.app.Notification.Builder(this)
+            }
+                .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+                .setContentTitle("Senshinia — Dictaphone")
+                .setContentText(message.take(180))
+                .setAutoCancel(true)
+                .build()
+            manager.notify(2736, notification)
+        } catch (error: Exception) {
+            Log.w(TAG, "Impossible d'afficher l'état du démarrage Dictaphone.", error)
+        }
+    }
+
     private fun clickNodeOrClickableParent(node: AccessibilityNodeInfo): Boolean {
         var candidate: AccessibilityNodeInfo? = node
         repeat(5) {
             val current = candidate ?: return false
-            if (current.isClickable && current.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+            if ((current.isClickable || current.isFocusable) &&
+                current.performAction(AccessibilityNodeInfo.ACTION_CLICK)
+            ) {
                 return true
             }
             candidate = current.parent

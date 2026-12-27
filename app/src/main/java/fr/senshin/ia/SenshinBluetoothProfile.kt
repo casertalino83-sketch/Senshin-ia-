@@ -219,6 +219,59 @@ internal object SenshinBluetoothProfile {
      * Bluetooth profile, and its Android paired-device alias must exactly match
      * "écouteurs sport". A connected car or second headset makes the check fail.
      */
+    /**
+     * HyperOS sometimes exposes the selected Bluetooth audio route to AudioManager
+     * but does not deliver a BluetoothProfile proxy callback to third-party apps.
+     * Permit a fallback only when there is exactly one BT audio output, its exposed
+     * route name is the exact configured alias, and exactly one paired device has
+     * that alias. A car or a generically named route never passes this fallback.
+     */
+    private fun isApprovedByExactUniqueAudioRoute(
+        context: Context,
+        expectedName: String,
+        outputs: List<String>,
+        prefs: android.content.SharedPreferences
+    ): Boolean {
+        if (outputs.size != 1 || norm(outputs.single()) != norm(expectedName)) return false
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+            ContextCompat.checkSelfPermission(
+                context,
+                Manifest.permission.BLUETOOTH_CONNECT
+            ) != PackageManager.PERMISSION_GRANTED
+        ) return false
+
+        val adapter = try {
+            context.getSystemService(BluetoothManager::class.java)?.adapter
+        } catch (_: SecurityException) {
+            null
+        } ?: return false
+        val matching = try {
+            adapter.bondedDevices.filter { device ->
+                try { norm(localName(device)) == norm(expectedName) }
+                catch (_: SecurityException) { false }
+            }
+        } catch (error: Exception) {
+            android.util.Log.w("SenshinBluetooth", "Liste des écouteurs appairés indisponible.", error)
+            return false
+        }
+        if (matching.size != 1) return false
+        val fingerprint = fingerprintForAddress(matching.single().address) ?: return false
+        val savedName = prefs.getString(KEY_NAME, "").orEmpty()
+        val savedFingerprint = prefs.getString(KEY_ADDRESS_SHA256, "").orEmpty()
+        if (savedFingerprint.isBlank() || norm(savedName) != norm(expectedName)) {
+            prefs.edit()
+                .putString(KEY_NAME, expectedName)
+                .putString(KEY_ADDRESS_SHA256, fingerprint)
+                .apply()
+            android.util.Log.i(
+                "SenshinBluetooth",
+                "Écouteurs confirmés via route audio et appairage uniques : " + expectedName + "."
+            )
+            return true
+        }
+        return fingerprint == savedFingerprint
+    }
+
     fun isApprovedHeadsetConnected(context: Context): Boolean {
         if (!isConfiguredNameReady(context)) return false
         migrateVoicePausePolicy(context)
@@ -236,7 +289,19 @@ internal object SenshinBluetoothProfile {
             return false
         }
 
-        val activeDevices = activeProfileDevices(context) ?: return false
+        val activeDevices = activeProfileDevices(context)
+        if (activeDevices == null || activeDevices.isEmpty()) {
+            val fallbackApproved = isApprovedByExactUniqueAudioRoute(
+                context, expectedName, outputs, prefs
+            )
+            if (!fallbackApproved) {
+                android.util.Log.d(
+                    "SenshinBluetooth",
+                    "Pause refusée : profils Bluetooth non exposés et route audio non suffisamment identifiée ; sorties=" + outputs + "."
+                )
+            }
+            return fallbackApproved
+        }
         if (activeDevices.size != 1) {
             android.util.Log.d(
                 "SenshinBluetooth",

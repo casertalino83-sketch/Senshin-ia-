@@ -581,6 +581,7 @@ object SenshinDeviceActions {
         data class CalendarTarget(
             val id: Long,
             val name: String,
+            val accountName: String,
             val accountType: String,
             val primary: Boolean,
             val syncEnabled: Boolean,
@@ -601,6 +602,7 @@ object SenshinDeviceActions {
             val projection = arrayOf(
                 CalendarContract.Calendars._ID,
                 CalendarContract.Calendars.CALENDAR_DISPLAY_NAME,
+                CalendarContract.Calendars.ACCOUNT_NAME,
                 CalendarContract.Calendars.ACCOUNT_TYPE,
                 CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL,
                 CalendarContract.Calendars.VISIBLE,
@@ -619,6 +621,7 @@ object SenshinDeviceActions {
             )?.use { cursor ->
                 val idColumn = cursor.getColumnIndexOrThrow(CalendarContract.Calendars._ID)
                 val nameColumn = cursor.getColumnIndexOrThrow(CalendarContract.Calendars.CALENDAR_DISPLAY_NAME)
+                val accountNameColumn = cursor.getColumnIndexOrThrow(CalendarContract.Calendars.ACCOUNT_NAME)
                 val accountTypeColumn = cursor.getColumnIndexOrThrow(CalendarContract.Calendars.ACCOUNT_TYPE)
                 val accessColumn = cursor.getColumnIndexOrThrow(CalendarContract.Calendars.CALENDAR_ACCESS_LEVEL)
                 val visibleColumn = cursor.getColumnIndexOrThrow(CalendarContract.Calendars.VISIBLE)
@@ -633,6 +636,16 @@ object SenshinDeviceActions {
                         access < CalendarContract.Calendars.CAL_ACCESS_CONTRIBUTOR ||
                         cursor.getInt(visibleColumn) == 0
                     ) continue
+                    val syncEnabled = syncColumn < 0 || cursor.getInt(syncColumn) != 0
+                    if (!syncEnabled) {
+                        android.util.Log.d(
+                            "SenshinCalendar",
+                            "Calendrier Google ignoré car sa synchronisation est désactivée : " +
+                                cursor.getString(nameColumn).orEmpty() + " / " +
+                                cursor.getString(accountNameColumn).orEmpty() + "."
+                        )
+                        continue
+                    }
                     val methods = cursor.getString(methodsColumn).orEmpty()
                         .split(',')
                         .mapNotNull { it.trim().toIntOrNull() }
@@ -640,9 +653,10 @@ object SenshinDeviceActions {
                     candidates += CalendarTarget(
                         id = cursor.getLong(idColumn),
                         name = cursor.getString(nameColumn).orEmpty().ifBlank { "agenda Google" },
+                        accountName = cursor.getString(accountNameColumn).orEmpty(),
                         accountType = accountType,
                         primary = cursor.getInt(primaryColumn) != 0,
-                        syncEnabled = syncColumn < 0 || cursor.getInt(syncColumn) != 0,
+                        syncEnabled = syncEnabled,
                         maxReminders = cursor.getInt(maxColumn).coerceAtLeast(0),
                         allowedReminderMethods = methods
                     )
@@ -652,6 +666,7 @@ object SenshinDeviceActions {
             val calendar = candidates.sortedWith(
                 compareByDescending<CalendarTarget> { it.syncEnabled }
                     .thenByDescending { it.primary }
+                    .thenBy { it.accountName.lowercase(Locale.ROOT) }
             ).firstOrNull()
                 ?: return "Aucun calendrier Google visible et modifiable n'est disponible. Je n'ai rien enregistré dans un calendrier local. Ajoute ou synchronise ton compte Google dans Google Agenda, puis réessaie."
 
@@ -674,6 +689,9 @@ object SenshinDeviceActions {
                 put(CalendarContract.Events.DTEND, draft.endMillis)
                 put(CalendarContract.Events.EVENT_TIMEZONE, ZoneId.systemDefault().id)
                 put(CalendarContract.Events.EVENT_END_TIMEZONE, ZoneId.systemDefault().id)
+                put(CalendarContract.Events.ALL_DAY, 0)
+                put(CalendarContract.Events.STATUS, CalendarContract.Events.STATUS_CONFIRMED)
+                put(CalendarContract.Events.AVAILABILITY, CalendarContract.Events.AVAILABILITY_BUSY)
                 put(CalendarContract.Events.HAS_ALARM, if (remindersToInsert.isNotEmpty()) 1 else 0)
             }
             val eventUri = context.contentResolver.insert(CalendarContract.Events.CONTENT_URI, eventValues)
@@ -714,9 +732,78 @@ object SenshinDeviceActions {
             }
             android.util.Log.i(
                 "SenshinCalendar",
-                "Événement relu et vérifié : id=" + eventId + ", calendrier=" + calendar.id +
+                "Événement relu et vérifié : id=" + eventId +
+                    ", calendrier=" + calendar.name + " (" + calendar.id + ")" +
+                    ", compte Google=" + calendar.accountName +
                     ", synchronisation=" + calendar.syncEnabled + "."
             )
+            // Ask Android's Google calendar sync adapter to upload the new local row.
+            if (calendar.accountName.isNotBlank()) {
+                try {
+                    android.content.ContentResolver.requestSync(
+                        android.accounts.Account(calendar.accountName, calendar.accountType),
+                        CalendarContract.AUTHORITY,
+                        android.os.Bundle().apply {
+                            putBoolean(android.content.ContentResolver.SYNC_EXTRAS_MANUAL, true)
+                            putBoolean(android.content.ContentResolver.SYNC_EXTRAS_EXPEDITED, true)
+                        }
+                    )
+                    android.util.Log.i("SenshinCalendar", "Synchronisation demandée au compte Google " + calendar.accountName + ".")
+                } catch (error: Exception) {
+                    android.util.Log.w("SenshinCalendar", "Demande de synchronisation Google refusée.", error)
+                }
+            } else {
+                android.util.Log.w(
+                    "SenshinCalendar",
+                    "Le calendrier Google retourné ne contient pas de nom de compte ; synchronisation automatique ignorée."
+                )
+            }
+
+            // CalendarContract.Events confirms storage; Instances is the same
+            // expanded view used by day/week calendar screens. Check the occurrence.
+            fun hasExpandedInstance(): Boolean {
+                val rangeStart = draft.startMillis - 60_000L
+                val rangeEnd = draft.endMillis + 60_000L
+                val instancesUri = CalendarContract.Instances.CONTENT_URI.buildUpon()
+                    .appendPath(rangeStart.toString())
+                    .appendPath(rangeEnd.toString())
+                    .build()
+                return context.contentResolver.query(
+                    instancesUri,
+                    arrayOf(
+                        CalendarContract.Instances.EVENT_ID,
+                        CalendarContract.Instances.CALENDAR_ID,
+                        CalendarContract.Instances.BEGIN
+                    ),
+                    CalendarContract.Instances.EVENT_ID + "=? AND " +
+                        CalendarContract.Instances.CALENDAR_ID + "=?",
+                    arrayOf(eventId.toString(), calendar.id.toString()),
+                    null
+                )?.use { cursor -> cursor.moveToFirst() } ?: false
+            }
+
+            var appearsInInstances = try { hasExpandedInstance() }
+                catch (error: Exception) {
+                    android.util.Log.w("SenshinCalendar", "Vérification de la vue Instances impossible.", error)
+                    false
+                }
+            if (!appearsInInstances) {
+                try { Thread.sleep(250L) } catch (_: InterruptedException) {
+                    Thread.currentThread().interrupt()
+                }
+                appearsInInstances = try { hasExpandedInstance() }
+                    catch (error: Exception) {
+                        android.util.Log.w("SenshinCalendar", "Seconde vérification Instances impossible.", error)
+                        false
+                    }
+            }
+            if (!appearsInInstances) {
+                android.util.Log.w(
+                    "SenshinCalendar",
+                    "L'événement existe dans Events mais aucune occurrence n'est renvoyée par Instances ; calendrier=" +
+                        calendar.id + ", compte=" + calendar.accountName + "."
+                )
+            }
 
             val insertedReminders = mutableListOf<Int>()
             remindersToInsert.forEach { minutes ->
@@ -795,7 +882,9 @@ object SenshinDeviceActions {
             } else {
                 summaryParts += "Certains préavis n'ont pas pu être programmés."
             }
-            "Rendez-vous « " + draft.title + " » vérifié dans " + calendar.name +
+            "Rendez-vous « " + draft.title + " » " +
+                (if (appearsInInstances) "vérifié et visible" else "enregistré mais pas encore visible dans la vue agenda") +
+                " dans " + calendar.name + " du compte Google " + calendar.accountName +
                 " (identifiant " + eventId + "), le " + dateLabel + ". " + summaryParts.joinToString(" ")
         } catch (error: SecurityException) {
             android.util.Log.e("SenshinCalendar", "Accès au calendrier refusé.", error)
