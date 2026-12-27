@@ -1,3 +1,15 @@
+## Dictaphone Xiaomi — démarrage et arrêt vocal (27 décembre 2026)
+
+- Objectif utilisateur : rester sur l'application Dictaphone du téléphone pour conserver sa transcription, démarrer directement la capture quand les contrôles d'accessibilité le permettent, et pouvoir dire « Senshin, arrête l'enregistrement ».
+- `MainActivity.kt` : n'arrête plus la veille vocale au lancement du Dictaphone ; elle garde le drapeau de session d'enregistrement et ouvre l'application native.
+- `WakeWordService.kt` : pendant une session Dictaphone, le mot Senshin et la commande d'arrêt sont traités localement. Un second énoncé de commande d'arrêt est accepté dans une fenêtre de 8 secondes après le mot de réveil. Aucun démarrage de conversation ne vient voler le premier plan.
+- `SenshinMediaNotificationListener.kt` : repère l'action Arrêter/Stop dans la notification active des paquets Recorder Xiaomi/Android et envoie son PendingIntent.
+- `EmergencyKeyAccessibilityService.kt` + XML : accès à l'arbre d'interface limité au service d'accessibilité déjà existant ; tentative bornée d'appui sur Record/Enregistrer au démarrage et possibilité de cliquer Stop si le Dictaphone est au premier plan. La tentative de démarrage s'interrompt si Stop est déjà visible.
+- Confidentialité : les phrases entendues pendant l'enregistrement ne sont pas écrites dans les notifications persistantes du service Vosk.
+- Limites : les labels/contrôles sont dépendants de la version de Dictaphone et de sa traduction. Le micro simultané Vosk/Dictaphone dépend de l'arbitrage de capture HyperOS. Aucun résultat matériel n'est anticipé.
+- Version cible : 1.9.4 / versionCode 62. Compilation et tests POCO X7 Pro à effectuer.
+- `main` non modifiée.
+
 # Senshinia — journal détaillé des développements
 
 ## Durcissement de l'identification des écouteurs — 26 décembre 2026

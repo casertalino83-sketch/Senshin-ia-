@@ -827,8 +827,14 @@ private fun SenshinScreen(context: Context) {
             pendingMicrophoneMode = "command"
             context.getSharedPreferences("senshin_local_data", Context.MODE_PRIVATE)
                 .edit().putBoolean("recorder_active", true).apply()
-            WakeWordService.pause(context)
-            status = "J'ouvre le dictaphone Android. Si l'enregistrement ne démarre pas automatiquement, appuie sur le bouton rouge dans le dictaphone."
+            // Keep the local wake-word listener alive during the OEM recorder session.
+            // It handles only an explicit "Senshin, stop recording" command and never opens
+            // the normal assistant conversation while the Recorder owns the foreground UI.
+            if (wakeWordEnabled && !microphoneManuallyDisabled && WakeWordModel.isReady(context)) {
+                runCatching { WakeWordService.resume(context) }
+                    .onFailure { android.util.Log.w("SenshinRecorder", "Écoute de commande pendant l'enregistrement indisponible.", it) }
+            }
+            status = "J'ouvre le Dictaphone. Senshin reste à l'écoute de la commande « arrête l'enregistrement »."
             chat.add(ChatMessage(false, status))
             speakThen(status) {
                 try {

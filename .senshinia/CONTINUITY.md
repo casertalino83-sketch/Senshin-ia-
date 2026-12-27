@@ -1,3 +1,18 @@
+## Reprise immédiate — Dictaphone et commande vocale d'arrêt (27 décembre 2026)
+
+- Branche exclusive : `android-native`. Ne pas modifier `main`.
+- Version de livraison : **1.9.4 / versionCode 62**.
+- Base : parcours agenda conversationnel 1.9.3 déjà intégré sur le HEAD précédent.
+- Dictaphone OEM : MainActivity ouvre toujours l'application d'enregistrement du téléphone via `MediaStore.Audio.Media.RECORD_SOUND_ACTION`. La veille Vosk n'est plus mise en pause au lancement, lorsque le mode réveil est activé.
+- Pendant `recorder_active=true`, Vosk traite localement « Senshin, arrête l'enregistrement » (ou « Senshin », puis « arrête l'enregistrement » dans les 8 secondes) sans ouvrir l'interface de conversation.
+- Arrêt : priorité à l'action `Stop/Arrêter` exposée par la notification du paquet Xiaomi/Android Recorder, via NotificationListenerService. Repli sur le bouton Arrêter visible de l'application via AccessibilityService. Une réponse positive indique que l'action a été envoyée, pas que l'enregistrement a été effectivement finalisé.
+- Démarrage automatique : AccessibilityService tente de cliquer une seule fois sur un contrôle visible et explicitement étiqueté Record/Enregistrer, jusqu'à huit essais espacés, et s'arrête s'il détecte déjà un contrôle Stop. Nécessite le service d'accessibilité Senshinia activé et un contrôle exposé par le Dictaphone.
+- Si le Dictaphone ne fournit pas son bouton à l'arbre d'accessibilité, l'utilisateur doit démarrer l'enregistrement manuellement. Aucun accès privé ou intent Xiaomi non documenté n'est utilisé.
+- Limite micro : le maintien de la veille Vosk pendant l'enregistrement OEM dépend de l'arbitrage audio réel de HyperOS. À tester sur POCO X7 Pro écran verrouillé et écran allumé. Le code n'enregistre pas les paroles détectées dans le journal de notification pendant la session Dictaphone.
+- CI précédente 1.9.3 : run `52050446768`, succès, mais APK obsolète pour cette livraison.
+- Tests matériels non effectués dans la CI ; compilation et essais sur téléphone doivent être distingués.
+- `main` reste inchangée : `f3597ed4daebb8866c05679fe4790ec7d1055314`.
+
 # Senshinia — journal de continuité technique
 
 ## Reprise immédiate — après la source 1.9.1 (26 décembre 2026)

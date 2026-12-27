@@ -232,6 +232,7 @@ class WakeWordService : Service() {
             var utteranceAudioBytes = 0L
             var previousPartialWakeText = ""
             var stablePartialWakeReads = 0
+            var recorderWakeHeardAtMs = 0L
             while (running.get()) {
                 if (paused) {
                     utteranceAudioBytes = 0L
@@ -303,7 +304,15 @@ class WakeWordService : Service() {
                     if (stablePartialWakeReads >= 2 &&
                         isWakePhrase(partial, null, partialDurationMs, true, true)
                     ) {
-                        if (requestWakeConversation(SpeechCandidate(partial, null), partialDurationMs)) break
+                        val recorderActive = getSharedPreferences("senshin_local_data", MODE_PRIVATE)
+                            .getBoolean("recorder_active", false)
+                        if (recorderActive) {
+                            // During an OEM recording session, keep listening locally instead
+                            // of opening Senshinia over the Dictaphone and stealing the mic.
+                            recorderWakeHeardAtMs = android.os.SystemClock.elapsedRealtime()
+                        } else if (requestWakeConversation(SpeechCandidate(partial, null), partialDurationMs)) {
+                            break
+                        }
                     }
                     continue
                 }
@@ -319,9 +328,13 @@ class WakeWordService : Service() {
                 // utterance is closed, then inspect all decoder alternatives and confidences.
                 val candidates = extractSpeechCandidates(recognizer.result)
                 val spoken = candidates.firstOrNull()?.text.orEmpty()
-                if (spoken.isNotBlank()) {
+                val recorderSessionActive = getSharedPreferences("senshin_local_data", MODE_PRIVATE)
+                    .getBoolean("recorder_active", false)
+                if (recorderSessionActive) {
+                    // Never retain or display words recorded by the phone's Dictaphone.
+                    updateNotification("Dictaphone actif. Dis « Senshin, arrête l'enregistrement » pour arrêter.")
+                } else if (spoken.isNotBlank()) {
                     if (SenshinBluetoothProfile.isApprovedHeadsetConnected(this)) {
-                        // Do not expose overheard speech in persistent notification text or logs.
                         updateNotification("Écoute locale active avec les écouteurs autorisés. En attente de « Senshin ».")
                     } else {
                         Log.v(
@@ -336,6 +349,39 @@ class WakeWordService : Service() {
                 val wakeMatch = candidates.withIndex().firstOrNull { (index, candidate) ->
                     isWakePhrase(candidate.text, candidate.confidence, utteranceDurationMs, index == 0, false)
                 }?.value
+                val recorderActive = getSharedPreferences("senshin_local_data", MODE_PRIVATE)
+                    .getBoolean("recorder_active", false)
+                if (recorderActive) {
+                    val nowElapsed = android.os.SystemClock.elapsedRealtime()
+                    val heardWakeRecently = recorderWakeHeardAtMs > 0L &&
+                        nowElapsed - recorderWakeHeardAtMs <= 8_000L
+                    val stopCommand = candidates.firstOrNull { candidate ->
+                        val hasWake = isWakePhrase(
+                            candidate.text, candidate.confidence, utteranceDurationMs,
+                            candidates.firstOrNull() == candidate, false
+                        )
+                        (hasWake || heardWakeRecently) && isRecorderStopCommand(candidate.text)
+                    }
+                    if (stopCommand != null) {
+                        val dispatched = SenshinMediaNotificationListener.requestRecorderStop() ||
+                            EmergencyKeyAccessibilityService.requestRecorderStopFromVisibleUi()
+                        updateNotification(
+                            if (dispatched) {
+                                "Commande d'arrêt envoyée au Dictaphone. Vérifie que le compteur s'arrête puis sauvegarde."
+                            } else {
+                                "Je ne trouve pas l'action Arrêter du Dictaphone. Arrête-le depuis sa notification ou son bouton rouge."
+                            }
+                        )
+                        recorderWakeHeardAtMs = 0L
+                    } else if (wakeMatch != null) {
+                        recorderWakeHeardAtMs = nowElapsed
+                        updateNotification("J'ai entendu « Senshin ». Dis maintenant « arrête l'enregistrement ».")
+                    } else if (!heardWakeRecently) {
+                        recorderWakeHeardAtMs = 0L
+                    }
+                    // Do not open the normal assistant while the OEM Dictaphone is recording.
+                    continue
+                }
                 if (wakeMatch != null && requestWakeConversation(wakeMatch, utteranceDurationMs)) break
             }
         } catch (error: Exception) {
@@ -529,6 +575,17 @@ class WakeWordService : Service() {
         }
         return !partial && normalized in generatedPhoneticAliases &&
             confidence != null && confidence >= 0.42f
+    }
+
+    private fun isRecorderStopCommand(value: String): Boolean {
+        val normalized = normalizeSpeech(value)
+        val stopRequested = Regex("""\\b(?:arrete|arretes|stop|annule|annules|termine|termines|finis|stoppe)\\b""")
+            .containsMatchIn(normalized)
+        if (!stopRequested) return false
+        val mentionsRecorder = Regex("""\\b(?:enregistrement|enregistreur|dictaphone|enregistrer|enregistre)\\b""")
+            .containsMatchIn(normalized)
+        // Also allow the short follow-up "arrête" after the wake word was heard.
+        return mentionsRecorder || normalized.split(" ").size <= 2
     }
 
     private fun requestWakeConversation(match: SpeechCandidate, durationMs: Int): Boolean {

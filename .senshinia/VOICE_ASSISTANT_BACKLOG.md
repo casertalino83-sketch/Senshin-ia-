@@ -1,3 +1,14 @@
+## Correctif demandé — Dictaphone OEM, auto-démarrage et arrêt vocal (27 décembre 2026)
+
+- Préférence confirmée : utiliser le Dictaphone natif Xiaomi, conserver sa transcription, éviter un deuxième enregistreur séparé.
+- Implémenté dans la source 1.9.4 sur `android-native` : ouverture native via l'action Android officielle ; tentative de cliquer le bouton Record/Enregistrer visible par AccessibilityService ; la veille Vosk reste active si elle était configurée.
+- Commande d'arrêt : « Senshin, arrête l'enregistrement » dans une phrase, ou « Senshin » puis la commande d'arrêt dans les 8 secondes. Le moteur ne doit pas ouvrir la conversation Senshinia pendant l'enregistrement.
+- Arrêt via notification : envoi de l'action Arrêter/Stop du Dictaphone si exposée. Repli : clic sur le bouton Arrêter visible via Accessibilité quand l'application est au premier plan.
+- Aucun intent privé Xiaomi non documenté ni commande faussement annoncée comme terminée. « Action envoyée » ne veut pas dire que le fichier est déjà sauvegardé.
+- Si Accessibilité est désactivée, si le bouton Record n'est pas exposé, ou si HyperOS refuse la capture simultanée, un geste manuel peut encore être nécessaire. Vérifier les intitulés en français sur POCO X7 Pro.
+- À tester avec l'application Dictaphone habituelle : démarrage sans toucher l'écran, durée qui avance, commande d'arrêt avec et sans deuxième énoncé, fichier final et transcription encore disponibles, puis reprise normale du réveil.
+- Cette demande passe dans le lot 1.9.4 ; accord utilisateur donné pour la livraison et la compilation.
+
 # Senshinia — backlog regroupé des améliorations vocales et quotidiennes
 
 ## Durcissement de l'autorisation Bluetooth — 26 décembre 2026

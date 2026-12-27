@@ -1,3 +1,17 @@
+## Senshinia 1.9.4 — correctif Dictaphone et contrôle vocal (27 décembre 2026)
+
+- **Version prévue :** 1.9.4 / `versionCode 62`, branche `android-native`.
+- **Agenda :** parcours vocal 1.9.3 conservé : date/heure, titre, plusieurs préavis et confirmation avant écriture Google Agenda.
+- **Dictaphone :** ouverture de l'application native par `RECORD_SOUND_ACTION`; veille Vosk maintenue si le mode réveil est activé.
+- **Arrêt vocal :** « Senshin, arrête l'enregistrement » ou « Senshin » puis commande d'arrêt dans les 8 secondes. Aucune fenêtre de conversation ne vient recouvrir l'enregistreur.
+- **Action d'arrêt :** envoi de l'action Arrêter de la notification active du Dictaphone ; repli par clic du bouton Arrêter visible via le service d'accessibilité. Un envoi d'action n'est pas une preuve de finalisation du fichier.
+- **Démarrage :** le service d'accessibilité recherche et clique un bouton Record/Enregistrer accessible dans l'application native ; il vérifie d'abord qu'un bouton Stop n'est pas déjà visible. Il arrête ses essais après huit tentatives.
+- **Prérequis :** service d'accessibilité Senshinia activé. Pour l'arrêt par notification, l'accès aux notifications doit être accordé ; le clic d'écran constitue le repli si l'application est au premier plan.
+- **Limites à tester :** le Dictaphone Xiaomi peut ne pas exposer les boutons dans son arbre d'accessibilité ; HyperOS peut refuser l'accès simultané au micro entre le Dictaphone et Vosk. Dans ces cas, l'action auto peut être indisponible et il faudra arrêter depuis la notification ou l'interface.
+- **Validation :** compilation CI à effectuer après commit ; aucun test matériel POCO X7 Pro revendiqué avant retour réel.
+- **Signature :** APK preview/debug uniquement tant que les secrets privés de signature release ne sont pas configurés.
+- **Branches :** `android-native` uniquement ; `main` demeure à `f3597ed4daebb8866c05679fe4790ec7d1055314`.
+
 # Senshinia — état du projet
 
 ## Travail source après 1.9.1 — en cours de validation (26 décembre 2026)

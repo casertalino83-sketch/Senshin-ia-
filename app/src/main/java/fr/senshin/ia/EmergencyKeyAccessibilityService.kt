@@ -6,27 +6,73 @@ package fr.senshin.ia
 import android.accessibilityservice.AccessibilityService
 import android.os.Handler
 import android.os.Looper
+import android.os.SystemClock
 import android.util.Log
 import android.view.KeyEvent
+import android.view.accessibility.AccessibilityEvent
+import android.view.accessibility.AccessibilityNodeInfo
+import java.util.concurrent.CountDownLatch
+import java.util.concurrent.TimeUnit
+import java.util.concurrent.atomic.AtomicBoolean
 
 /**
  * Primary physical emergency shortcut: hold the phone's Volume Up key for five seconds.
- * Bluetooth headset long-press is deliberately not an emergency trigger because the
- * handset/earbud firmware has not consistently exposed its press duration.
+ *
+ * While the phone's own Recorder is open, this service also performs one bounded attempt
+ * to press its visible Record button. The same accessibility channel can press the visible
+ * Stop button as a fallback when a notification action is unavailable.
  */
 class EmergencyKeyAccessibilityService : AccessibilityService() {
     companion object {
         private const val TAG = "SenshinEmergencyKey"
         private const val VOLUME_UP_HOLD_MS = 5_000L
+        private val recorderPackages = setOf(
+            "com.android.soundrecorder",
+            "com.miui.soundrecorder"
+        )
+
+        @Volatile
+        private var activeInstance: EmergencyKeyAccessibilityService? = null
+
+        /**
+         * Fallback for an explicit voice stop command. The normal path first uses the
+         * Recorder's notification action; this path only clicks a visible Stop control.
+         */
+        fun requestRecorderStopFromVisibleUi(): Boolean {
+            val service = activeInstance ?: return false
+            if (Looper.myLooper() == Looper.getMainLooper()) {
+                return service.clickVisibleRecorderStop()
+            }
+            val result = AtomicBoolean(false)
+            val latch = CountDownLatch(1)
+            service.handler.post {
+                try {
+                    result.set(service.clickVisibleRecorderStop())
+                } finally {
+                    latch.countDown()
+                }
+            }
+            return try {
+                latch.await(800L, TimeUnit.MILLISECONDS) && result.get()
+            } catch (_: InterruptedException) {
+                Thread.currentThread().interrupt()
+                false
+            }
+        }
     }
 
     private val handler = Handler(Looper.getMainLooper())
     private var heldDownTime = 0L
     private var triggeredForThisHold = false
     private var pendingTrigger: Runnable? = null
+    private var recorderStartAttempted = false
+    private var recorderStartAttempts = 0
+    private var pendingRecorderStart: Runnable? = null
+    private var lastRecorderStartAttemptAt = 0L
 
     override fun onServiceConnected() {
         super.onServiceConnected()
+        activeInstance = this
         serviceInfo = serviceInfo.apply {
             flags = flags or android.accessibilityservice.AccessibilityServiceInfo.FLAG_REQUEST_FILTER_KEY_EVENTS
         }
@@ -73,6 +119,159 @@ class EmergencyKeyAccessibilityService : AccessibilityService() {
         return false
     }
 
+    override fun onAccessibilityEvent(event: AccessibilityEvent?) {
+        if (event == null) return
+        val recordingActive = getSharedPreferences("senshin_local_data", MODE_PRIVATE)
+            .getBoolean("recorder_active", false)
+        if (!recordingActive) {
+            resetRecorderAutomation()
+            return
+        }
+        val packageName = event.packageName?.toString() ?: return
+        if (packageName !in recorderPackages) return
+        if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+            event.eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+        ) return
+        if (recorderStartAttempted || recorderStartAttempts >= 8 ||
+            pendingRecorderStart != null
+        ) return
+
+        val now = SystemClock.elapsedRealtime()
+        if (now - lastRecorderStartAttemptAt < 500L) return
+        val retry = Runnable {
+            pendingRecorderStart = null
+            attemptRecorderAutoStart()
+        }
+        pendingRecorderStart = retry
+        handler.postDelayed(retry, 350L)
+    }
+
+    private fun attemptRecorderAutoStart() {
+        if (!getSharedPreferences("senshin_local_data", MODE_PRIVATE)
+                .getBoolean("recorder_active", false)
+        ) {
+            resetRecorderAutomation()
+            return
+        }
+        val root = rootInActiveWindow ?: run {
+            scheduleRecorderRetry()
+            return
+        }
+
+        // If a Stop control is already visible, the recorder has started; do not tap again.
+        if (findNode(root, 0) { node ->
+                val label = nodeLabel(node)
+                node.isVisibleToUser && isStopLabel(label) &&
+                    (node.isClickable || node.className?.toString()?.endsWith("Button") == true)
+            } != null
+        ) {
+            recorderStartAttempted = true
+            Log.i(TAG, "Recorder already exposes a Stop control; auto-start skipped.")
+            return
+        }
+
+        val startNode = findNode(root, 0) { node ->
+            val label = nodeLabel(node)
+            node.isVisibleToUser &&
+                (node.isClickable || node.className?.toString()?.endsWith("Button") == true) &&
+                isStartLabel(label)
+        }
+        recorderStartAttempts++
+        lastRecorderStartAttemptAt = SystemClock.elapsedRealtime()
+        if (startNode != null && clickNodeOrClickableParent(startNode)) {
+            recorderStartAttempted = true
+            Log.i(TAG, "Visible Recorder Start button clicked through accessibility.")
+            return
+        }
+        scheduleRecorderRetry()
+    }
+
+    private fun scheduleRecorderRetry() {
+        if (recorderStartAttempts >= 8 || pendingRecorderStart != null) return
+        val retry = Runnable {
+            pendingRecorderStart = null
+            attemptRecorderAutoStart()
+        }
+        pendingRecorderStart = retry
+        handler.postDelayed(retry, 650L)
+    }
+
+    private fun clickVisibleRecorderStop(): Boolean {
+        val root = rootInActiveWindow ?: return false
+        val stopNode = findNode(root, 0) { node ->
+            val label = nodeLabel(node)
+            node.isVisibleToUser && isStopLabel(label) &&
+                (node.isClickable || node.className?.toString()?.endsWith("Button") == true)
+        } ?: return false
+        val clicked = clickNodeOrClickableParent(stopNode)
+        if (clicked) Log.i(TAG, "Visible Recorder Stop button clicked through accessibility.")
+        return clicked
+    }
+
+    private fun findNode(
+        node: AccessibilityNodeInfo,
+        depth: Int,
+        predicate: (AccessibilityNodeInfo) -> Boolean
+    ): AccessibilityNodeInfo? {
+        if (depth > 12) return null
+        if (predicate(node)) return node
+        for (index in 0 until node.childCount) {
+            val child = node.getChild(index) ?: continue
+            val match = findNode(child, depth + 1, predicate)
+            if (match != null) return match
+        }
+        return null
+    }
+
+    private fun nodeLabel(node: AccessibilityNodeInfo): String {
+        val raw = listOfNotNull(
+            node.text?.toString(),
+            node.contentDescription?.toString()
+        ).joinToString(" ").lowercase(java.util.Locale.FRANCE)
+        return java.text.Normalizer.normalize(raw, java.text.Normalizer.Form.NFD)
+            .replace(Regex("\\p{Mn}+"), "")
+            .replace(Regex("[^a-z0-9 ]+"), " ")
+            .trim()
+            .replace(Regex("\\s+"), " ")
+    }
+
+    private fun isStartLabel(label: String): Boolean =
+        label == "record" ||
+            label == "enregistrer" ||
+            label == "start recording" ||
+            label == "start record" ||
+            label == "demarrer l enregistrement" ||
+            label == "commencer l enregistrement" ||
+            label.contains("start recording")
+
+    private fun isStopLabel(label: String): Boolean =
+        label == "stop" ||
+            label == "arreter" ||
+            label == "terminer" ||
+            label == "stop recording" ||
+            label == "arreter l enregistrement" ||
+            label.contains("stop recording")
+
+    private fun clickNodeOrClickableParent(node: AccessibilityNodeInfo): Boolean {
+        var candidate: AccessibilityNodeInfo? = node
+        repeat(5) {
+            val current = candidate ?: return false
+            if (current.isClickable && current.performAction(AccessibilityNodeInfo.ACTION_CLICK)) {
+                return true
+            }
+            candidate = current.parent
+        }
+        return false
+    }
+
+    private fun resetRecorderAutomation() {
+        pendingRecorderStart?.let(handler::removeCallbacks)
+        pendingRecorderStart = null
+        recorderStartAttempted = false
+        recorderStartAttempts = 0
+        lastRecorderStartAttemptAt = 0L
+    }
+
     private fun beginVolumeHold(event: KeyEvent) {
         resetHold()
         val expectedDownTime = event.downTime
@@ -113,11 +312,15 @@ class EmergencyKeyAccessibilityService : AccessibilityService() {
         triggeredForThisHold = false
     }
 
-    override fun onAccessibilityEvent(event: android.view.accessibility.AccessibilityEvent?) = Unit
-    override fun onInterrupt() = resetHold()
+    override fun onInterrupt() {
+        resetHold()
+        resetRecorderAutomation()
+    }
 
     override fun onDestroy() {
         resetHold()
+        resetRecorderAutomation()
+        if (activeInstance === this) activeInstance = null
         super.onDestroy()
     }
 }
