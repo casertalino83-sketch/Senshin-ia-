@@ -171,9 +171,9 @@ class WakeWordService : Service() {
     private var worker: Thread? = null
 
     /**
-     * HyperOS may rebuild or suspend the audio input route when the display locks.
-     * Restart the active AudioRecord at both screen transitions while keeping the
-     * microphone foreground service and partial CPU wake lock alive.
+     * Keep the same AudioRecord alive across screen transitions. Recreating the input
+     * exactly while HyperOS takes over the keyguard was causing the locked-screen
+     * stream to be revoked on some devices.
      */
     private val screenStateReceiver = object : BroadcastReceiver() {
         override fun onReceive(context: Context?, intent: Intent?) {

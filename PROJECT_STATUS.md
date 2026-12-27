@@ -1,3 +1,14 @@
+## Senshinia 1.10.4 — reprise du réveil, Dictaphone complet et transcription hors ligne (27 décembre 2026)
+
+- **Pause musicale automatique par voix supprimée :** recherche des chemins restants. Aucun appel de pause média depuis la détection de parole, `SpeechRecognizer.onBeginningOfSpeech`, le mot de réveil ou la fin TTS. Les commandes explicites « mets la musique en pause » / « arrête la musique » restent. Les pauses de sécurité dans `EmergencySupport` restent exclusivement réservées à une urgence réelle ou un test physique.
+- **Réveil :** ajout d'un état persistant `wake_handoff_pending`, d'un horodatage et d'un identifiant de requête. Si Android relance `WakeWordService` pendant le passage « Senshin reconnu → ouverture Activity → micro conversation », le service restaure le délai de secours et retente la même requête auprès du service Assistant. Les confirmations obsolètes avec un autre ID sont ignorées. `onReady()` appelle maintenant une restauration qui respecte une conversation ou un enregistrement déjà en cours, au lieu de forcer systématiquement un nouveau démarrage.
+- **Dictaphone :** `MediaRecorder.pause()` / `resume()` réellement branchés, état visible, compteur qui exclut le temps passé en pause, actions Pause/Reprendre/Arrêter dans l'application et dans la notification. Arrêter finalise le même fichier.
+- **Interface Audio :** nouveau panneau d'enregistrement, forme d'onde visuelle, compteur, état En direct/En pause, liste plus lisible, pause/reprise et stop de lecture, confirmation avant suppression.
+- **Transcription :** nouveau décodeur AAC/M4A local via `MediaExtractor` / `MediaCodec`, downmix/rééchantillonnage vers 16 kHz puis Vosk avec le modèle français déjà installé. Le texte est stocké localement à côté des métadonnées applicatives, affichable/repliable et copiable. Pas de service cloud ni d'API générative ; la qualité dépend du signal.
+- **Version 1.10.4 / versionCode 72**, branche `android-native`. Compilation et vérification CI à venir. Aucun essai physique POCO X7 Pro/HyperOS n'est revendiqué à ce stade.
+
+---
+
 ## Validation CI 1.10.3 — APK preview compilée (27 décembre 2026)
 
 - Commit source : `79cdef50a5095c0a6f04e9974e48cf3341e0d1e7`.

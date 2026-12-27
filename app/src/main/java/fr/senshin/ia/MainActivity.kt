@@ -857,7 +857,7 @@ private fun SenshinScreen(context: Context) {
                 .putLong("recorder_requested_at", System.currentTimeMillis())
                 .apply()
             if (wakeWordEnabled && !microphoneManuallyDisabled) WakeWordService.pause(context)
-            status = "Je démarre l'enregistrement Senshinia. Tu le retrouveras dans Musique, dossier Senshinia. Pour arrêter, utilise le bouton Arrêter de la notification."
+            status = "Je démarre le Dictaphone Senshinia. Tu pourras mettre en pause, reprendre et arrêter depuis l'onglet Audio ou la notification."
             chat.add(ChatMessage(false, status))
             speakThen(status) {
                 try {

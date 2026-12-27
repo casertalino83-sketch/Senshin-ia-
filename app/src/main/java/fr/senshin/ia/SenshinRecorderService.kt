@@ -28,7 +28,7 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** Voice-triggered foreground recorder. Audio is saved locally in Music/Senshinia. */
+/** Senshinia foreground recorder with real pause/resume and local save in Music/Senshinia. */
 class SenshinRecorderService : Service() {
     companion object {
         const val ACTION_START = "fr.senshin.ia.recorder.START"
