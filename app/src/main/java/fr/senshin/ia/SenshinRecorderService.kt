@@ -33,6 +33,8 @@ class SenshinRecorderService : Service() {
     companion object {
         const val ACTION_START = "fr.senshin.ia.recorder.START"
         const val ACTION_STOP = "fr.senshin.ia.recorder.STOP"
+        const val ACTION_PAUSE = "fr.senshin.ia.recorder.PAUSE"
+        const val ACTION_RESUME = "fr.senshin.ia.recorder.RESUME"
         private const val CHANNEL = "senshinia_recorder_v2"
         private const val NOTIFICATION_ID = 2730
 
@@ -44,6 +46,18 @@ class SenshinRecorderService : Service() {
             ContextCompat.startForegroundService(
                 context,
                 Intent(context, SenshinRecorderService::class.java).setAction(ACTION_START)
+            )
+        }
+
+        fun pause(context: android.content.Context) {
+            context.startService(
+                Intent(context, SenshinRecorderService::class.java).setAction(ACTION_PAUSE)
+            )
+        }
+
+        fun resume(context: android.content.Context) {
+            context.startService(
+                Intent(context, SenshinRecorderService::class.java).setAction(ACTION_RESUME)
             )
         }
 
@@ -59,6 +73,7 @@ class SenshinRecorderService : Service() {
     private var outputFile: File? = null
     private var descriptor: android.os.ParcelFileDescriptor? = null
     private var recordingStarted = false
+    private var recordingPaused = false
     private var finished = false
 
     override fun onBind(intent: Intent?): IBinder? = null
@@ -70,6 +85,14 @@ class SenshinRecorderService : Service() {
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf(startId)
             return START_NOT_STICKY
+        }
+        if (intent?.action == ACTION_PAUSE) {
+            pauseRecording()
+            return START_STICKY
+        }
+        if (intent?.action == ACTION_RESUME) {
+            resumeRecording()
+            return START_STICKY
         }
         if (recordingStarted) {
             updateNotification()
@@ -85,10 +108,14 @@ class SenshinRecorderService : Service() {
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
             ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(), type)
             startRecording()
+            recordingPaused = false
             getSharedPreferences("senshin_local_data", MODE_PRIVATE).edit()
                 .putBoolean("recorder_active", true)
+                .putBoolean("recorder_paused", false)
                 .putString("recorder_start_state", "RECORDING")
                 .putLong("recorder_started_at", System.currentTimeMillis())
+                .putLong("recorder_total_pause_ms", 0L)
+                .remove("recorder_pause_started_at")
                 .apply()
             updateNotification()
             Log.i("SenshinRecorder", "Enregistrement Senshinia démarré avec MediaRecorder.")
@@ -158,6 +185,51 @@ class SenshinRecorderService : Service() {
         }
     }
 
+    private fun pauseRecording() {
+        if (!recordingStarted || recordingPaused || finished) return
+        val active = recorder ?: return
+        try {
+            active.pause()
+            recordingPaused = true
+            getSharedPreferences("senshin_local_data", MODE_PRIVATE).edit()
+                .putBoolean("recorder_active", true)
+                .putBoolean("recorder_paused", true)
+                .putString("recorder_start_state", "PAUSED")
+                .putLong("recorder_pause_started_at", System.currentTimeMillis())
+                .apply()
+            updateNotification()
+            Log.i("SenshinRecorder", "Enregistrement mis en pause.")
+        } catch (error: Exception) {
+            Log.e("SenshinRecorder", "Mise en pause impossible.", error)
+            showFailure("Impossible de mettre l'enregistrement en pause. Il continue peut-être en arrière-plan.")
+        }
+    }
+
+    private fun resumeRecording() {
+        if (!recordingStarted || !recordingPaused || finished) return
+        val active = recorder ?: return
+        try {
+            active.resume()
+            val prefs = getSharedPreferences("senshin_local_data", MODE_PRIVATE)
+            val pauseStarted = prefs.getLong("recorder_pause_started_at", System.currentTimeMillis())
+            val pausedFor = (System.currentTimeMillis() - pauseStarted).coerceAtLeast(0L)
+            val totalPaused = prefs.getLong("recorder_total_pause_ms", 0L) + pausedFor
+            recordingPaused = false
+            prefs.edit()
+                .putBoolean("recorder_active", true)
+                .putBoolean("recorder_paused", false)
+                .putString("recorder_start_state", "RECORDING")
+                .putLong("recorder_total_pause_ms", totalPaused)
+                .remove("recorder_pause_started_at")
+                .apply()
+            updateNotification()
+            Log.i("SenshinRecorder", "Enregistrement repris après une pause.")
+        } catch (error: Exception) {
+            Log.e("SenshinRecorder", "Reprise de l'enregistrement impossible.", error)
+            showFailure("Impossible de reprendre. Arrête et sauvegarde l'enregistrement pour éviter de perdre l'audio.")
+        }
+    }
+
     private fun finishRecording() {
         if (finished) return
         finished = true
@@ -200,10 +272,14 @@ class SenshinRecorderService : Service() {
             if (recordingStarted) showFailure("L'enregistrement n'a pas pu être finalisé. Réessaie avec un enregistrement plus long.")
         }
         recordingStarted = false
+        recordingPaused = false
         getSharedPreferences("senshin_local_data", MODE_PRIVATE).edit()
             .putBoolean("recorder_active", false)
+            .putBoolean("recorder_paused", false)
             .putString("recorder_start_state", if (saved) "SAVED" else "STOPPED")
             .remove("recorder_started_at")
+            .remove("recorder_pause_started_at")
+            .remove("recorder_total_pause_ms")
             .apply()
     }
 
@@ -215,6 +291,13 @@ class SenshinRecorderService : Service() {
     }
 
     private fun buildNotification(): Notification {
+        val toggle = PendingIntent.getService(
+            this,
+            if (recordingPaused) 2735 else 2736,
+            Intent(this, SenshinRecorderService::class.java)
+                .setAction(if (recordingPaused) ACTION_RESUME else ACTION_PAUSE),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         val stop = PendingIntent.getService(
             this, 2731,
             Intent(this, SenshinRecorderService::class.java).setAction(ACTION_STOP),
@@ -228,12 +311,24 @@ class SenshinRecorderService : Service() {
         )
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
-            .setContentTitle("Senshinia — enregistrement en cours")
-            .setContentText("Microphone actif • appuie sur Arrêter pour sauvegarder")
+            .setContentTitle(
+                if (recordingPaused) "Senshinia — enregistrement en pause"
+                else "Senshinia — enregistrement en cours"
+            )
+            .setContentText(
+                if (recordingPaused) "En pause • appuie sur Reprendre pour continuer"
+                else "Microphone actif • pause ou arrêt disponibles"
+            )
             .setContentIntent(open)
             .setOngoing(true)
+            .setOnlyAlertOnce(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            .addAction(android.R.drawable.ic_media_pause, "Arrêter", stop)
+            .addAction(
+                if (recordingPaused) android.R.drawable.ic_media_play else android.R.drawable.ic_media_pause,
+                if (recordingPaused) "Reprendre" else "Pause",
+                toggle
+            )
+            .addAction(android.R.drawable.ic_media_stop, "Arrêter", stop)
             .build()
     }
 
@@ -307,6 +402,8 @@ class SenshinRecorderService : Service() {
         if (!finished) finishRecording()
         getSharedPreferences("senshin_local_data", MODE_PRIVATE).edit()
             .putBoolean("recorder_active", false)
+            .putBoolean("recorder_paused", false)
+            .remove("recorder_pause_started_at")
             .apply()
         super.onDestroy()
         resumeWakeWordIfEnabled()
