@@ -835,9 +835,17 @@ private fun spokenReminderAmount(value: String): Int? =
         "un", "une" -> 1
         "deux" -> 2
         "trois" -> 3
+        "quatre" -> 4
         "cinq" -> 5
+        "six" -> 6
         "sept" -> 7
+        "huit" -> 8
+        "neuf" -> 9
         "dix" -> 10
+        "onze" -> 11
+        "treize" -> 13
+        "quatorze" -> 14
+        "seize" -> 16
         "douze" -> 12
         "quinze" -> 15
         "vingt" -> 20
@@ -864,6 +872,24 @@ private fun reminderLeadTimePattern(): Regex {
 private fun stripReminderLeadTime(text: String): String {
     val match = reminderLeadTimePattern().findAll(text).lastOrNull() ?: return text
     return text.substring(0, match.range.first).trim().ifBlank { text }
+}
+
+fun parseSpokenCalendarReminderOffsets(text: String): List<Int> {
+    val normalized = normalizeFrenchPhrase(text)
+    val amount = """(?:\\d+|un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|treize|quatorze|quinze|seize|vingt(?: cinq)?|trente|quarante(?: cinq)?|cinquante|soixante|cent)"""
+    val unit = """(?:minutes?|mins?|heures?|h|jours?|semaines?)"""
+    val pattern = Regex("""($amount)\\s*($unit)""")
+    return pattern.findAll(normalized).mapNotNull { match ->
+        val value = spokenReminderAmount(match.groupValues[1]) ?: return@mapNotNull null
+        val unitValue = match.groupValues[2]
+        val minutes = when {
+            unitValue.startsWith("semaine") -> value * 10_080
+            unitValue.startsWith("jour") -> value * 1_440
+            unitValue == "h" || unitValue.startsWith("heure") -> value * 60
+            else -> value
+        }
+        minutes.takeIf { it in 1..525_600 }
+    }.distinct().toList()
 }
 
 fun parseCalendarReminderOffsets(text: String): List<Int> {

@@ -103,6 +103,7 @@ private data class PhoneBookContact(val id: Long, val name: String, val phone: S
 private data class QuickTask(val id: Long, val label: String, val createdAt: Long, val completed: Boolean = false)
 private data class PendingCall(val number: String, val label: String, val emergency: Boolean)
 private data class ChatMessage(val fromUser: Boolean, val text: String)
+private enum class CalendarFlowStep { NONE, DATE, TIME, TITLE, REMINDER, ANOTHER_REMINDER, CONFIRM }
 private enum class SenshinTab(val title: String, val symbol: String) {
     HOME("Accueil", "⌂"), ROUNDS("Rondes", "◷"), NOTES("Notes", "▤"), TOOLS("Paramètres", "⚙")
 }
@@ -335,8 +336,11 @@ private fun SenshinScreen(context: Context) {
     }
     var pendingContactCommand by remember { mutableStateOf("") }
     var pendingCalendarDraft by remember { mutableStateOf<SenshinCalendarDraft?>(null) }
-    var pendingCalendarInput by remember { mutableStateOf("") }
-    var pendingCalendarAwaitingLeadTime by remember { mutableStateOf(false) }
+    var calendarFlowStep by remember { mutableStateOf(CalendarFlowStep.NONE) }
+    var calendarDatePhrase by remember { mutableStateOf("") }
+    var calendarStartMillis by remember { mutableLongStateOf(0L) }
+    var calendarEventTitle by remember { mutableStateOf("") }
+    var calendarReminderOffsets by remember { mutableStateOf<List<Int>>(emptyList()) }
     var awaitingEmergencyTestRecipient by remember { mutableStateOf(false) }
     var pendingEmergencyTestRecipientCommand by remember { mutableStateOf("") }
     val notes = remember { mutableStateListOf<QuickNote>().apply { addAll(loadNotes(context)) } }
@@ -759,6 +763,13 @@ private fun SenshinScreen(context: Context) {
         speak(status)
     }
 
+    fun formatCalendarReminderOffset(minutes: Int): String = when {
+        minutes % 10_080 == 0 -> "${minutes / 10_080} semaine(s)"
+        minutes % 1_440 == 0 -> "${minutes / 1_440} jour(s)"
+        minutes % 60 == 0 -> "${minutes / 60} heure(s)"
+        else -> "$minutes minute(s)"
+    }
+
     fun submitCalendarDraft(draft: SenshinCalendarDraft) {
         val reminderDescription = if (draft.reminderMinutes.isEmpty()) "sans alerte"
         else draft.reminderMinutes.joinToString(", ") { minutes ->
@@ -891,95 +902,164 @@ private fun SenshinScreen(context: Context) {
             return
         }
 
-        // A pending calendar request is a short voice dialogue: ask only for missing
-        // date/time, then ask for the notification lead time before writing to Google Calendar.
-        if (pendingCalendarInput.isNotBlank()) {
-            if (normalizedQuestion in setOf("annule", "annuler", "stop", "laisse tomber")) {
-                pendingCalendarInput = ""
-                pendingCalendarAwaitingLeadTime = false
-                status = "D'accord, je n'ai rien ajouté dans Google Agenda."
+        // Conversational Google Calendar reminder wizard. "Rappel" here
+        // means an event in the user's calendar, not a standalone timer.
+        if (calendarFlowStep != CalendarFlowStep.NONE) {
+            val answer = normalizeContactName(message)
+            if (answer in setOf("annule", "annuler", "stop", "laisse tomber", "abandonne")) {
+                calendarFlowStep = CalendarFlowStep.NONE
+                calendarDatePhrase = ""
+                calendarStartMillis = 0L
+                calendarEventTitle = ""
+                calendarReminderOffsets = emptyList()
+                status = "D'accord, je n'ai rien ajouté dans ton agenda."
                 chat.add(ChatMessage(false, status))
                 speak(status)
                 return
             }
-            if (pendingCalendarAwaitingLeadTime) {
-                val answerNorm = normalizeContactName(message)
-                val noReminder = answerNorm.contains("sans rappel") ||
-                    answerNorm.contains("aucun rappel") || answerNorm.contains("pas de rappel")
-                val defaultReminder = answerNorm.contains("par defaut") || answerNorm == "defaut"
-                val hasOffset = Regex("""\b(?:\d+|un|une|deux|trois|cinq|sept|dix|douze|quinze|vingt(?: cinq)?|trente|quarante(?: cinq)?|cinquante|soixante|cent)\s*(?:minutes?|mins?|heures?|h|jours?|semaines?)(?:\s*,\s*|\s+et\s+|\s+)(?:\d+|un|une|deux|trois|cinq|sept|dix|douze|quinze|vingt(?: cinq)?|trente|quarante(?: cinq)?|cinquante|soixante|cent)\s*(?:minutes?|mins?|heures?|h|jours?|semaines?))*\s+avant\b""")
-                    .containsMatchIn(answerNorm)
-                if (!noReminder && !defaultReminder && !hasOffset) {
-                    status = "Dis-moi le délai : 15 minutes, 1 heure, 2 jours ou 1 semaine avant. Tu peux aussi dire « sans rappel »."
-                    chat.add(ChatMessage(false, status))
-                    speak(status)
-                    return
-                }
-                val addition = when {
-                    noReminder -> " sans rappel"
-                    defaultReminder -> " rappel quinze minutes avant"
-                    else -> {
-                        val spokenLeadTime = message.trim()
-                        val explicitBefore = Regex("""\bavant\b""").containsMatchIn(answerNorm)
-                        " rappel " + spokenLeadTime + if (explicitBefore) "" else " avant"
-                    }
-                }
-                val combined = pendingCalendarInput + addition
-                val draft = parseCalendarEventRequest(combined)
-                if (draft == null) {
-                    status = "Je n'arrive pas à finaliser ce rappel. Redis-moi le délai souhaité, par exemple « une heure avant »."
-                    chat.add(ChatMessage(false, status))
-                    speak(status)
-                    return
-                }
-                pendingCalendarInput = ""
-                pendingCalendarAwaitingLeadTime = false
-                submitCalendarDraft(draft)
-                return
-            }
 
-            val combined = pendingCalendarInput + " " + message
-            val normalizedCombined = normalizeContactName(combined)
-            val hasDate = Regex("""\b(?:aujourd hui|demain|apres demain|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\b""").containsMatchIn(normalizedCombined) ||
-                Regex("""\b(?:le )?\d{1,2}(?:er)?\s+(?:janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)\b""").containsMatchIn(normalizedCombined) ||
-                Regex("""\b\d{1,2}(?:/\d{1,2}(?:/\d{2,4})?|er)?\b""").containsMatchIn(normalizedCombined)
-            val hasTime = Regex("""\b(?:[01]?\d|2[0-3])\s*(?:h|:|heures?)\s*(?:[0-5]?\d)?\b""")
-                .containsMatchIn(normalizedCombined)
-            pendingCalendarInput = combined
-            when {
-                !hasDate -> {
-                    status = "Quel jour veux-tu faire cela ? Tu peux dire par exemple mercredi ou demain."
+            val affirmative = answer in setOf("oui", "ouais", "ok", "d accord", "bien sur", "volontiers")
+            val negative = answer in setOf("non", "non merci", "pas besoin", "c est tout", "c est bon", "ca suffit")
+            when (calendarFlowStep) {
+                CalendarFlowStep.DATE -> {
+                    val hasDate = Regex("""\b(?:aujourd hui|demain|apres demain|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\b""").containsMatchIn(answer) ||
+                        Regex("""\b(?:le )?\d{1,2}(?:er)?\s+(?:janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)\b""").containsMatchIn(answer) ||
+                        Regex("""\b\d{1,2}/\d{1,2}(?:/\d{2,4})?\b""").containsMatchIn(answer)
+                    if (!hasDate) {
+                        status = "Je n'ai pas reconnu le jour. Dis-moi par exemple demain, lundi ou le 12 janvier."
+                    } else {
+                        calendarDatePhrase = message
+                        val target = parseFrenchDateTimeMillis(message)
+                        if (target != null) {
+                            calendarStartMillis = target
+                            calendarFlowStep = CalendarFlowStep.TITLE
+                            status = "Quel est le titre du rappel ?"
+                        } else {
+                            calendarFlowStep = CalendarFlowStep.TIME
+                            status = "À quelle heure ? Par exemple 8 h 30."
+                        }
+                    }
                     chat.add(ChatMessage(false, status))
                     speak(status)
+                    return
                 }
-                !hasTime -> {
-                    status = "À quelle heure mercredi ? Donne-moi une heure précise, par exemple 9 heures ou 9 h 30."
+                CalendarFlowStep.TIME -> {
+                    val target = parseFrenchDateTimeMillis(calendarDatePhrase + " " + message)
+                    if (target == null) {
+                        status = "Je n'ai pas reconnu l'heure. Donne-moi une heure précise, par exemple 8 h 30."
+                    } else if (target <= System.currentTimeMillis()) {
+                        status = "Cette date et cette heure sont déjà passées. Donne-moi un moment dans le futur."
+                        calendarFlowStep = CalendarFlowStep.DATE
+                        calendarDatePhrase = ""
+                    } else {
+                        calendarStartMillis = target
+                        calendarFlowStep = CalendarFlowStep.TITLE
+                        status = "Quel est le titre du rappel ?"
+                    }
                     chat.add(ChatMessage(false, status))
                     speak(status)
+                    return
                 }
-                else -> {
-                    val draft = parseCalendarEventRequest(combined)
-                    if (draft == null) {
-                        status = "J'ai le jour et l'heure, mais je n'arrive pas à comprendre le rendez-vous. Redis-moi ce que je dois inscrire."
+                CalendarFlowStep.TITLE -> {
+                    val title = message.trim().trimEnd('.', '!', '?', ',')
+                        .replace(Regex("""(?i)^(?:c'est|c est|ce sera|intitule|titre)\s+"""), "")
+                        .trim()
+                    if (title.isBlank() || answer in setOf("oui", "non", "je sais pas")) {
+                        status = "Donne-moi le titre de ce que tu veux noter dans ton agenda."
+                    } else {
+                        calendarEventTitle = title
+                        calendarReminderOffsets = emptyList()
+                        calendarFlowStep = CalendarFlowStep.REMINDER
+                        status = "Combien de temps avant veux-tu recevoir ton premier rappel ? Par exemple 5 minutes, 1 heure ou 1 jour. Tu peux dire « aucun » si tu ne veux pas d'alerte."
+                    }
+                    chat.add(ChatMessage(false, status))
+                    speak(status)
+                    return
+                }
+                CalendarFlowStep.REMINDER -> {
+                    val noReminder = answer in setOf("aucun", "aucune", "sans rappel", "pas de rappel", "non")
+                    val offsets = parseSpokenCalendarReminderOffsets(message)
+                    when {
+                        noReminder && calendarReminderOffsets.isEmpty() -> {
+                            calendarFlowStep = CalendarFlowStep.CONFIRM
+                            val dateLabel = java.time.Instant.ofEpochMilli(calendarStartMillis)
+                                .atZone(java.time.ZoneId.systemDefault())
+                                .format(java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM 'à' HH:mm", Locale.FRANCE))
+                            status = "Je vais ajouter « $calendarEventTitle » dans ton agenda, le $dateLabel, sans notification. Je l'enregistre ?"
+                        }
+                        offsets.isEmpty() -> {
+                            status = "Je n'ai pas compris le délai. Dis par exemple 5 minutes, 30 minutes ou 1 heure."
+                        }
+                        else -> {
+                            calendarReminderOffsets = (calendarReminderOffsets + offsets).distinct().sortedDescending()
+                            calendarFlowStep = CalendarFlowStep.ANOTHER_REMINDER
+                            status = "C'est noté : ${offsets.joinToString(" et ") { formatCalendarReminderOffset(it) }} avant. Veux-tu ajouter un autre rappel ?"
+                        }
+                    }
+                    chat.add(ChatMessage(false, status))
+                    speak(status)
+                    return
+                }
+                CalendarFlowStep.ANOTHER_REMINDER -> {
+                    val additionalOffsets = parseSpokenCalendarReminderOffsets(message)
+                    when {
+                        additionalOffsets.isNotEmpty() -> {
+                            calendarReminderOffsets = (calendarReminderOffsets + additionalOffsets).distinct().sortedDescending()
+                            status = "C'est noté. Veux-tu ajouter un autre rappel ?"
+                        }
+                        affirmative -> {
+                            calendarFlowStep = CalendarFlowStep.REMINDER
+                            status = "Quel délai supplémentaire veux-tu ?"
+                        }
+                        negative -> {
+                            calendarFlowStep = CalendarFlowStep.CONFIRM
+                            val dateLabel = java.time.Instant.ofEpochMilli(calendarStartMillis)
+                                .atZone(java.time.ZoneId.systemDefault())
+                                .format(java.time.format.DateTimeFormatter.ofPattern("EEEE d MMMM 'à' HH:mm", Locale.FRANCE))
+                            val reminderLabel = if (calendarReminderOffsets.isEmpty()) "sans notification"
+                                else calendarReminderOffsets.joinToString(" et ") { formatCalendarReminderOffset(it) } + " avant"
+                            status = "Récapitulatif : « $calendarEventTitle », le $dateLabel, avec $reminderLabel. Je l'enregistre dans ton agenda ?"
+                        }
+                        else -> status = "Réponds oui pour ajouter un autre délai, ou non si tu as terminé."
+                    }
+                    chat.add(ChatMessage(false, status))
+                    speak(status)
+                    return
+                }
+                CalendarFlowStep.CONFIRM -> {
+                    if (affirmative) {
+                        val draft = SenshinCalendarDraft(
+                            title = calendarEventTitle,
+                            startMillis = calendarStartMillis,
+                            endMillis = calendarStartMillis + 60L * 60L * 1000L,
+                            reminderMinutes = calendarReminderOffsets
+                        )
+                        calendarFlowStep = CalendarFlowStep.NONE
+                        calendarDatePhrase = ""
+                        calendarStartMillis = 0L
+                        calendarEventTitle = ""
+                        calendarReminderOffsets = emptyList()
+                        submitCalendarDraft(draft)
+                    } else if (negative) {
+                        calendarFlowStep = CalendarFlowStep.NONE
+                        calendarDatePhrase = ""
+                        calendarStartMillis = 0L
+                        calendarEventTitle = ""
+                        calendarReminderOffsets = emptyList()
+                        status = "D'accord, je n'ai rien enregistré dans ton agenda."
                         chat.add(ChatMessage(false, status))
                         speak(status)
                     } else {
-                        val hasOffset = Regex("""\b(?:\d+|un|une|deux|trois|cinq|sept|dix|douze|quinze|vingt(?: cinq)?|trente|quarante(?: cinq)?|cinquante|soixante|cent)\s*(?:minutes?|mins?|heures?|h|jours?|semaines?)(?:\s*,\s*|\s+et\s+|\s+)(?:\d+|un|une|deux|trois|cinq|sept|dix|douze|quinze|vingt(?: cinq)?|trente|quarante(?: cinq)?|cinquante|soixante|cent)\s*(?:minutes?|mins?|heures?|h|jours?|semaines?))*\s+avant\b""")
-                            .containsMatchIn(normalizedCombined)
-                        if (hasOffset || normalizedCombined.contains("sans rappel") || normalizedCombined.contains("aucun rappel")) {
-                            pendingCalendarInput = ""
-                            submitCalendarDraft(draft)
-                        } else {
-                            pendingCalendarAwaitingLeadTime = true
-                            status = "Combien de temps avant veux-tu être prévenu ? Tu peux dire 15 minutes, 1 heure, 2 jours ou 1 semaine avant. Par défaut, je mets 15 minutes."
-                            chat.add(ChatMessage(false, status))
-                            speak(status)
-                        }
+                        status = "Je n'ai pas compris. Dis oui pour enregistrer l'événement, ou non pour annuler."
+                        chat.add(ChatMessage(false, status))
+                        speak(status)
                     }
+                    return
                 }
+                CalendarFlowStep.NONE -> Unit
             }
-            return
         }
+
         val asksCreator = listOf(
             "qui est ton createur", "qui est le createur", "qui t a cree",
             "qui t a concu", "qui t a developpe", "ton createur", "ton developpeur"
@@ -1404,37 +1484,14 @@ private fun SenshinScreen(context: Context) {
         ).any { command.startsWith(it) } ||
             listOf("mets moi un rappel", "met moi un rappel", "mets un rappel", "met un rappel").any { normalizedQuestion.startsWith(it) }
         if (isCalendarCreateRequest) {
-            val draft = parseCalendarEventRequest(message)
-            if (draft == null) {
-                pendingCalendarInput = message
-                pendingCalendarAwaitingLeadTime = false
-                val normalizedInput = normalizeContactName(message)
-                val hasDate = Regex("""\b(?:aujourd hui|demain|apres demain|lundi|mardi|mercredi|jeudi|vendredi|samedi|dimanche)\b""").containsMatchIn(normalizedInput) ||
-                    Regex("""\b(?:le )?\d{1,2}(?:er)?\s+(?:janvier|fevrier|mars|avril|mai|juin|juillet|aout|septembre|octobre|novembre|decembre)\b""").containsMatchIn(normalizedInput) ||
-                    Regex("""\b\d{1,2}(?:/\d{1,2}(?:/\d{2,4})?|er)?\b""").containsMatchIn(normalizedInput)
-                val hasTime = Regex("""\b(?:[01]?\d|2[0-3])\s*(?:h|:|heures?)\s*(?:[0-5]?\d)?\b""")
-                    .containsMatchIn(normalizedInput)
-                status = when {
-                    !hasDate -> "Quel jour veux-tu faire cela ?"
-                    !hasTime -> "À quelle heure veux-tu le faire ?"
-                    else -> "Je n'ai pas compris la date ou l'heure. Redonne-moi le jour et l'heure."
-                }
-                chat.add(ChatMessage(false, status))
-                speak(status)
-            } else {
-                val normalizedInput = normalizeContactName(message)
-                val hasOffset = Regex("""\b(?:\d+|un|une|deux|trois|cinq|sept|dix|douze|quinze|vingt(?: cinq)?|trente|quarante(?: cinq)?|cinquante|soixante|cent)\s*(?:minutes?|mins?|heures?|h|jours?|semaines?)(?:\s*,\s*|\s+et\s+|\s+)(?:\d+|un|une|deux|trois|cinq|sept|dix|douze|quinze|vingt(?: cinq)?|trente|quarante(?: cinq)?|cinquante|soixante|cent)\s*(?:minutes?|mins?|heures?|h|jours?|semaines?))*\s+avant\b""")
-                    .containsMatchIn(normalizedInput)
-                if (hasOffset || normalizedInput.contains("sans rappel") || normalizedInput.contains("aucun rappel")) {
-                    submitCalendarDraft(draft)
-                } else {
-                    pendingCalendarInput = message
-                    pendingCalendarAwaitingLeadTime = true
-                    status = "Combien de temps avant veux-tu être prévenu ? Tu peux dire 15 minutes, 1 heure, 2 jours ou 1 semaine avant. Par défaut, je mets 15 minutes."
-                    chat.add(ChatMessage(false, status))
-                    speak(status)
-                }
-            }
+            calendarFlowStep = CalendarFlowStep.DATE
+            calendarDatePhrase = ""
+            calendarStartMillis = 0L
+            calendarEventTitle = ""
+            calendarReminderOffsets = emptyList()
+            status = "Bien sûr. Pour quand veux-tu ce rappel dans ton agenda ?"
+            chat.add(ChatMessage(false, status))
+            speak(status)
             return
         }
 

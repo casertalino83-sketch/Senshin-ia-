@@ -586,3 +586,12 @@ Les composants ci-dessous décrivent les versions antérieures et ne sont plus p
 - Réactivité : lectures audio plus courtes, hypothèses finales réduites à 8 alternatives et seuil de détection partielle abaissé ; délai d'attente du service Assistant réduit de 8 s à 2 s.
 - Rappels : protection du traitement complet des commandes vocales ; une exception récupérable est enregistrée localement et ne doit plus fermer l'application. Le rapport partageable contient la pile d'appel, sans enregistrer la phrase prononcée.
 - Limite : la compilation ne prouve pas la fiabilité réelle sur le POCO. À valider écran verrouillé, micro en veille et rappels courts. Un téléphone complètement éteint ne peut pas écouter un mot de réveil.
+
+
+## Assistant agenda conversationnel — Senshinia 1.9.3 (27/12/2026)
+
+- Clarification du besoin : « rappel » désigne un événement de l'agenda Android, avec un ou plusieurs préavis, et non le minuteur/rappel ponctuel Senshinia.
+- Nouveau dialogue guidé : date, heure si nécessaire, titre, premier délai de notification, ajout facultatif d'autres délais, récapitulatif et confirmation explicite avant création.
+- Accepte plusieurs préavis prononcés ensemble ou ajoutés successivement ; « non » termine la liste, « oui » demande un délai supplémentaire, « annule » abandonne sans rien écrire.
+- L'enregistrement utilise le calendrier Google modifiable et la prise en charge existante des préavis natifs et supplémentaires Senshinia.
+- À valider sur téléphone : enchaînement vocal complet, permissions Agenda, notifications et plusieurs préavis.
