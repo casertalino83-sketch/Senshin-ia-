@@ -1,6 +1,5 @@
 package fr.senshin.ia
 
-import android.service.notification.Notification
 import android.service.notification.NotificationListenerService
 import android.util.Log
 import java.util.Locale
