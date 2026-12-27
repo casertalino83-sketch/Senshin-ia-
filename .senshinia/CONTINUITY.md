@@ -1,3 +1,18 @@
+## Senshinia 1.9.8 — pause vocale renforcée et transfert Assistant instrumenté (27 décembre 2026)
+
+- **Version :** 1.9.8 / `versionCode 66`, branche exclusive `android-native`.
+- **Pause vocale en veille :** seuil VAD PCM abaissé pour les microphones moins sensibles ; détection de secours basée sur deux hypothèses partielles Vosk stables (au moins 250 ms), en plus de l'analyse d'énergie et de passages par zéro.
+- **Validation des écouteurs :** l'identification ne dépend plus du seul `AudioDeviceInfo.productName`. Senshinia récupère les appareils réellement connectés aux profils Bluetooth A2DP, HEADSET, HEARING_AID et LE_AUDIO, les déduplique par adresse, vérifie l'alias Android exact `écouteurs sport` et compare l'empreinte SHA-256 persistée. Si plusieurs appareils physiques Bluetooth sont connectés, aucune pause n'est envoyée.
+- **Diagnostic visible :** la notification indique l'entrée micro utilisée et si les écouteurs autorisés sont confirmés. Lorsqu'une voix est détectée, elle indique si la commande `MEDIA_PAUSE` a été envoyée ou si la sortie Bluetooth n'a pas été validée. Les journaux consignent également les sessions média et la commande globale.
+- **Transfert de réveil :** le service de veille reçoit désormais un état distinct quand l'écran Senshin a été ouvert, puis un second état quand le moteur de conversation a effectivement démarré. Le message de notification suit ces étapes.
+- **Lancement arrière-plan :** suppression du lancement direct de `MainActivity` depuis un service en arrière-plan comme prétendu secours. Le code utilise uniquement le chemin système `VoiceInteractionService.showSession()` puis `VoiceInteractionSession.startAssistantActivity()`, prévu pour l'activité de l'assistant ; si Android n'a pas activé le service Assistant, l'échec est signalé au lieu de laisser une attente muette.
+- **Micro conversation :** en cas d'erreur de démarrage avant `onReadyForSpeech`, Senshinia détruit et recrée le `SpeechRecognizer` puis réessaie jusqu'à cinq fois. Lors d'un réveil, le service de veille a déjà libéré son `AudioRecord` ; l'activité évite donc un deuxième ordre PAUSE concurrent et laisse 400 ms au serveur audio.
+- **Reprise automatique :** la demande de réveil expire après 7 secondes côté VoiceInteractionService et 8 secondes côté service de veille. Un échec redémarre Vosk et met à jour la notification ; une arrivée tardive de `onReadyForSpeech` arrête à nouveau proprement la veille.
+- **Modèle vocal :** le modèle Vosk reste chargé en mémoire entre les cycles pour éviter un rechargement complet.
+- **Validation :** la CI confirme uniquement la compilation. La pause réelle dans Spotify, le profil Bluetooth retourné par HyperOS et l'affichage de l'activité depuis l'écran verrouillé doivent encore être confirmés sur le POCO X7 Pro ; la notification de diagnostic doit aider à localiser une étape précise.
+- **APK :** preview/debug uniquement tant que les secrets privés de signature release ne sont pas configurés.
+- **Branches :** seul `android-native` est modifiée ; `main` reste inchangée.
+
 ## Senshinia 1.9.7 — correction du transfert micro, pause vocale réelle et diagnostic de route (27 décembre 2026)
 
 - **Version :** 1.9.7 / `versionCode 65`, branche exclusive `android-native`.

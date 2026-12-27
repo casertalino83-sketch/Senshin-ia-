@@ -1,8 +1,11 @@
-# Reprise immédiate — livraison 1.9.7 (27 décembre 2026)
+# Reprise immédiate — livraison 1.9.8 (27 décembre 2026)
 
 - Branche exclusive : `android-native`. Le `main` doit rester inchangé.
-- Version cible : **1.9.7 / versionCode 65**.
+- Version cible : **1.9.8 / versionCode 66**.
 - Dernier lot : pause vocale via analyse PCM locale, micro Bluetooth des écouteurs si Android le rend disponible, commandes MEDIA_PAUSE explicites, mot de réveil partiel accéléré.
+- Correctif 1.9.8 : profil Bluetooth actif (A2DP/HEADSET/HEARING_AID/LE_AUDIO) + alias exact `écouteurs sport`, VAD PCM plus sensible et détection de secours sur hypothèses Vosk stables.
+- Le passage « Senshin reconnu → activité Assistant reçue → micro de conversation prêt » est maintenant instrumenté. Les lancements directs d'activité depuis le service arrière-plan ne sont plus utilisés en secours ; l'ouverture passe par l'API système de session Assistant.
+- Le moteur SpeechRecognizer est recréé en cas d'erreur de démarrage et réessaie jusqu'à cinq fois ; la veille reprend avec un état d'erreur explicite si le transfert échoue.
 - Correctif 1.9.7 : la pause musique artificielle à l'ouverture a été supprimée ; VAD PCM et `SpeechRecognizer.onBeginningOfSpeech` déclenchent une pause explicite uniquement avec l'alias Bluetooth `écouteurs sport`.
 - Le service surveille les entrées Bluetooth et recrée `AudioRecord` quand le micro SCO/BLE des écouteurs apparaît. La notification affiche la source micro réellement routée.
 - Transfert micro renforcé : libération de la veille avant SpeechRecognizer, réessais en cas de moteur occupé, watchdog de 10 secondes pour relancer Vosk si l'ouverture reste bloquée.

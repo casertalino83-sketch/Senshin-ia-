@@ -2108,8 +2108,19 @@ private fun SenshinScreen(context: Context) {
     // Prefer Google's installed French speech service when available; otherwise
     // respect the phone's configured recognition engine. Never use Senshinia's
     // own adapter as its delegate, which would create a recursive recognizer.
-    val speechRecognizer = remember {
-        createBestSpeechRecognizer(context)
+    var speechRecognizer by remember {
+        mutableStateOf(createBestSpeechRecognizer(context))
+    }
+    fun recreateSpeechRecognizer() {
+        val old = speechRecognizer
+        try { old?.cancel() } catch (_: Exception) { }
+        try { old?.destroy() } catch (_: Exception) { }
+        speechRecognizer = createBestSpeechRecognizer(context)
+        android.util.Log.i(
+            "SenshinSpeech",
+            if (speechRecognizer != null) "Moteur vocal recréé après un échec de démarrage."
+            else "Aucun moteur vocal disponible après réinitialisation."
+        )
     }
     fun retryPendingWakeMicrophoneStart(detail: String) {
         val activity = context as? MainActivity ?: return
@@ -2127,9 +2138,10 @@ private fun SenshinScreen(context: Context) {
             return
         }
 
-        status = "Libération du microphone en cours… nouvelle tentative $attempt/5."
+        status = "Réinitialisation du moteur vocal et libération du microphone… tentative $attempt/5."
+        recreateSpeechRecognizer()
         aiScope.launch {
-            kotlinx.coroutines.delay(250L * attempt)
+            kotlinx.coroutines.delay(350L * attempt)
             if (activity.pendingWakeRequestId == requestId &&
                 voiceSessionActive && !isListening
             ) {
@@ -2168,10 +2180,9 @@ private fun SenshinScreen(context: Context) {
                 val wakeActivity = context as? MainActivity
                 val wakeRequestPending = (wakeActivity?.pendingWakeRequestId ?: 0L) > 0L
                 if (wakeRequestPending &&
-                    (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ||
-                        error == SpeechRecognizer.ERROR_CLIENT)
+                    error != SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS
                 ) {
-                    retryPendingWakeMicrophoneStart("Le service Android a gardé le microphone occupé (code $error).")
+                    retryPendingWakeMicrophoneStart("Le moteur vocal n'a pas démarré correctement (code $error).")
                     return
                 }
                 val wakeRequestFailed = if (wakeRequestPending && wakeActivity != null) {
@@ -2488,13 +2499,16 @@ private fun SenshinScreen(context: Context) {
         pendingMicrophoneMode = mode
         voiceSessionActive = true
         voiceRecognitionFailures = 0
-        if (wakeWordEnabled) WakeWordService.pause(context)
+        val wakeHandoffPending = (context as? MainActivity)?.pendingWakeRequestId?.let { it > 0L } == true
+        // requestWakeConversation() already stops and releases the wake AudioRecord.
+        // Do not send a second PAUSE command during the critical microphone handoff.
+        if (wakeWordEnabled && !wakeHandoffPending) WakeWordService.pause(context)
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             if (wakeWordEnabled) {
-                // Let AudioRecord in the wake service release its input route before
-                // Android's speech engine is asked to capture the conversation.
+                // Give Android's audio server a short, deterministic gap after the
+                // wake AudioRecord has been released before opening the conversation mic.
                 aiScope.launch {
-                    kotlinx.coroutines.delay(250L)
+                    kotlinx.coroutines.delay(if (wakeHandoffPending) 400L else 300L)
                     if (voiceSessionActive && !isListening) listenNow()
                 }
             } else {

@@ -218,12 +218,17 @@ object SenshinDeviceActions {
      */
     fun pauseExternalMediaForVoice(context: Context): Boolean {
         var sessionPauseRequested = false
+        var sessionSummary = "accès notifications désactivé"
         if (hasMediaAccess(context)) {
             try {
                 val manager = context.getSystemService(MediaSessionManager::class.java)
                 val listener = ComponentName(context, SenshinMediaNotificationListener::class.java)
                 val sessions = manager?.getActiveSessions(listener).orEmpty()
                     .filter { it.packageName != context.packageName }
+                sessionSummary = sessions.joinToString { controller ->
+                    val state = controller.playbackState?.state
+                    controller.packageName + ":" + PlaybackState.stateToString(state ?: PlaybackState.STATE_NONE)
+                }.ifBlank { "aucune session média externe" }
 
                 sessions.forEach { controller ->
                     val state = controller.playbackState?.state
@@ -240,6 +245,7 @@ object SenshinDeviceActions {
                 }
             } catch (error: Exception) {
                 android.util.Log.w("SenshinMedia", "Sessions média inaccessibles ; repli sur MEDIA_PAUSE.", error)
+                sessionSummary = "lecture des sessions refusée"
             }
         }
 
@@ -247,7 +253,15 @@ object SenshinDeviceActions {
         // Some players publish a session but do not honour transportControls.pause();
         // sending PAUSE as well cannot restart music (unlike PLAY_PAUSE/TOGGLE).
         val mediaKeyPauseSent = dispatchMediaKey(context, KeyEvent.KEYCODE_MEDIA_PAUSE)
-        return sessionPauseRequested || mediaKeyPauseSent
+        val accepted = sessionPauseRequested || mediaKeyPauseSent
+        android.util.Log.i(
+            "SenshinHeadsetVoicePause",
+            "Pause média demandée ; sessions=" + sessionSummary +
+                " ; pauseSession=" + sessionPauseRequested +
+                " ; MEDIA_PAUSE envoyé=" + mediaKeyPauseSent +
+                " ; accepté=" + accepted + "."
+        )
+        return accepted
     }
 
     /**

@@ -18,50 +18,56 @@ class SenshinVoiceInteractionService : VoiceInteractionService() {
     companion object {
         private const val WAKE_SESSION_ARG = "senshin_wake_word"
         private const val WAKE_REQUEST_ID = "fr.senshin.ia.WAKE_REQUEST_ID"
-        private const val WAKE_FALLBACK_DELAY_MS = 700L
-        private const val WAKE_FAILURE_TIMEOUT_MS = 8_000L
-        private const val WAKE_READY_WAIT_MS = 1_000L
+        private const val WAKE_READY_WAIT_MS = 3_000L
         private const val WAKE_READY_RETRY_MS = 50L
+        private const val WAKE_FAILURE_TIMEOUT_MS = 7_000L
         private val readinessHandler = Handler(Looper.getMainLooper())
 
         @Volatile private var activeInstance: SenshinVoiceInteractionService? = null
 
+        /**
+         * A background Activity launch is not a valid assistant fallback while the
+         * screen is locked. Use Android's selected VoiceInteractionService/Session
+         * pathway only; report a real failure instead of silently issuing startActivity.
+         */
         fun showWakeSession(context: Context): Boolean {
             val requestId = SystemClock.elapsedRealtimeNanos().coerceAtLeast(1L)
             val readyService = activeInstance
-            if (readyService?.systemReady == true) return readyService.requestWakeSession(requestId)
+            if (readyService?.systemReady == true) {
+                return readyService.requestWakeSession(requestId)
+            }
+
             val appContext = context.applicationContext
             val deadline = SystemClock.elapsedRealtime() + WAKE_READY_WAIT_MS
             val retry = object : Runnable {
                 override fun run() {
                     val service = activeInstance
                     if (service?.systemReady == true) {
-                        service.requestWakeSession(requestId)
+                        if (!service.requestWakeSession(requestId)) {
+                            WakeWordService.reportWakeActivityFailed(
+                                appContext,
+                                "Android a refusé la demande d'ouverture de la session Assistant."
+                            )
+                        }
                         return
                     }
+
                     if (SystemClock.elapsedRealtime() >= deadline) {
                         val selectedByAndroid = try {
-                            VoiceInteractionService.isActiveService(appContext, ComponentName(appContext, SenshinVoiceInteractionService::class.java))
-                        } catch (_: Exception) { false }
+                            VoiceInteractionService.isActiveService(
+                                appContext,
+                                ComponentName(appContext, SenshinVoiceInteractionService::class.java)
+                            )
+                        } catch (_: Exception) {
+                            false
+                        }
                         val detail = if (selectedByAndroid) {
-                            "Android a sélectionné Senshinia, mais n'a pas terminé le démarrage de son service Assistant vocal."
+                            "Senshinia est sélectionnée comme assistant, mais Android n'a pas démarré son service VoiceInteraction."
                         } else {
-                            "Android affiche Senshinia dans les réglages, mais son service Assistant vocal n'est pas actif."
+                            "Senshinia n'est pas le service Assistant actif d'Android. Sélectionne-la comme assistant numérique."
                         }
                         Log.e("SenshiniaWake", detail)
-                        val directFallback = Intent(appContext, MainActivity::class.java).apply {
-                            action = MainActivity.ACTION_WAKE_WORD
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
-                            putExtra(MainActivity.EXTRA_START_VOICE, true)
-                            putExtra(MainActivity.EXTRA_WAKE_REQUEST_ID, requestId)
-                        }
-                        try {
-                            appContext.startActivity(directFallback)
-                            Log.w("SenshiniaWake", "Lancement direct de secours de MainActivity après délai du service Assistant.")
-                        } catch (launchError: Exception) {
-                            Log.e("SenshiniaWake", "Le lancement direct de secours a été bloqué.", launchError)
-                            WakeWordService.reportWakeActivityFailed(appContext, detail)
-                        }
+                        WakeWordService.reportWakeActivityFailed(appContext, detail)
                         return
                     }
                     readinessHandler.postDelayed(this, WAKE_READY_RETRY_MS)
@@ -71,30 +77,28 @@ class SenshinVoiceInteractionService : VoiceInteractionService() {
             return true
         }
 
-        fun acknowledgeWakeActivityLaunched(context: android.content.Context, requestId: Long) {
+        fun acknowledgeWakeActivityLaunched(context: Context, requestId: Long) {
             if (requestId <= 0L) return
             activeInstance?.noteWakeActivityLaunched(requestId)
+            WakeWordService.reportWakeActivityLaunched(context)
         }
 
-        fun acknowledgeWakeConversationReady(context: android.content.Context, requestId: Long) {
+        fun acknowledgeWakeConversationReady(context: Context, requestId: Long) {
             if (requestId <= 0L) return
-            val service = activeInstance
-            if (service != null) service.noteWakeConversationReady(requestId)
-            else WakeWordService.reportWakeActivityOpened(context)
+            val handled = activeInstance?.noteWakeConversationReady(requestId) == true
+            if (!handled) WakeWordService.reportWakeActivityOpened(context)
         }
 
-        fun failWakeConversation(context: android.content.Context, requestId: Long, detail: String) {
+        fun failWakeConversation(context: Context, requestId: Long, detail: String) {
             if (requestId <= 0L) return
-            val service = activeInstance
-            if (service != null) service.noteWakeConversationFailed(requestId, detail)
-            else WakeWordService.reportWakeActivityFailed(context, detail)
+            val handled = activeInstance?.noteWakeConversationFailed(requestId, detail) == true
+            if (!handled) WakeWordService.reportWakeActivityFailed(context, detail)
         }
     }
 
     private val wakeHandler = Handler(Looper.getMainLooper())
     @Volatile private var systemReady = false
     @Volatile private var pendingWakeRequestId = 0L
-    private var fallbackRunnable: Runnable? = null
     private var failureTimeoutRunnable: Runnable? = null
 
     private fun requestWakeSession(requestId: Long): Boolean {
@@ -107,80 +111,46 @@ class SenshinVoiceInteractionService : VoiceInteractionService() {
 
         try {
             showSession(args, 0)
-            Log.i("SenshiniaWake", "Session Assistant demandée pour la requête $requestId.")
+            Log.i("SenshiniaWake", "Session Assistant demandée pour la requête " + requestId + ".")
         } catch (error: Exception) {
-            Log.e("SenshiniaWake", "showSession a échoué ; lancement direct de secours prévu.", error)
+            Log.e("SenshiniaWake", "showSession a échoué.", error)
+            noteWakeConversationFailed(requestId, "Android a refusé d'afficher la session Assistant.")
+            return false
         }
 
-        fallbackRunnable = Runnable {
-            if (pendingWakeRequestId == requestId) launchWakeActivityFallback(requestId)
-        }.also { wakeHandler.postDelayed(it, WAKE_FALLBACK_DELAY_MS) }
-
+        failureTimeoutRunnable?.let(wakeHandler::removeCallbacks)
         failureTimeoutRunnable = Runnable {
             noteWakeConversationFailed(
                 requestId,
-                "Le microphone de conversation n'a pas confirmé son démarrage dans le délai prévu."
+                "La session Assistant n'a pas ouvert l'écran ou n'a pas démarré le micro de conversation."
             )
         }.also { wakeHandler.postDelayed(it, WAKE_FAILURE_TIMEOUT_MS) }
         return true
     }
 
-    private fun launchWakeActivityFallback(requestId: Long) {
-        if (pendingWakeRequestId != requestId) return
-        val launch = Intent(this, MainActivity::class.java).apply {
-            action = MainActivity.ACTION_WAKE_WORD
-            addFlags(
-                Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP
-            )
-            putExtra(MainActivity.EXTRA_START_VOICE, true)
-            putExtra(MainActivity.EXTRA_WAKE_REQUEST_ID, requestId)
-        }
-        try {
-            Log.w("SenshiniaWake", "La session Assistant n'a pas accusé réception ; lancement direct de secours.")
-            startActivity(launch)
-        } catch (error: Exception) {
-            Log.e("SenshiniaWake", "Le lancement direct de la conversation a été bloqué.", error)
-            WakeWordService.reportWakeActivityFailed(
-                this,
-                "Android a bloqué l'ouverture de l'activité Assistant."
-            )
-        }
-    }
-
     private fun noteWakeActivityLaunched(requestId: Long) {
         if (pendingWakeRequestId != requestId) return
-        fallbackRunnable?.let(wakeHandler::removeCallbacks)
-        fallbackRunnable = null
-        Log.i("SenshiniaWake", "MainActivity a reçu la requête $requestId ; attente du démarrage du microphone.")
+        Log.i("SenshiniaWake", "MainActivity a reçu la requête " + requestId + " ; attente de la confirmation micro.")
     }
 
-    private fun noteWakeConversationReady(requestId: Long) {
-        if (pendingWakeRequestId != requestId) return
+    private fun noteWakeConversationReady(requestId: Long): Boolean {
+        if (pendingWakeRequestId != requestId) return false
         pendingWakeRequestId = 0L
-        fallbackRunnable?.let(wakeHandler::removeCallbacks)
         failureTimeoutRunnable?.let(wakeHandler::removeCallbacks)
-        fallbackRunnable = null
         failureTimeoutRunnable = null
-        Log.i("SenshiniaWake", "Conversation et microphone prêts (requête $requestId).")
+        Log.i("SenshiniaWake", "Conversation et microphone prêts (requête " + requestId + ").")
         WakeWordService.reportWakeActivityOpened(this)
+        return true
     }
 
-    private fun noteWakeConversationFailed(requestId: Long, detail: String) {
-        if (pendingWakeRequestId != requestId) return
+    private fun noteWakeConversationFailed(requestId: Long, detail: String): Boolean {
+        if (pendingWakeRequestId != requestId) return false
         pendingWakeRequestId = 0L
-        fallbackRunnable?.let(wakeHandler::removeCallbacks)
         failureTimeoutRunnable?.let(wakeHandler::removeCallbacks)
-        fallbackRunnable = null
         failureTimeoutRunnable = null
-        Log.e("SenshiniaWake", "Démarrage de conversation échoué pour $requestId : $detail")
+        Log.e("SenshiniaWake", "Démarrage de conversation échoué pour " + requestId + " : " + detail)
         WakeWordService.reportWakeActivityFailed(this, detail)
-    }
-
-    private fun launchFallbackForPendingWake() {
-        val requestId = pendingWakeRequestId
-        if (requestId > 0L) launchWakeActivityFallback(requestId)
+        return true
     }
 
     override fun onCreate() {
@@ -199,6 +169,7 @@ class SenshinVoiceInteractionService : VoiceInteractionService() {
         } catch (error: Exception) {
             Log.e("SenshiniaHeadset", "Impossible de réactiver les commandes des écouteurs.", error)
         }
+        SenshinBluetoothProfile.initialize(this)
         val prefs = getSharedPreferences("senshin_local_data", MODE_PRIVATE)
         val enabled = prefs.getBoolean("wake_word_enabled", false)
         val manuallyMuted = prefs.getBoolean("microphone_manually_muted", false)
@@ -210,21 +181,20 @@ class SenshinVoiceInteractionService : VoiceInteractionService() {
                 Log.i("SenshiniaWake", "Assistant Android actif : démarrage de l'écoute locale Senshin.")
                 ContextCompat.startForegroundService(
                     this,
-                    android.content.Intent(this, WakeWordService::class.java).setAction(WakeWordService.ACTION_START)
+                    Intent(this, WakeWordService::class.java).setAction(WakeWordService.ACTION_START)
                 )
             } catch (error: Exception) {
                 Log.e("SenshiniaWake", "Android a bloqué le démarrage du service de réveil.", error)
             }
         } else if (manuallyMuted) {
-            try { stopService(android.content.Intent(this, WakeWordService::class.java)) } catch (_: Exception) {}
+            try { stopService(Intent(this, WakeWordService::class.java)) } catch (_: Exception) {}
             Log.i("SenshiniaWake", "Micro désactivé manuellement : aucun service Vosk ne démarre.")
         } else if (enabled) {
-            Log.w("SenshiniaWake", "Mode réveil demandé mais rôle Assistant, modèle ou autorisation microphone manquant.")
+            Log.w("SenshiniaWake", "Mode réveil demandé mais modèle ou autorisation microphone manquant.")
         }
     }
 
     override fun onLaunchVoiceAssistFromKeyguard() {
-        // Earbud Assistant shortcut is not an emergency trigger.
         EmergencySupport.recordHeadsetEvent(
             this,
             "Raccourci Assistant des écouteurs reçu depuis l'écran verrouillé ; aucune urgence déclenchée."
@@ -233,21 +203,31 @@ class SenshinVoiceInteractionService : VoiceInteractionService() {
 
     override fun onShowSessionFailed(args: Bundle) {
         super.onShowSessionFailed(args)
-        Log.e("SenshiniaWake", "Android n'a pas affiché la session Assistant ; lancement direct de secours.")
-        launchFallbackForPendingWake()
+        val requestId = args.getLong(WAKE_REQUEST_ID, pendingWakeRequestId)
+        if (requestId > 0L) {
+            noteWakeConversationFailed(requestId, "Android n'a pas affiché la session Assistant.")
+        } else {
+            WakeWordService.reportWakeActivityFailed(this, "Android n'a pas affiché la session Assistant.")
+        }
     }
 
     override fun onShutdown() {
         systemReady = false
-        fallbackRunnable?.let(wakeHandler::removeCallbacks)
         failureTimeoutRunnable?.let(wakeHandler::removeCallbacks)
-        fallbackRunnable = null
         failureTimeoutRunnable = null
-        pendingWakeRequestId = 0L
-        if (activeInstance === this) {
-            activeInstance = null
-            try { stopService(Intent(this, WakeWordService::class.java)) } catch (_: Exception) {}
+        val requestId = pendingWakeRequestId
+        if (requestId > 0L) {
+            noteWakeConversationFailed(requestId, "Le service Assistant Android a été interrompu.")
         }
+        if (activeInstance === this) activeInstance = null
         super.onShutdown()
+    }
+
+    override fun onDestroy() {
+        systemReady = false
+        failureTimeoutRunnable?.let(wakeHandler::removeCallbacks)
+        failureTimeoutRunnable = null
+        if (activeInstance === this) activeInstance = null
+        super.onDestroy()
     }
 }
