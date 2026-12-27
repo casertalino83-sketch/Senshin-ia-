@@ -829,7 +829,7 @@ private fun SenshinScreen(context: Context) {
                 .edit().putBoolean("recorder_active", true).apply()
             // Pause the detector while Senshinia speaks, then resume after the OEM Dictaphone
             // has been launched. This avoids hearing Senshinia's own spoken prompt as a wake word.
-            WakeWordService.pause(context)
+            if (wakeWordEnabled && !microphoneManuallyDisabled) WakeWordService.pause(context)
             status = "J'ouvre le Dictaphone et je tente de démarrer l'enregistrement automatiquement. Dis « arrête l'enregistrement » pour l'arrêter."
             chat.add(ChatMessage(false, status))
             speakThen(status) {
