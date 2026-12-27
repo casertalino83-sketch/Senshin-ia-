@@ -1,3 +1,9 @@
+## Senshinia 1.9.5 — alias Bluetooth Android (27 décembre 2026)
+
+- Correspondance du périphérique autorisé renforcée pour utiliser l'alias local défini dans les paramètres Android, qui peut différer du nom d'usine annoncé par les écouteurs.
+- La sortie audio active doit toujours correspondre à un seul périphérique appairé ayant l'alias configuré `écouteurs sport`. Une sortie ambiguë ou une seconde sortie Bluetooth entraîne un refus prudent.
+- La comparaison s'appuie sur le nom d'affichage Android et le nom du périphérique appairé ; l'adresse matérielle brute n'est jamais conservée.
+
 ## Senshinia 1.9.5 — pause vocale réservée aux écouteurs et veille renforcée (27 décembre 2026)
 
 - **Version :** 1.9.5 / `versionCode 63`, branche exclusive `android-native`.

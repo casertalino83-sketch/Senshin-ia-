@@ -60,8 +60,12 @@ internal object SenshinBluetoothProfile {
      * Resolve the exact configured output name against paired BluetoothDevice
      * entries instead. Only the SHA-256 fingerprint is persisted.
      */
-    private fun pairedDeviceFingerprintForName(context: Context, outputName: String): String? {
-        if (outputName.isBlank()) return null
+    private fun pairedDeviceFingerprintForName(
+        context: Context,
+        outputName: String,
+        expectedAlias: String
+    ): String? {
+        if (outputName.isBlank() || expectedAlias.isBlank()) return null
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             ContextCompat.checkSelfPermission(
                 context,
@@ -73,7 +77,17 @@ internal object SenshinBluetoothProfile {
             val adapter = context.getSystemService(BluetoothManager::class.java)?.adapter
                 ?: return null
             val matches = adapter.bondedDevices.filter { device ->
-                norm(device.name.orEmpty()) == norm(outputName)
+                // The label shown in Android's paired-device settings is a local alias
+                // on modern Android, and may differ from the remote factory name.
+                val localAlias = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                    device.alias.orEmpty()
+                } else {
+                    device.name.orEmpty()
+                }
+                val outputMatchesDevice =
+                    norm(device.name.orEmpty()) == norm(outputName) ||
+                        norm(localAlias) == norm(outputName)
+                outputMatchesDevice && norm(localAlias) == norm(expectedAlias)
             }
             if (matches.size != 1) return null
 
@@ -102,9 +116,9 @@ internal object SenshinBluetoothProfile {
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val expectedName = configuredHeadsetName(context)
         val outputs = readConnectedBluetoothOutputNames(context)
-        if (outputs.size != 1 || norm(outputs.single()) != norm(expectedName)) return null
+        if (outputs.size != 1) return null
 
-        val fingerprint = pairedDeviceFingerprintForName(context, expectedName) ?: return null
+        val fingerprint = pairedDeviceFingerprintForName(context, outputs.single(), expectedName) ?: return null
         prefs.edit()
             .putString(KEY_NAME, expectedName)
             .putString(KEY_ADDRESS_SHA256, fingerprint)
@@ -141,9 +155,10 @@ internal object SenshinBluetoothProfile {
 
         val expectedName = configuredHeadsetName(context)
         val connected = readConnectedBluetoothOutputNames(context)
-        if (connected.size != 1 || norm(connected.single()) != norm(expectedName)) return false
+        if (connected.size != 1) return false
 
-        val currentFingerprint = pairedDeviceFingerprintForName(context, expectedName) ?: return false
+        val currentFingerprint =
+            pairedDeviceFingerprintForName(context, connected.single(), expectedName) ?: return false
         val savedName = prefs.getString(KEY_NAME, "").orEmpty()
         val savedFingerprint = prefs.getString(KEY_ADDRESS_SHA256, "").orEmpty()
 
@@ -165,14 +180,17 @@ internal object SenshinBluetoothProfile {
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) return null
         if (!isApprovedHeadsetConnected(context)) return null
 
-        val savedName = norm(approvedDeviceName(context))
+        val savedName = approvedDeviceName(context)
+        val savedFingerprint = approvedAddressFingerprint(context)
         val audio = context.getSystemService(AudioManager::class.java) ?: return null
         return try {
             val candidates = audio.availableCommunicationDevices.filter { device ->
+                val outputName = device.productName?.toString().orEmpty()
                 (device.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
                     device.type == AudioDeviceInfo.TYPE_BLE_HEADSET) &&
                     device.isSink &&
-                    norm(device.productName?.toString().orEmpty()) == savedName
+                    (norm(outputName) == norm(savedName) ||
+                        pairedDeviceFingerprintForName(context, outputName, savedName) == savedFingerprint)
             }
             candidates.singleOrNull()
         } catch (_: Exception) {
