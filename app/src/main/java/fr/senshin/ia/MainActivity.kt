@@ -2517,6 +2517,30 @@ private fun SenshinScreen(context: Context) {
         val granted = ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED
         phoneContactsAccessGranted = granted
         phoneBookContacts = if (granted) loadPhoneBookContacts(context) else emptyList()
+
+        // If Android/HyperOS stopped the listener while the app was away, opening the
+        // visible Activity is a safe moment to restore its microphone foreground service.
+        // Wait for any incoming wake-word/notification voice launch to claim the microphone.
+        kotlinx.coroutines.delay(900L)
+        val hasMicrophone = ContextCompat.checkSelfPermission(
+            context, Manifest.permission.RECORD_AUDIO
+        ) == PackageManager.PERMISSION_GRANTED
+        val shouldRestoreWake = prefs.getBoolean(KEY_WAKE_ENABLED, false) &&
+            !prefs.getBoolean(KEY_MICROPHONE_MUTED, false) &&
+            hasMicrophone &&
+            WakeWordModel.isReady(context) &&
+            !voiceSessionActive &&
+            !isListening &&
+            !isPhoneCallActive(context) &&
+            !prefs.getBoolean("recorder_active", false)
+        if (shouldRestoreWake) {
+            try {
+                WakeWordService.start(context)
+                android.util.Log.i("SenshiniaWake", "Service de réveil restauré au retour de l'application au premier plan.")
+            } catch (error: Exception) {
+                android.util.Log.e("SenshiniaWake", "Restauration du service de réveil au retour de l'application impossible.", error)
+            }
+        }
     }
     LaunchedEffect(voiceRequestToken) {
         if (voiceRequestToken > 0) {

@@ -51,6 +51,9 @@ class SenshinVoiceInteractionSessionService : VoiceInteractionSessionService() {
 class SenshinVoiceInteractionSession(context: android.content.Context) : VoiceInteractionSession(context) {
     private val sessionHandler = Handler(Looper.getMainLooper())
     private var hideWatchdog: Runnable? = null
+    private var activityLaunchRetry: Runnable? = null
+    @Volatile private var activityLaunchConfirmed = false
+    private var pendingWakeRequestId = 0L
 
     override fun onPrepareShow(args: android.os.Bundle?, showFlags: Int) {
         super.onPrepareShow(args, showFlags)
@@ -62,6 +65,8 @@ class SenshinVoiceInteractionSession(context: android.content.Context) : VoiceIn
     override fun onShow(args: android.os.Bundle?, showFlags: Int) {
         super.onShow(args, showFlags)
         val wakeRequestId = args?.getLong("fr.senshin.ia.WAKE_REQUEST_ID", 0L) ?: 0L
+        pendingWakeRequestId = wakeRequestId
+        activityLaunchConfirmed = false
         val launch = Intent(context, MainActivity::class.java).apply {
             action = if (wakeRequestId > 0L) MainActivity.ACTION_WAKE_WORD else MainActivity.ACTION_HEADSET_VOICE
             // startAssistantActivity adds NEW_TASK itself; keep only the
@@ -74,12 +79,33 @@ class SenshinVoiceInteractionSession(context: android.content.Context) : VoiceIn
         // This system lock keeps the CPU awake while Android brings the Activity
         // above the keyguard. The system releases it when we hide the session.
         setKeepAwake(true)
+        activityLaunchRetry?.let(sessionHandler::removeCallbacks)
         hideWatchdog?.let(sessionHandler::removeCallbacks)
         hideWatchdog = Runnable {
-            Log.e("SenshiniaWake", "Le watchdog Assistant masque la session : MainActivity n'a pas confirmé sa réception.")
+            if (activityLaunchConfirmed) return@Runnable
+            Log.e("SenshiniaWake", "Le watchdog Assistant expire : MainActivity n'a pas confirmé son ouverture après deux tentatives.")
+            if (pendingWakeRequestId > 0L) {
+                SenshinVoiceInteractionService.failWakeConversation(
+                    context,
+                    pendingWakeRequestId,
+                    "Android n'a pas ouvert l'écran Senshin après deux tentatives."
+                )
+            }
             setKeepAwake(false)
             hide()
-        }.also { sessionHandler.postDelayed(it, 6_000L) }
+        }.also { sessionHandler.postDelayed(it, 12_000L) }
+
+        // HyperOS can delay the first activity transition when it wakes the display.
+        // Retry once with the same request ID; MainActivity de-duplicates deliveries.
+        activityLaunchRetry = Runnable {
+            if (activityLaunchConfirmed) return@Runnable
+            try {
+                startAssistantActivity(launch)
+                Log.w("SenshiniaWake", "Seconde tentative startAssistantActivity pour la requête " + wakeRequestId + ".")
+            } catch (error: Exception) {
+                Log.e("SenshiniaWake", "Seconde tentative d'ouverture Assistant refusée.", error)
+            }
+        }.also { sessionHandler.postDelayed(it, 2_400L) }
 
         try {
             // This system-authorized API is the supported path for bringing an assistant
@@ -90,29 +116,31 @@ class SenshinVoiceInteractionSession(context: android.content.Context) : VoiceIn
                 if (wakeRequestId > 0L) "startAssistantActivity appelé pour le réveil " + wakeRequestId + "."
                 else "startAssistantActivity appelé."
             )
-            // Do not hide after an arbitrary 500 ms. MainActivity dismisses the
-            // session only after onCreate/onNewIntent receives the wake request.
+            // MainActivity dismisses the session only after onCreate/onNewIntent receives the request.
         } catch (error: Exception) {
-            Log.e("SenshiniaWake", "startAssistantActivity a échoué.", error)
-            hideWatchdog?.let(sessionHandler::removeCallbacks)
-            hideWatchdog = null
-            setKeepAwake(false)
-            if (wakeRequestId > 0L) {
-                SenshinVoiceInteractionService.failWakeConversation(
-                    context,
-                    wakeRequestId,
-                    "Android a refusé le lancement de l'écran Senshin : " +
-                        (error.message ?: "erreur inconnue")
-                )
-            }
-            sessionHandler.post { hide() }
+            Log.e("SenshiniaWake", "Première tentative startAssistantActivity refusée ; une reprise est programmée.", error)
+            // Keep the system-owned session and CPU awake while the retry is pending.
+            activityLaunchRetry?.let(sessionHandler::removeCallbacks)
+            activityLaunchRetry = Runnable {
+                if (activityLaunchConfirmed) return@Runnable
+                try {
+                    startAssistantActivity(launch)
+                    Log.w("SenshiniaWake", "Tentative de reprise startAssistantActivity exécutée.")
+                } catch (retryError: Exception) {
+                    Log.e("SenshiniaWake", "Reprise startAssistantActivity refusée.", retryError)
+                }
+            }.also { sessionHandler.postDelayed(it, 900L) }
         }
     }
 
     fun dismissAfterActivityLaunched() {
         sessionHandler.post {
+            activityLaunchConfirmed = true
+            activityLaunchRetry?.let(sessionHandler::removeCallbacks)
+            activityLaunchRetry = null
             hideWatchdog?.let(sessionHandler::removeCallbacks)
             hideWatchdog = null
+            pendingWakeRequestId = 0L
             Log.i("SenshiniaWake", "MainActivity a confirmé son lancement ; fermeture propre de la session Assistant.")
             setKeepAwake(false)
             SenshinVoiceInteractionSessionService.detachSession(this)
@@ -121,6 +149,8 @@ class SenshinVoiceInteractionSession(context: android.content.Context) : VoiceIn
     }
 
     override fun onDestroy() {
+        activityLaunchRetry?.let(sessionHandler::removeCallbacks)
+        activityLaunchRetry = null
         hideWatchdog?.let(sessionHandler::removeCallbacks)
         hideWatchdog = null
         setKeepAwake(false)

@@ -53,7 +53,7 @@ class WakeWordService : Service() {
         private const val NOTIFICATION_ID = 2708
         private const val SAMPLE_RATE = 16_000
         private const val VOICE_FRAME_MIN_RMS = 55.0
-        private const val WAKE_HANDOFF_TIMEOUT_MS = 8_000L
+        private const val WAKE_HANDOFF_TIMEOUT_MS = 15_000L
 
         fun start(context: Context) {
             val intent = Intent(context, WakeWordService::class.java).setAction(ACTION_START)
@@ -65,7 +65,11 @@ class WakeWordService : Service() {
         }
 
         fun pause(context: Context) {
-            context.startService(Intent(context, WakeWordService::class.java).setAction(ACTION_PAUSE))
+            dispatchForegroundCommand(
+                context,
+                Intent(context, WakeWordService::class.java).setAction(ACTION_PAUSE),
+                "pause"
+            )
         }
 
         fun resume(context: Context) {
@@ -76,26 +80,47 @@ class WakeWordService : Service() {
                 Log.d("SenshiniaWake", "Reprise ignorée : le mode réveil est désactivé ou le micro est coupé manuellement.")
                 return
             }
-            context.startService(Intent(context, WakeWordService::class.java).setAction(ACTION_RESUME))
+            dispatchForegroundCommand(
+                context,
+                Intent(context, WakeWordService::class.java).setAction(ACTION_RESUME),
+                "reprise"
+            )
+        }
+
+        private fun dispatchForegroundCommand(context: Context, intent: Intent, label: String) {
+            try {
+                // VoiceInteractionService is allowed to restore its microphone foreground
+                // service from the background. Using startForegroundService also gives a
+                // newly-created service the required foreground-start deadline.
+                ContextCompat.startForegroundService(context, intent)
+            } catch (error: Exception) {
+                Log.e("SenshiniaWake", "Impossible d'envoyer la commande de $label au service de veille.", error)
+            }
         }
 
         fun reportWakeActivityLaunched(context: Context) {
-            context.startService(
-                Intent(context, WakeWordService::class.java).setAction(ACTION_WAKE_ACTIVITY_LAUNCHED)
+            dispatchForegroundCommand(
+                context,
+                Intent(context, WakeWordService::class.java).setAction(ACTION_WAKE_ACTIVITY_LAUNCHED),
+                "transfert d'écran"
             )
         }
 
         fun reportWakeActivityOpened(context: Context) {
-            context.startService(
-                Intent(context, WakeWordService::class.java).setAction(ACTION_WAKE_ACTIVITY_OPENED)
+            dispatchForegroundCommand(
+                context,
+                Intent(context, WakeWordService::class.java).setAction(ACTION_WAKE_ACTIVITY_OPENED),
+                "confirmation d'ouverture"
             )
         }
 
         fun reportWakeActivityFailed(context: Context, detail: String) {
-            context.startService(
+            dispatchForegroundCommand(
+                context,
                 Intent(context, WakeWordService::class.java)
                     .setAction(ACTION_WAKE_ACTIVITY_FAILED)
-                    .putExtra(EXTRA_WAKE_FAILURE_DETAIL, detail.take(160))
+                    .putExtra(EXTRA_WAKE_FAILURE_DETAIL, detail.take(160)),
+                "échec d'ouverture"
             )
         }
     }
@@ -212,7 +237,10 @@ class WakeWordService : Service() {
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
             getSharedPreferences("senshin_local_data", MODE_PRIVATE)
-                .edit().putBoolean("wake_word_enabled", false).apply()
+                .edit()
+                .putBoolean("wake_word_enabled", false)
+                .putBoolean("wake_service_paused_for_task", false)
+                .apply()
             mainHandler.removeCallbacks(notificationGuardian)
             mainHandler.removeCallbacks(wakeHandoffTimeout)
             wakeHandoffPending = false
@@ -241,56 +269,24 @@ class WakeWordService : Service() {
             return START_NOT_STICKY
         }
 
-        when (intent?.action) {
-            ACTION_WAKE_ACTIVITY_LAUNCHED -> {
-                if (wakeHandoffPending) {
-                    updateNotification("Écran Senshin ouvert — démarrage du microphone de conversation…")
-                }
-                scheduleNotificationGuardian()
-                return START_STICKY
-            }
-            ACTION_WAKE_ACTIVITY_OPENED -> {
-                wakeHandoffPending = false
-                mainHandler.removeCallbacks(wakeHandoffTimeout)
-                paused = true
-                releaseCpuWakeLock()
-                updateNotification("Conversation Senshin ouverte. Parle normalement.")
-                scheduleNotificationGuardian()
-                return START_STICKY
-            }
-            ACTION_WAKE_ACTIVITY_FAILED -> {
-                wakeHandoffPending = false
-                mainHandler.removeCallbacks(wakeHandoffTimeout)
-                val detail = intent.getStringExtra(EXTRA_WAKE_FAILURE_DETAIL).orEmpty()
-                paused = false
-                updateNotification(
-                    if (detail.isBlank()) {
-                        "Conversation non ouverte. Le micro de veille reprend ; réessaie « Senshin »."
-                    } else {
-                        "Ouverture bloquée : $detail. Le micro de veille reprend."
-                    }
-                )
-                startWorkerIfNeeded()
-                scheduleNotificationGuardian()
-                return START_STICKY
-            }
-        }
-
         if (!WakeWordModel.isReady(this)) {
             releaseCpuWakeLock()
+            stopForeground(STOP_FOREGROUND_REMOVE)
             updateNotification("Modèle français absent. Télécharge-le depuis Paramètres.")
             stopSelf(startId)
             return START_NOT_STICKY
         }
         if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
             releaseCpuWakeLock()
+            stopForeground(STOP_FOREGROUND_REMOVE)
             updateNotification("Microphone non autorisé. Autorise-le dans les réglages Android.")
             stopSelf(startId)
             return START_NOT_STICKY
         }
 
-        // Every start/resume path must be a foreground microphone service. Otherwise Android
-        // can create a background service that never gets a working microphone.
+        // Promote every non-stop command, including wake handoff callbacks. A callback can
+        // recreate this service after Android/Xiaomi killed its process; it must never resume
+        // Vosk as an ordinary background service without a foreground microphone notification.
         try {
             createNotificationChannel()
             val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
@@ -301,13 +297,53 @@ class WakeWordService : Service() {
         } catch (error: Exception) {
             Log.e("SenshiniaWake", "Impossible de démarrer le service micro", error)
             releaseCpuWakeLock()
-            updateNotification("Démarrage micro refusé par Android : ${error.message ?: "autorisation ou économie d'énergie"}")
+            stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf(startId)
             return START_NOT_STICKY
         }
 
         when (intent?.action) {
+            ACTION_WAKE_ACTIVITY_LAUNCHED -> {
+                getSharedPreferences("senshin_local_data", MODE_PRIVATE).edit()
+                    .putBoolean("wake_service_paused_for_task", true).apply()
+                paused = true
+                if (wakeHandoffPending) {
+                    updateNotification("Écran Senshin ouvert — démarrage du microphone de conversation…")
+                }
+                releaseCpuWakeLock()
+                return START_STICKY
+            }
+            ACTION_WAKE_ACTIVITY_OPENED -> {
+                wakeHandoffPending = false
+                mainHandler.removeCallbacks(wakeHandoffTimeout)
+                getSharedPreferences("senshin_local_data", MODE_PRIVATE).edit()
+                    .putBoolean("wake_service_paused_for_task", true).apply()
+                paused = true
+                releaseRecorder()
+                releaseCpuWakeLock()
+                updateNotification("Conversation Senshin ouverte. Parle normalement.")
+                return START_STICKY
+            }
+            ACTION_WAKE_ACTIVITY_FAILED -> {
+                wakeHandoffPending = false
+                mainHandler.removeCallbacks(wakeHandoffTimeout)
+                getSharedPreferences("senshin_local_data", MODE_PRIVATE).edit()
+                    .putBoolean("wake_service_paused_for_task", false).apply()
+                val detail = intent.getStringExtra(EXTRA_WAKE_FAILURE_DETAIL).orEmpty()
+                paused = false
+                updateNotification(
+                    if (detail.isBlank()) {
+                        "Conversation non ouverte. Le micro de veille reprend ; réessaie « Senshin »."
+                    } else {
+                        "Ouverture bloquée : $detail. Le micro de veille reprend."
+                    }
+                )
+                startWorkerIfNeeded()
+                return START_STICKY
+            }
             ACTION_PAUSE -> {
+                getSharedPreferences("senshin_local_data", MODE_PRIVATE).edit()
+                    .putBoolean("wake_service_paused_for_task", true).apply()
                 paused = true
                 releaseRecorder()
                 releaseCpuWakeLock()
@@ -315,6 +351,8 @@ class WakeWordService : Service() {
                 return START_STICKY
             }
             ACTION_RESUME -> {
+                getSharedPreferences("senshin_local_data", MODE_PRIVATE).edit()
+                    .putBoolean("wake_service_paused_for_task", false).apply()
                 paused = false
                 updateNotification("Micro actif. Dis simplement « Senshin ».")
                 startWorkerIfNeeded()
@@ -322,6 +360,19 @@ class WakeWordService : Service() {
             }
         }
 
+        val persistedPause = getSharedPreferences("senshin_local_data", MODE_PRIVATE)
+            .getBoolean("wake_service_paused_for_task", false)
+        if (intent == null && persistedPause) {
+            paused = true
+            running.set(false)
+            releaseRecorder()
+            releaseCpuWakeLock()
+            updateNotification("Veille en pause pendant la conversation ou l'enregistrement.")
+            return START_STICKY
+        }
+
+        getSharedPreferences("senshin_local_data", MODE_PRIVATE).edit()
+            .putBoolean("wake_service_paused_for_task", false).apply()
         paused = false
         updateNotification("Initialisation du moteur vocal français…")
         startWorkerIfNeeded()
@@ -759,6 +810,8 @@ class WakeWordService : Service() {
                 ", durée " + durationMs + " ms)."
         )
         paused = true
+        getSharedPreferences("senshin_local_data", MODE_PRIVATE).edit()
+            .putBoolean("wake_service_paused_for_task", true).apply()
         releaseRecorder()
         wakeHandoffPending = true
         mainHandler.removeCallbacks(wakeHandoffTimeout)
@@ -804,8 +857,17 @@ class WakeWordService : Service() {
     }
 
     private fun buildNotification(message: String = "En veille locale. Dis simplement « Senshin »."): Notification {
+        val openAppIntent = Intent(this, MainActivity::class.java).apply {
+            action = MainActivity.ACTION_WAKE_WORD
+            addFlags(
+                Intent.FLAG_ACTIVITY_NEW_TASK or
+                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
+                    Intent.FLAG_ACTIVITY_SINGLE_TOP
+            )
+            putExtra(MainActivity.EXTRA_START_VOICE, true)
+        }
         val openApp = PendingIntent.getActivity(
-            this, 2708, Intent(this, MainActivity::class.java),
+            this, 2708, openAppIntent,
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
         )
         return NotificationCompat.Builder(this, CHANNEL_ID)
@@ -891,6 +953,33 @@ class WakeWordService : Service() {
         } catch (error: Exception) {
             Log.w("SenshiniaWake", "Impossible de mettre à jour la notification du réveil.", error)
         }
+    }
+
+    override fun onTaskRemoved(rootIntent: Intent?) {
+        val prefs = getSharedPreferences("senshin_local_data", MODE_PRIVATE)
+        val wakeEnabled = prefs.getBoolean("wake_word_enabled", false)
+        val manuallyMuted = prefs.getBoolean("microphone_manually_muted", false)
+        if (wakeEnabled && !manuallyMuted) {
+            try {
+                createNotificationChannel()
+                val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE
+                } else 0
+                ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(
+                    if (paused) {
+                        "Application fermée • veille conservée en pause pendant la conversation."
+                    } else {
+                        "Application fermée • écoute locale maintenue. Dis « Senshin »."
+                    }
+                ), type)
+                scheduleNotificationGuardian()
+                if (!paused && !wakeHandoffPending && !running.get()) startWorkerIfNeeded()
+                Log.i("SenshiniaWake", "Tâche de l'application retirée : service de veille conservé.")
+            } catch (error: Exception) {
+                Log.e("SenshiniaWake", "Impossible de conserver le service après fermeture de l'écran.", error)
+            }
+        }
+        super.onTaskRemoved(rootIntent)
     }
 
     override fun onDestroy() {

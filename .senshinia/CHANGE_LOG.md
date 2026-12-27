@@ -1,3 +1,13 @@
+## Senshinia 1.10.3 — réveil persistant et transfert Assistant renforcé (27 décembre 2026)
+
+- Réveil : les actions de confirmation/échec du transfert relancent maintenant le service avec `startForegroundService`, et chaque commande non-STOP promeut le service avant de traiter son action. Un service recréé en arrière-plan ne démarre donc plus Vosk comme simple service sans notification micro de premier plan.
+- État micro : persistance du fait que la veille est en pause pendant une conversation ou un enregistrement. Après un redémarrage système du service, le microphone Vosk ne se rouvre pas en concurrence avec SpeechRecognizer ; la reprise explicite efface cet état.
+- Fermeture de l'application : `WakeWordService` déclare explicitement `stopWithTask=false` et réaffirme son premier plan dans `onTaskRemoved`. Au retour de MainActivity, une restauration différée relance l'écoute uniquement si aucune conversation, prise d'appel ou capture Dictaphone n'est active.
+- Ouverture : la notification ouvre directement Senshinia en mode conversation. La session Android Assistant retente une fois l'ouverture de MainActivity et conserve le verrou CPU jusqu'à la confirmation, avec un délai de récupération plus long pour les démarrages à froid.
+- Version 1.10.3 / code 71 ; branche `android-native`. Compilation et vérification de CI à venir. Aucun essai physique POCO X7 Pro/HyperOS n'est revendiqué à ce stade. Une fermeture forcée depuis les réglages Android reste une interdiction système distincte d'un simple balayage de l'application.
+
+---
+
 ## Validation CI 1.10.2 — APK preview compilée (27 décembre 2026)
 
 - Commit source : `286789065e2f83ba0a4b24ffe7f591146ead6334`.
