@@ -1,3 +1,15 @@
+## CI 1.10.1 — compilation preview réussie (27 décembre 2026)
+
+- Commit source compilé : `eb416147fc8b041507b069f2d04a7302a3a8b22a`.
+- GitHub Actions : exécution #461, run ID `52067802250`, conclusion `success`.
+- `assembleDebug` et téléversement de l'APK preview réussis.
+- Artefact : `senshin-ia-preview-debug-apk`, ID `17958588495`, 26 591 921 octets (archive ZIP).
+- APK extraite : 54 036 774 octets ; SHA-256 `376b8d4312ec07f0c45f25a279463e6303e2475150d567efccfcd5f3999f0e04`.
+- Release signée ignorée : secrets privés de signature non configurés.
+- Limite : compilation vérifiée ; aucun essai physique POCO X7 Pro/HyperOS n'est revendiqué.
+
+---
+
 ## Reprise après demande de correction complète — 27 décembre 2026
 
 - Dictaphone : SenshinRecorderService interne branché dans la commande vocale, MediaRecorder dans l'ordre requis, bouton notification Arrêter, double appui des écouteurs pour sauvegarder. Test réel restant.
