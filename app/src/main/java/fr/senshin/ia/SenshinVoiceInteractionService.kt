@@ -18,10 +18,10 @@ class SenshinVoiceInteractionService : VoiceInteractionService() {
     companion object {
         private const val WAKE_SESSION_ARG = "senshin_wake_word"
         private const val WAKE_REQUEST_ID = "fr.senshin.ia.WAKE_REQUEST_ID"
-        private const val WAKE_FALLBACK_DELAY_MS = 900L
+        private const val WAKE_FALLBACK_DELAY_MS = 450L
         private const val WAKE_FAILURE_TIMEOUT_MS = 8_000L
-        private const val WAKE_READY_WAIT_MS = 8_000L
-        private const val WAKE_READY_RETRY_MS = 250L
+        private const val WAKE_READY_WAIT_MS = 2_000L
+        private const val WAKE_READY_RETRY_MS = 100L
         private val readinessHandler = Handler(Looper.getMainLooper())
 
         @Volatile private var activeInstance: SenshinVoiceInteractionService? = null

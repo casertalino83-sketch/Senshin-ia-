@@ -795,6 +795,7 @@ private fun SenshinScreen(context: Context) {
         alternatives: List<String> = emptyList(),
         confidence: Float? = null
     ) {
+        try {
         val message = raw.trim()
         if (message.isBlank()) return
         chat.add(ChatMessage(true, message))
@@ -1986,6 +1987,16 @@ private fun SenshinScreen(context: Context) {
             }
 
             else -> askLocalAi(message)
+        }
+        } catch (error: Exception) {
+            android.util.Log.e("SenshinCommand", "Échec du traitement d'une commande.", error)
+            SenshinCrashDiagnostics.recordHandledCommandError(context, error)
+            status = "Une erreur est survenue pendant cette demande. La veille vocale va reprendre."
+            runCatching { chat.add(ChatMessage(false, status)) }
+            if (fromVoice && wakeWordEnabled && !microphoneManuallyDisabled) {
+                runCatching { WakeWordService.resume(context) }
+                    .onFailure { android.util.Log.e("SenshinCommand", "Reprise de la veille impossible.", it) }
+            }
         }
     }
 

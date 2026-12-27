@@ -577,3 +577,12 @@ Les composants ci-dessous décrivent les versions antérieures et ne sont plus p
 - Essais matériels requis sur téléphone et écouteurs : bouton simple qui met en pause/reprend le lecteur, maintien de 2 secondes, lecture pendant réponse TTS, arrêt après fin TTS, et commande vocale explicite de reprise. Aucune validation matérielle n'est revendiquée par la CI.
 
 - Nouvel élément A5 : annonce du correspondant et demande de réponse uniquement avec les écouteurs Bluetooth précisément autorisés ; examiner ROLE_CALL_SCREENING pour l'identification, préserver le téléphone natif et valider séparément la réponse vocale (acceptRingingCall dépréciée et permission ANSWER_PHONE_CALLS). Aucun comportement d'appel n'est encore codé ou activé.
+
+
+## Correctifs stabilité — Senshinia 1.9.2 (27/12/2026)
+
+- Veille vocale : une erreur ponctuelle d'AudioRecord/Vosk ne désactive plus définitivement le détecteur ; reprise automatique avec temporisation progressive, sans relancer après une pause volontaire.
+- Écran verrouillé : ajout d'un PARTIAL_WAKE_LOCK tant que la veille micro est active, libéré pendant les commandes et à l'arrêt du service.
+- Réactivité : lectures audio plus courtes, hypothèses finales réduites à 8 alternatives et seuil de détection partielle abaissé ; délai d'attente du service Assistant réduit de 8 s à 2 s.
+- Rappels : protection du traitement complet des commandes vocales ; une exception récupérable est enregistrée localement et ne doit plus fermer l'application. Le rapport partageable contient la pile d'appel, sans enregistrer la phrase prononcée.
+- Limite : la compilation ne prouve pas la fiabilité réelle sur le POCO. À valider écran verrouillé, micro en veille et rappels courts. Un téléphone complètement éteint ne peut pas écouter un mot de réveil.

@@ -65,6 +65,25 @@ class SenshiniaApplication : Application() {
 internal object SenshinCrashDiagnostics {
     private const val REPORT_NAME = "senshinia_last_crash.txt"
 
+    fun recordHandledCommandError(context: Context, error: Throwable) {
+        try {
+            val report = buildString {
+                appendLine("Senshinia command error (caught)")
+                appendLine("Date: " + SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.FRANCE).format(Date()))
+                appendLine("Package: " + context.packageName)
+                appendLine("Android API: " + Build.VERSION.SDK_INT)
+                appendLine("Manufacturer: " + Build.MANUFACTURER)
+                appendLine("Model: " + Build.MODEL)
+                appendLine("Source: voice command processing")
+                appendLine()
+                append(error.stackTraceToString())
+            }
+            File(context.filesDir, REPORT_NAME).writeText(report.take(80_000))
+        } catch (writeError: Exception) {
+            android.util.Log.e("SenshinDiagnostics", "Impossible d'enregistrer l'erreur de commande.", writeError)
+        }
+    }
+
     fun latestReport(context: Context): String? =
         runCatching { File(context.filesDir, REPORT_NAME).takeIf { it.exists() }?.readText() }.getOrNull()
 
@@ -96,8 +115,8 @@ internal fun SenshinCrashDiagnosticsCard(context: Context) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Text("STABILITÉ DE SENSHINIA", style = MaterialTheme.typography.titleMedium)
             Text(
-                if (hasReport.value) "Un plantage précédent a été enregistré localement. Tu peux partager son rapport pour identifier l'erreur."
-                else "Aucun plantage non intercepté n'a encore été enregistré sur cette installation.",
+                if (hasReport.value) "Un incident précédent a été enregistré localement. Tu peux partager son rapport pour identifier l'erreur."
+                else "Aucun incident non intercepté n'a encore été enregistré sur cette installation.",
                 style = MaterialTheme.typography.bodySmall,
                 color = MaterialTheme.colorScheme.onSurfaceVariant
             )
