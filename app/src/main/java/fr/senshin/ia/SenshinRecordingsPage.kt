@@ -732,7 +732,7 @@ private fun RecorderWaveform(active: Boolean) {
         val count = 42
         val slot = size.width / count.toFloat()
         for (index in 0 until count) {
-            val wave = abs(sin(index * 0.47 + if (active) phase else 0.0))
+            val wave = abs(sin(index * 0.47 + if (active) phase.toDouble() else 0.0))
             val envelope = 0.18 + 0.78 * wave
             val barHeight = (size.height * envelope * if (active) 0.88 else 0.34).toFloat()
                 .coerceAtLeast(4f)

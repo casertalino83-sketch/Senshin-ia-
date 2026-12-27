@@ -151,7 +151,7 @@ class SenshinVoiceInteractionService : VoiceInteractionService() {
         failureTimeoutRunnable?.let(wakeHandler::removeCallbacks)
         failureTimeoutRunnable = null
         Log.i("SenshiniaWake", "Conversation et microphone prêts (requête " + requestId + ").")
-        WakeWordService.reportWakeActivityOpened(this)
+        WakeWordService.reportWakeActivityOpened(this, requestId)
         return true
     }
 
@@ -161,7 +161,7 @@ class SenshinVoiceInteractionService : VoiceInteractionService() {
         failureTimeoutRunnable?.let(wakeHandler::removeCallbacks)
         failureTimeoutRunnable = null
         Log.e("SenshiniaWake", "Démarrage de conversation échoué pour " + requestId + " : " + detail)
-        WakeWordService.reportWakeActivityFailed(this, detail)
+        WakeWordService.reportWakeActivityFailed(this, detail, requestId)
         return true
     }
 

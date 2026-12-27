@@ -328,7 +328,7 @@ class SenshinRecorderService : Service() {
                 if (recordingPaused) "Reprendre" else "Pause",
                 toggle
             )
-            .addAction(android.R.drawable.ic_media_stop, "Arrêter", stop)
+            .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Arrêter", stop)
             .build()
     }
 
