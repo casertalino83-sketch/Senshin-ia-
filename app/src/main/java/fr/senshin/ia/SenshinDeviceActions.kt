@@ -227,7 +227,16 @@ object SenshinDeviceActions {
                     .filter { it.packageName != context.packageName }
                 sessionSummary = sessions.joinToString { controller ->
                     val state = controller.playbackState?.state
-                    controller.packageName + ":" + PlaybackState.stateToString(state ?: PlaybackState.STATE_NONE)
+                    controller.packageName + ":" + (
+                        when (state) {
+                            PlaybackState.STATE_PLAYING -> "PLAYING"
+                            PlaybackState.STATE_BUFFERING -> "BUFFERING"
+                            PlaybackState.STATE_PAUSED -> "PAUSED"
+                            PlaybackState.STATE_STOPPED -> "STOPPED"
+                            PlaybackState.STATE_NONE -> "NONE"
+                            else -> "OTHER"
+                        }
+                    )
                 }.ifBlank { "aucune session média externe" }
 
                 sessions.forEach { controller ->
