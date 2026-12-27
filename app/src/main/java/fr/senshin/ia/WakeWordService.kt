@@ -378,10 +378,11 @@ class WakeWordService : Service() {
                     }
                     retryDelayMs = 1_000L
                     val routedInput = try { recorder.routedDevice } catch (_: Exception) { null }
+                    val inputLabel = routedInput?.productName?.toString()?.takeIf { it.isNotBlank() }
+                        ?: "micro Android par défaut"
                     Log.i(
                         "SenshinBluetoothVoice",
-                        "Route d'entrée active : " +
-                            (routedInput?.productName?.toString() ?: "micro Android par défaut") +
+                        "Route d'entrée active : " + inputLabel +
                             " ; type=" + (routedInput?.type ?: -1) + "."
                     )
                     updateNotification("Micro actif — entrée : " + inputLabel + ". Dis « Senshin ».")
