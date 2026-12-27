@@ -1,3 +1,15 @@
+## Validation CI 1.10.3 — APK preview compilée (27 décembre 2026)
+
+- Commit source : `79cdef50a5095c0a6f04e9974e48cf3341e0d1e7`.
+- GitHub Actions #466, run `52071709816` : conclusion `success`; `assembleDebug` et téléversement de l'artefact réussis.
+- Artefact `senshin-ia-preview-debug-apk`, ID `17960538059`, archive `senshinia-1.10.3-preview.zip`, 26 601 617 octets.
+- APK extraite : 54 036 810 octets ; SHA-256 `df75216562b1ec31fcd2205a57a1754ea438acd382dfbbbb3d18dc41093f3311`.
+- Archive ZIP SHA-256 : `e77bee9be5ab7ced334e9498fb977cd4c3242cba93c52cd97ef98e93fe277620`.
+- APK contrôlée : intégrité ZIP/APK vérifiée sans erreur. Build release signé ignoré (secrets privés non configurés).
+- Limite : la compilation est confirmée, mais aucun essai physique POCO X7 Pro/HyperOS n'a encore été réalisé.
+
+---
+
 ## Senshinia 1.10.3 — réveil persistant et transfert Assistant renforcé (27 décembre 2026)
 
 - Réveil : les actions de confirmation/échec du transfert relancent maintenant le service avec `startForegroundService`, et chaque commande non-STOP promeut le service avant de traiter son action. Un service recréé en arrière-plan ne démarre donc plus Vosk comme simple service sans notification micro de premier plan.
