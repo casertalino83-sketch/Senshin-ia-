@@ -884,11 +884,9 @@ private fun SenshinScreen(context: Context) {
         ) || normalizedQuestion.startsWith("enregistre ma voix ") ||
             normalizedQuestion.startsWith("lance un enregistrement")
         if (startRecorder) {
+            // processMessage runs after the speech result callback has ended capture.
+            // Stop the voice session and keep the Vosk microphone released for Xiaomi Recorder.
             voiceSessionActive = false
-            isListening = false
-            try { speechRecognizer?.cancel() } catch (error: Exception) {
-                android.util.Log.w("SenshinRecorder", "Libération du moteur de dictée avant ouverture du Dictaphone impossible.", error)
-            }
             pendingMicrophoneMode = "command"
             context.getSharedPreferences("senshin_local_data", Context.MODE_PRIVATE)
                 .edit().putBoolean("recorder_active", true).apply()
