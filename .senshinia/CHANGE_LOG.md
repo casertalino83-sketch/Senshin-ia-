@@ -1,3 +1,6 @@
+## 27 décembre 2026 — correction après CI 1.10.2
+
+Le build initial a détecté deux références d'`EmergencySupport` vers `pauseAllActiveMedia`. La fonction est réintroduite avec une portée explicitement limitée aux urgences et tests physiques. Les hooks de pause automatique par voix restent supprimés.
 ## 27 décembre 2026 — lot 1.10.2 demandé par l'utilisateur
 
 - Agenda : destination fixée à `casertalino83@gmail.com`, suppression du choix vocal multi-comptes et filtrage de la lecture de l'agenda sur ce compte.

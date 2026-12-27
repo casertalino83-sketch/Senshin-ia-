@@ -1,3 +1,7 @@
+## Correctif compilation 1.10.2 — pause d'urgence seulement (27 décembre 2026)
+
+La méthode `pauseAllActiveMedia` est conservée uniquement pour `EmergencySupport` (urgence réelle ou test physique), afin de ne pas rompre cette sécurité. Elle n'est reliée ni au microphone de veille, ni au speech recognizer, ni à la fin de la voix TTS. La pause automatique quand quelqu'un parle reste supprimée.
+
 ## Senshinia 1.10.2 — modifications source (27 décembre 2026)
 
 - Agenda : compte Google forcé à `casertalino83@gmail.com`, sans sélection vocale multi-comptes. L'agenda du jour utilise le même filtre.

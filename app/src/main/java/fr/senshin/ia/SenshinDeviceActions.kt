@@ -162,6 +162,43 @@ object SenshinDeviceActions {
     private fun dispatchMediaKey(context: Context, keyCode: Int): Boolean =
         HeadsetButtonService.dispatchMediaKeyToExternalPlayer(context, keyCode)
 
+    /**
+     * Emergency-only safeguard. This function is called by EmergencySupport, never
+     * by wake-word detection, ordinary speech recognition, or assistant TTS.
+     */
+    fun pauseAllActiveMedia(context: Context): Int {
+        var pausedSessions = 0
+        if (hasMediaAccess(context)) {
+            try {
+                val manager = context.getSystemService(MediaSessionManager::class.java)
+                val listener = ComponentName(context, SenshinMediaNotificationListener::class.java)
+                val sessions = manager?.getActiveSessions(listener).orEmpty()
+                    .filter { it.packageName != context.packageName }
+                sessions.forEach { controller ->
+                    val state = controller.playbackState?.state
+                    if (state == PlaybackState.STATE_PLAYING || state == PlaybackState.STATE_BUFFERING) {
+                        try {
+                            controller.transportControls.pause()
+                            pausedSessions++
+                        } catch (error: Exception) {
+                            android.util.Log.w("SenshinEmergencyMedia", "Pause d'urgence de session impossible.", error)
+                        }
+                    }
+                }
+                if (pausedSessions > 0) return pausedSessions
+            } catch (error: Exception) {
+                android.util.Log.w("SenshinEmergencyMedia", "Lecture des sessions média impossible.", error)
+            }
+        }
+        val audioManager = context.getSystemService(AudioManager::class.java) ?: return pausedSessions
+        if (audioManager.isMusicActive &&
+            dispatchMediaKey(context, KeyEvent.KEYCODE_MEDIA_PAUSE)
+        ) {
+            pausedSessions = 1
+        }
+        return pausedSessions
+    }
+
     /** Detect whether an external media session or audio stream is currently playing. */
     fun isAnyExternalMediaPlaying(context: Context): Boolean {
         if (hasMediaAccess(context)) {

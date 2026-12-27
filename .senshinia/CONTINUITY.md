@@ -1,3 +1,7 @@
+## Correctif compilation 1.10.2 — portée de pause audio (27 décembre 2026)
+
+Conserver une seule pause de média dans le chemin d'urgence et de test physique. Aucun appel de pause lié à la parole normale ou au mot de réveil.
+
 ## Reprise — priorités utilisateur du 27 décembre 2026
 
 - Agenda : utiliser exclusivement le compte Google `casertalino83@gmail.com`. Ne plus demander de choisir entre plusieurs mails. Lecture de l'agenda filtrée sur le même compte.

@@ -1,3 +1,7 @@
+## Correctif compile 1.10.2 — pause d'urgence conservée (27 décembre 2026)
+
+Le premier build a révélé deux appels à `pauseAllActiveMedia` dans `EmergencySupport`. La méthode est restaurée uniquement pour les déclenchements d'urgence et les tests physiques. Aucun chemin de détection de voix, de wake word ou de synthèse vocale ne l'appelle. La pause automatique à la voix reste supprimée.
+
 # Senshinia 1.10.2 — agenda fixe, pause auto retirée, réveil prioritaire, gestion des enregistrements (27 décembre 2026)
 
 - Agenda : destination imposée au compte Google `casertalino83@gmail.com`. Le code ne regarde plus les autres comptes et ne demande plus de choisir un mail à l'oral. La lecture de l'agenda du jour filtre aussi sur ce même compte. Le calendrier principal modifiable est choisi automatiquement.

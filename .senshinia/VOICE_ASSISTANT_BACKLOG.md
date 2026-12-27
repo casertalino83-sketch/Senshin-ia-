@@ -1,3 +1,9 @@
+## 1.10.2 — correction du build
+
+- [x] Restaurer `pauseAllActiveMedia` uniquement pour `EmergencySupport` (urgence/test physique).
+- [x] Garder la pause vocale automatique supprimée de tous les chemins normaux.
+- [ ] Relancer `assembleDebug` et tester sur POCO X7 Pro.
+
 ## Lot 1.10.2 — changements source (27 décembre 2026)
 
 - [x] Forcer le compte Google Agenda `casertalino83@gmail.com`, supprimer le sélecteur vocal multi-comptes et filtrer aussi la lecture d'agenda du jour.
