@@ -49,6 +49,7 @@ class WakeWordService : Service() {
         private const val CHANNEL_ID = "senshinia_wake_word"
         private const val NOTIFICATION_ID = 2708
         private const val SAMPLE_RATE = 16_000
+        private const val VOICE_FRAME_MIN_RMS = 185.0
 
         fun start(context: Context) {
             val intent = Intent(context, WakeWordService::class.java).setAction(ACTION_START)
@@ -90,6 +91,7 @@ class WakeWordService : Service() {
     }
 
     private data class SpeechCandidate(val text: String, val confidence: Float?)
+    private data class VoiceFrameAnalysis(val speechLike: Boolean, val noiseFloorRms: Double)
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val running = AtomicBoolean(false)
@@ -101,6 +103,11 @@ class WakeWordService : Service() {
     private val wakeFinalParts = listOf(
         "shin", "shine", "chin", "chine", "chien", "chinn", "sheen", "shyn",
         "shene", "chen", "chene", "shien", "chinne", "shinn", "sinn", "shing"
+    )
+    private val fastPartialWakeAliases = setOf(
+        "senshin", "senshine", "senshinia", "shenzhen",
+        "sen shin", "san shin", "sain shin", "sein shin", "sin shin", "sun shin",
+        "hey senshin", "hey senshine"
     )
     private val generatedPhoneticAliases: Set<String> by lazy {
         wakeInitialParts.flatMap { first ->
@@ -255,17 +262,24 @@ class WakeWordService : Service() {
             if (minBuffer <= 0) throw IllegalStateException("Taille de tampon microphone invalide.")
             // Short reads let Vosk update partial hypotheses while the wake word is spoken.
             val recorderBufferSize = maxOf(minBuffer, 4_096)
-            val buffer = ByteArray(2_048)
+            val buffer = ByteArray(1_024)
 
             var utteranceAudioBytes = 0L
             var previousPartialWakeText = ""
             var stablePartialWakeReads = 0
             var recorderWakeHeardAtMs = 0L
+            var noiseFloorRms = 80.0
+            var speechFrameStreak = 0
+            var speechSilenceFrames = 0
+            var voicePauseTriggered = false
             while (running.get()) {
                 if (paused) {
                     utteranceAudioBytes = 0L
                     previousPartialWakeText = ""
                     stablePartialWakeReads = 0
+                    speechFrameStreak = 0
+                    speechSilenceFrames = 0
+                    voicePauseTriggered = false
                     Thread.sleep(100)
                     continue
                 }
@@ -280,6 +294,13 @@ class WakeWordService : Service() {
                         throw IllegalStateException("Le microphone n'est pas passé en mode écoute.")
                     }
                     retryDelayMs = 1_000L
+                    val routedInput = try { recorder.routedDevice } catch (_: Exception) { null }
+                    Log.i(
+                        "SenshinBluetoothVoice",
+                        "Route d'entrée active : " +
+                            (routedInput?.productName?.toString() ?: "micro Android par défaut") +
+                            " ; type=" + (routedInput?.type ?: -1) + "."
+                    )
                     updateNotification("Microphone actif. Dis « Senshin ».")
                 }
 
@@ -294,6 +315,27 @@ class WakeWordService : Service() {
                 }
                 if (count == 0) continue
                 utteranceAudioBytes += count.toLong()
+
+                // Voice activity is measured directly from PCM amplitude and zero crossings.
+                // It does not depend on Vosk producing a stable transcript, which previously
+                // caused ordinary speech to be ignored whenever the decoder returned no words.
+                val voiceFrame = analyzeVoiceFrame(buffer, count, noiseFloorRms)
+                noiseFloorRms = voiceFrame.noiseFloorRms
+                if (voiceFrame.speechLike) {
+                    speechFrameStreak = (speechFrameStreak + 1).coerceAtMost(8)
+                    speechSilenceFrames = 0
+                } else {
+                    speechFrameStreak = (speechFrameStreak - 1).coerceAtLeast(0)
+                    speechSilenceFrames++
+                }
+                if (speechSilenceFrames >= 4) {
+                    speechFrameStreak = 0
+                    voicePauseTriggered = false
+                }
+                if (!voicePauseTriggered && speechFrameStreak >= 3) {
+                    voicePauseTriggered = true
+                    pauseMusicForDetectedVoice()
+                }
 
                 val isFinal = recognizer.acceptWaveForm(buffer, count)
                 if (!isFinal) {
@@ -312,13 +354,13 @@ class WakeWordService : Service() {
                         utteranceAudioBytes * 1_000L / (SAMPLE_RATE.toLong() * 2L)
                     ).toInt()
 
-                    // Headset-only speech activity. The existing on-device French
-                    // decoder acts as a local speech signal; transcript text is not retained.
-                    if (stablePartialWakeReads >= 2) {
-                        pauseMusicForRecognizedVoice(partialDurationMs, partial.isNotBlank())
-                    }
-
-                    if (stablePartialWakeReads >= 2 &&
+                    // Wake-word matching uses partial hypotheses for low latency.
+                    // Exact "Senshin" hypotheses need one stable read; phonetic aliases
+                    // need two stable reads to limit false activations.
+                    val isFastExactPartial = normalizedPartial in fastPartialWakeAliases &&
+                        normalizedPartial in setOf("senshin", "senshine", "senshinia", "shenzhen", "hey senshin", "hey senshine")
+                    val requiredStableReads = if (isFastExactPartial) 1 else 2
+                    if (stablePartialWakeReads >= requiredStableReads &&
                         isWakePhrase(partial, null, partialDurationMs, true, true)
                     ) {
                         val recorderActive = getSharedPreferences("senshin_local_data", MODE_PRIVATE)
@@ -345,11 +387,8 @@ class WakeWordService : Service() {
                 // utterance is closed, then inspect all decoder alternatives and confidences.
                 val candidates = extractSpeechCandidates(recognizer.result)
                 val spoken = candidates.firstOrNull()?.text.orEmpty()
-                // Also evaluate completed short utterances: some one-word replies do
-                // not produce two identical partial Vosk hypotheses before finalization.
-                if (spoken.isNotBlank()) {
-                    pauseMusicForRecognizedVoice(utteranceDurationMs, true)
-                }
+                // Speech-triggered music pause is handled from raw PCM frames above;
+                // Vosk remains responsible only for recognizing the wake phrase/commands.
                 val recorderSessionActive = getSharedPreferences("senshin_local_data", MODE_PRIVATE)
                     .getBoolean("recorder_active", false)
                 if (recorderSessionActive) {
@@ -439,27 +478,65 @@ class WakeWordService : Service() {
         }
     }
 
-    private fun pauseMusicForRecognizedVoice(durationMs: Int, hasTranscript: Boolean) {
-        if (!hasTranscript || durationMs < 220) return
+    private fun analyzeVoiceFrame(
+        buffer: ByteArray,
+        count: Int,
+        currentNoiseFloorRms: Double
+    ): VoiceFrameAnalysis {
+        val sampleCount = count / 2
+        if (sampleCount < 80) return VoiceFrameAnalysis(false, currentNoiseFloorRms)
+
+        var sumSquares = 0.0
+        var zeroCrossings = 0
+        var previousSample = 0
+        for (index in 0 until sampleCount) {
+            val offset = index * 2
+            val low = buffer[offset].toInt() and 0xFF
+            val high = buffer[offset + 1].toInt()
+            val sample = (high shl 8) or low
+            sumSquares += sample.toDouble() * sample.toDouble()
+            if (index > 0 && ((sample >= 0) != (previousSample >= 0))) zeroCrossings++
+            previousSample = sample
+        }
+
+        val rms = kotlin.math.sqrt(sumSquares / sampleCount.toDouble())
+        val zeroCrossingRate = zeroCrossings.toDouble() / (sampleCount - 1).coerceAtLeast(1)
+        val threshold = maxOf(VOICE_FRAME_MIN_RMS, currentNoiseFloorRms * 1.75)
+        val speechLike = rms >= threshold &&
+            zeroCrossingRate in 0.006..0.42 &&
+            rms < 14_000.0
+        val nextNoiseFloor = if (speechLike) currentNoiseFloorRms
+        else (currentNoiseFloorRms * 0.96 + rms * 0.04).coerceIn(35.0, 4_000.0)
+        return VoiceFrameAnalysis(speechLike, nextNoiseFloor)
+    }
+
+    private fun pauseMusicForDetectedVoice() {
         val nowElapsed = android.os.SystemClock.elapsedRealtime()
-        if (nowElapsed - lastAmbientVoicePauseAt < 1_000L) return
-        if (!SenshinBluetoothProfile.isApprovedHeadsetConnected(this)) return
+        if (nowElapsed - lastAmbientVoicePauseAt < 900L) return
+        if (!SenshinBluetoothProfile.isApprovedHeadsetConnected(this)) {
+            Log.v(
+                "SenshinHeadsetVoicePause",
+                "Voix captée, mais aucun profil de sortie unique correspondant aux écouteurs autorisés n'est actif."
+            )
+            return
+        }
 
         val audioManager = getSystemService(android.media.AudioManager::class.java)
         if (audioManager?.mode != android.media.AudioManager.MODE_NORMAL) return
-        if (!SenshinDeviceActions.isAnyExternalMediaPlaying(this)) return
 
         lastAmbientVoicePauseAt = nowElapsed
-        val pausedCount = SenshinDeviceActions.pauseAllActiveMedia(this)
-        if (pausedCount > 0) {
+        // MEDIA_PAUSE is idempotent. Send it even when the OEM reports no active
+        // MediaSession/isMusicActive state; those reports were the second failure gate.
+        val commandSent = SenshinDeviceActions.pauseExternalMediaForVoice(this)
+        if (commandSent) {
             Log.i(
                 "SenshinHeadsetVoicePause",
-                "Voix détectée avec le périphérique autorisé ; lecture média mise en pause ($pausedCount session(s))."
+                "Activité vocale détectée avec « écouteurs sport » ; commande MEDIA_PAUSE envoyée."
             )
         } else {
             Log.w(
                 "SenshinHeadsetVoicePause",
-                "Voix détectée et média actif, mais aucun lecteur n'a confirmé la pause."
+                "Activité vocale détectée avec les écouteurs autorisés, mais la commande MEDIA_PAUSE n'a pas pu être envoyée."
             )
         }
     }
@@ -502,6 +579,22 @@ class WakeWordService : Service() {
             AudioFormat.ENCODING_PCM_16BIT,
             bufferSize
         )
+        val approvedBluetoothMic = SenshinBluetoothProfile.approvedBluetoothInputDevice(this)
+        if (approvedBluetoothMic != null) {
+            val selected = try {
+                recorder.setPreferredDevice(approvedBluetoothMic)
+            } catch (error: Exception) {
+                Log.w("SenshinBluetoothVoice", "Android a refusé le micro des écouteurs ; retour au micro par défaut.", error)
+                false
+            }
+            Log.i(
+                "SenshinBluetoothVoice",
+                if (selected) "Entrée micro Bluetooth autorisée sélectionnée."
+                else "Micro Bluetooth autorisé non sélectionnable ; entrée Android par défaut conservée."
+            )
+        } else {
+            Log.i("SenshinBluetoothVoice", "Aucune entrée micro Bluetooth autorisée exposée ; entrée Android par défaut conservée.")
+        }
         attachAudioEffects(recorder)
         return recorder
     }
@@ -599,7 +692,7 @@ class WakeWordService : Service() {
         if (normalized.isBlank()) return false
         val tokens = normalized.split(" ").filter { it.isNotBlank() }
         if (tokens.isEmpty()) return false
-        val durationOkay = if (partial) durationMs in 300..5_500 else durationMs in 180..12_000
+        val durationOkay = if (partial) durationMs in 220..5_500 else durationMs in 180..12_000
         if (!durationOkay) return false
 
         val directNames = setOf("senshin", "senshine", "senshinia", "shenzhen")
@@ -609,6 +702,9 @@ class WakeWordService : Service() {
         val directNameIndex = tokens.indexOfFirst { it in directNames }
         if (directNameIndex in 0..1 || normalized.startsWith("shen zhen")) {
             return isPrimaryHypothesis || (confidence != null && confidence >= 0.24f)
+        }
+        if (partial && normalized in fastPartialWakeAliases && tokens.size <= 2) {
+            return isPrimaryHypothesis
         }
 
         if (tokens.size > 4) return false
@@ -743,17 +839,27 @@ class WakeWordService : Service() {
                         )
                         Log.i("SenshiniaWake", "Notification de veille restaurée après disparition.")
                     } catch (error: Exception) {
-                        Log.w("SenshiniaWake", "Restauration de la notification impossible.", error)
+                        // Fallback notification-only re-post if the system refuses a
+                        // foreground-promotion refresh while the service is already running.
+                        try {
+                            manager.notify(
+                                NOTIFICATION_ID,
+                                buildNotification("Veille vocale active. Dis « Senshin ».")
+                            )
+                        } catch (notifyError: Exception) {
+                            Log.w("SenshiniaWake", "Restauration de la notification impossible.", notifyError)
+                        }
+                        Log.w("SenshiniaWake", "Actualisation foreground refusée ; tentative notify().", error)
                     }
                 }
             }
-            mainHandler.postDelayed(this, 5_000L)
+            mainHandler.postDelayed(this, 2_000L)
         }
     }
 
     private fun scheduleNotificationGuardian() {
         mainHandler.removeCallbacks(notificationGuardian)
-        mainHandler.postDelayed(notificationGuardian, 5_000L)
+        mainHandler.postDelayed(notificationGuardian, 2_000L)
     }
 
     private fun updateNotification(message: String) {

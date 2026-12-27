@@ -3133,6 +3133,11 @@ private fun ToolsPage(
                     Text(if (assistantEnabled) "Assistant Android configuré" else "Définir Senshinia comme assistant")
                 }
                 Text(
+                    "Pour garder le réveil actif écran éteint sur POCO/HyperOS : active Paramètres > Applications > Démarrage automatique en arrière-plan > Senshinia. Dans les réglages Batterie/Économiseur de batterie de Senshinia, choisis aussi « Aucune restriction ». Garde le service actif et ne force pas l'arrêt de l'application.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 11.sp
+                )
+                Text(
                     "Sur POCO, le raccourci système habituel est l'appui maintenu sur Marche/Arrêt. Le double appui des écouteurs est géré séparément.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 11.sp
@@ -3164,10 +3169,15 @@ private fun ToolsPage(
                     if (voicePauseHeadsetName == "__CONFIGURE_EXACT_HEADSET_NAME__") {
                         "Pause automatique à configurer avec le nom exact de tes écouteurs. Aucun autre Bluetooth ne sera accepté."
                     } else {
-                        "Pause automatique uniquement avec « $voicePauseHeadsetName ». Si la voiture, une enceinte ou une autre sortie Bluetooth est connectée en même temps, Senshinia n'intervient pas."
+                        "Pause vocale uniquement avec « $voicePauseHeadsetName ». Toute sortie Bluetooth différente (voiture, enceinte, autre casque) bloque la fonction."
                     },
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 12.sp
+                )
+                Text(
+                    "La détection utilise le micro Bluetooth de ces écouteurs si Android l'expose ; sinon elle conserve le micro du téléphone. Senshinia ne force pas le mode appel, pour ne pas dégrader la musique.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 11.sp
                 )
             }
         }

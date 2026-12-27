@@ -1,3 +1,17 @@
+## Senshinia 1.9.6 — détection vocale PCM, micro des écouteurs et réveil accéléré (27 décembre 2026)
+
+- **Version :** 1.9.6 / `versionCode 64`, branche exclusive `android-native`.
+- **Détection de voix pour la musique :** analyse acoustique locale des trames PCM (RMS + taux de passages par zéro), indépendante des transcriptions Vosk. Tampon de 1 024 octets (32 ms à 16 kHz), déclenchement après plusieurs trames vocales cohérentes et réarmement après silence.
+- **Pause média :** envoie `MEDIA_PAUSE` (commande pause explicite, jamais `PLAY_PAUSE`) sans dépendre de `AudioManager.isMusicActive`. Les sessions média externes sont ciblées lorsqu'elles sont accessibles ; sinon la touche MEDIA_PAUSE globale est utilisée.
+- **Micro des écouteurs :** Senshinia demande à `AudioRecord` le micro Bluetooth correspondant à l'appareil exact `écouteurs sport` si Android l'expose déjà parmi les entrées disponibles. Aucun SCO ni mode communication n'est forcé pour éviter de dégrader la musique. Si Android n'expose pas cette entrée, le micro Android par défaut est conservé. Le journal de diagnostic indique la route réellement utilisée, sans enregistrer le son.
+- **Sécurité Bluetooth :** la pause reste limitée à l'empreinte du périphérique appairé ayant l'alias exact `écouteurs sport`. Plusieurs profils audio du même casque sont acceptés uniquement s'ils correspondent au même appareil physique ; une voiture/enceinte/autre casque entraîne un refus.
+- **Réveil plus rapide :** reconnaissance partielle exacte de « Senshin » dès une hypothèse stable ; alias phonétiques avec deux lectures stables ; lecture audio en blocs de 32 ms ; attente du VoiceInteractionService réduite à 350 ms et repli direct après 200 ms.
+- **Notification :** surveillance renforcée toutes les 2 secondes avec nouvelle tentative de publication si la notification est simplement écartée. Android 13+ conserve la possibilité de retirer certaines notifications de service au premier plan ; aucune application ordinaire ne peut empêcher l'utilisateur d'arrêter l'application depuis les applications actives, de forcer son arrêt ou de désactiver les notifications.
+- **POCO / HyperOS :** activer `Paramètres > Applications > Démarrage automatique en arrière-plan > Senshinia`, puis régler la batterie de Senshinia sur `Aucune restriction`. Garder le mode réveil activé, Senshinia comme assistant Android et l'autorisation micro accordée.
+- **Validation :** la CI confirme uniquement la compilation. Le micro réellement sélectionné, la détection de la voix, la sortie Bluetooth et la veille écran éteint doivent encore être confirmés sur le POCO X7 Pro. Si Android n'expose pas le micro Bluetooth des écouteurs, la détection repose sur le micro du téléphone.
+- **APK :** preview/debug uniquement tant que les secrets privés de signature release ne sont pas configurés.
+- **Branches :** seul `android-native` est modifiée ; `main` reste inchangée.
+
 ## Senshinia 1.9.5 — pause vocale réservée aux écouteurs et veille renforcée (27 décembre 2026)
 
 - **Version :** 1.9.5 / `versionCode 63`, branche exclusive `android-native`.

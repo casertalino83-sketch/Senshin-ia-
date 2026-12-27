@@ -1,18 +1,18 @@
-# Reprise immédiate — livraison 1.9.5 (27 décembre 2026)
+# Reprise immédiate — livraison 1.9.6 (27 décembre 2026)
 
 - Branche exclusive : `android-native`. Le `main` doit rester inchangé.
-- Version cible : **1.9.5 / versionCode 63**.
-- Nom Bluetooth autorisé configuré : **`écouteurs sport`** (nom exact affiché dans les paramètres Bluetooth du téléphone).
-- Pause vocale réservée à cette sortie Bluetooth ; les autres appareils, notamment la voiture, ne sont pas acceptés. En cas de plusieurs sorties Bluetooth connectées ou d'identité ambiguë, la fonction n'agit pas.
-- Détection Vosk sur résultats partiels et finaux ; pause uniquement pendant une lecture média externe, avec appareil autorisé connecté et hors mode appel/communication.
-- Les commandes musicales répondent en TTS ponctuel ; elles ne lancent pas de session micro conversationnelle. La veille reprend seulement si elle était déjà activée et si le micro n'a pas été coupé manuellement.
-- Notification de veille renforcée avec contrôle périodique de republication. Cela ne peut pas empêcher Android d'arrêter le service via « Arrêter », force-stop, ni compenser des notifications désactivées.
-- La CI doit confirmer la compilation. Le fonctionnement réel reste à vérifier sur POCO X7 Pro / HyperOS, particulièrement le nom de la route Bluetooth et la détection vocale.
+- Version cible : **1.9.6 / versionCode 64**.
+- Dernier lot : pause vocale via analyse PCM locale, micro Bluetooth des écouteurs si Android le rend disponible, commandes MEDIA_PAUSE explicites, mot de réveil partiel accéléré.
+- Écouteurs autorisés : alias Android exact **`écouteurs sport`**. Une autre sortie Bluetooth physique (voiture, enceinte, autre casque) bloque la pause.
+- Aucun SCO ni mode communication forcé : si le micro Bluetooth n'est pas exposé par Android, l'entrée standard du téléphone reste utilisée.
+- Réveil : détection partielle exacte plus rapide, tampons audio de 32 ms, délais de secours Assistant réduits.
+- Notification : réémission tentée toutes les 2 secondes ; elle reste révocable par Android et par l'utilisateur via les contrôles système.
+- POCO/HyperOS : activer Démarrage automatique en arrière-plan et Batterie > Aucune restriction pour Senshinia ; conserver l'application comme assistant Android et autoriser le micro.
+- CI = compilation seulement. Tous les comportements audio, écran éteint et Bluetooth doivent être testés sur le POCO.
 - APK preview/debug uniquement tant que les secrets privés de signature release ne sont pas configurés.
-- Les documents de continuité, le journal, le statut et le backlog sont mis à jour avec ce lot.
+- Les documents de continuité, le journal, le statut et le backlog doivent rester synchronisés avec ce lot.
 
----
-# SENSHINIA — À LIRE EN PREMIER AVANT TOUTE REPRISE
+---# SENSHINIA — À LIRE EN PREMIER AVANT TOUTE REPRISE
 
 ## Travail source en cours après 1.9.1 — 26 décembre 2026
 

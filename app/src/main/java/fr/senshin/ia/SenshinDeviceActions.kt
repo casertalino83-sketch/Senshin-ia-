@@ -212,6 +212,44 @@ object SenshinDeviceActions {
     }
 
     /**
+     * Pause media as soon as the approved-headset voice detector fires.
+     * Do not gate this on isMusicActive: several Bluetooth/OEM routes report false,
+     * and MEDIA_PAUSE is idempotent (unlike PLAY_PAUSE).
+     */
+    fun pauseExternalMediaForVoice(context: Context): Boolean {
+        if (hasMediaAccess(context)) {
+            try {
+                val manager = context.getSystemService(MediaSessionManager::class.java)
+                val listener = ComponentName(context, SenshinMediaNotificationListener::class.java)
+                val sessions = manager?.getActiveSessions(listener).orEmpty()
+                    .filter { it.packageName != context.packageName }
+
+                var pausedSessions = 0
+                sessions.forEach { controller ->
+                    val state = controller.playbackState?.state
+                    if (state == PlaybackState.STATE_PLAYING ||
+                        state == PlaybackState.STATE_BUFFERING
+                    ) {
+                        try {
+                            controller.transportControls.pause()
+                            pausedSessions++
+                        } catch (error: Exception) {
+                            android.util.Log.w("SenshinMedia", "Pause de session refusée ; repli sur MEDIA_PAUSE.", error)
+                        }
+                    }
+                }
+                if (pausedSessions > 0) return true
+            } catch (error: Exception) {
+                android.util.Log.w("SenshinMedia", "Sessions média inaccessibles ; repli sur MEDIA_PAUSE.", error)
+            }
+        }
+
+        // Send a direct PAUSE event even if Android does not expose a reliable
+        // playback state. It cannot start playback if nothing is currently playing.
+        return dispatchMediaKey(context, KeyEvent.KEYCODE_MEDIA_PAUSE)
+    }
+
+    /**
      * Some players automatically resume after a transient speech/audio-focus loss.
      * Pause again after TTS finishes, including short delayed checks after Android
      * has restored the previous audio focus. An explicit music command invalidates

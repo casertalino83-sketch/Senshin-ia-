@@ -19,6 +19,7 @@ internal object SenshinBluetoothProfile {
     private const val KEY_NAME = "approved_headset_name"
     private const val KEY_ADDRESS_SHA256 = "approved_headset_address_sha256"
     private const val KEY_PAUSE_DISABLED = "voice_pause_disabled"
+    private const val KEY_POLICY_VERSION = "voice_pause_policy_version"
     private const val UNCONFIGURED_NAME = "__CONFIGURE_EXACT_HEADSET_NAME__"
 
     private fun configuredHeadsetName(context: Context): String =
@@ -39,7 +40,9 @@ internal object SenshinBluetoothProfile {
         return device.type == AudioDeviceInfo.TYPE_BLUETOOTH_A2DP ||
             device.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
             (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
-                device.type == AudioDeviceInfo.TYPE_BLE_HEADSET)
+                device.type == AudioDeviceInfo.TYPE_BLE_HEADSET) ||
+            (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU &&
+                device.type == AudioDeviceInfo.TYPE_BLE_SPEAKER)
     }
 
     private fun readConnectedBluetoothOutputNames(context: Context): List<String> {
@@ -112,6 +115,7 @@ internal object SenshinBluetoothProfile {
      * name configured for this build; other Bluetooth devices are rejected.
      */
     fun registerCurrentBluetoothOutput(context: Context): String? {
+        migrateVoicePausePolicy(context)
         if (!isConfiguredNameReady(context)) return null
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val expectedName = configuredHeadsetName(context)
@@ -143,6 +147,18 @@ internal object SenshinBluetoothProfile {
             .apply()
     }
 
+    private fun migrateVoicePausePolicy(context: Context) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.getInt(KEY_POLICY_VERSION, 0) < 1) {
+            // The user explicitly requested the configured headset-only pause again.
+            // Clear a stale opt-out left by an earlier experimental version once.
+            prefs.edit()
+                .putBoolean(KEY_PAUSE_DISABLED, false)
+                .putInt(KEY_POLICY_VERSION, 1)
+                .apply()
+        }
+    }
+
     /**
      * Automatic allow-list check: no button or voice registration is required.
      * On the first unambiguous connection, save the paired-device fingerprint.
@@ -150,15 +166,23 @@ internal object SenshinBluetoothProfile {
      */
     fun isApprovedHeadsetConnected(context: Context): Boolean {
         if (!isConfiguredNameReady(context)) return false
+        migrateVoicePausePolicy(context)
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         if (prefs.getBoolean(KEY_PAUSE_DISABLED, false)) return false
 
         val expectedName = configuredHeadsetName(context)
         val connected = readConnectedBluetoothOutputNames(context)
-        if (connected.size != 1) return false
+        if (connected.isEmpty()) return false
 
-        val currentFingerprint =
-            pairedDeviceFingerprintForName(context, connected.single(), expectedName) ?: return false
+        // Android may expose A2DP, SCO and BLE endpoints simultaneously for one pair
+        // of earbuds. Accept them only when every endpoint maps to the same paired
+        // BluetoothDevice fingerprint. A car plus earbuds resolves to two fingerprints
+        // and is therefore rejected.
+        val fingerprints = connected.map { outputName ->
+            pairedDeviceFingerprintForName(context, outputName, expectedName) ?: return false
+        }.distinct()
+        if (fingerprints.size != 1) return false
+        val currentFingerprint = fingerprints.single()
         val savedName = prefs.getString(KEY_NAME, "").orEmpty()
         val savedFingerprint = prefs.getString(KEY_ADDRESS_SHA256, "").orEmpty()
 
@@ -173,6 +197,34 @@ internal object SenshinBluetoothProfile {
         }
 
         return currentFingerprint == savedFingerprint
+    }
+
+    /**
+     * Return the microphone input exposed by Android for the exact approved earbuds.
+     * This only selects an input that Android already makes available; it does not
+     * start SCO or force communication mode, which could downgrade media playback.
+     */
+    fun approvedBluetoothInputDevice(context: Context): AudioDeviceInfo? {
+        if (!isApprovedHeadsetConnected(context)) return null
+        val savedName = approvedDeviceName(context)
+        val savedFingerprint = approvedAddressFingerprint(context)
+        val audio = context.getSystemService(AudioManager::class.java) ?: return null
+        return try {
+            val candidates = audio.getDevices(AudioManager.GET_DEVICES_INPUTS).filter { device ->
+                if (!device.isSource) return@filter false
+                val bluetoothInput = device.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                    (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                        device.type == AudioDeviceInfo.TYPE_BLE_HEADSET)
+                if (!bluetoothInput) return@filter false
+                val inputName = device.productName?.toString().orEmpty()
+                norm(inputName) == norm(savedName) ||
+                    pairedDeviceFingerprintForName(context, inputName, savedName) == savedFingerprint
+            }
+            candidates.singleOrNull()
+        } catch (error: Exception) {
+            android.util.Log.w("SenshinBluetooth", "Micro Bluetooth des écouteurs indisponible.", error)
+            null
+        }
     }
 
     /** Communication route for the approved paired headset only. */
