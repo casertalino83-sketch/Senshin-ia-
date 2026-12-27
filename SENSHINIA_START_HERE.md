@@ -1,8 +1,13 @@
-# Reprise immédiate — livraison 1.9.6 (27 décembre 2026)
+# Reprise immédiate — livraison 1.9.7 (27 décembre 2026)
 
 - Branche exclusive : `android-native`. Le `main` doit rester inchangé.
-- Version cible : **1.9.6 / versionCode 64**.
+- Version cible : **1.9.7 / versionCode 65**.
 - Dernier lot : pause vocale via analyse PCM locale, micro Bluetooth des écouteurs si Android le rend disponible, commandes MEDIA_PAUSE explicites, mot de réveil partiel accéléré.
+- Correctif 1.9.7 : la pause musique artificielle à l'ouverture a été supprimée ; VAD PCM et `SpeechRecognizer.onBeginningOfSpeech` déclenchent une pause explicite uniquement avec l'alias Bluetooth `écouteurs sport`.
+- Le service surveille les entrées Bluetooth et recrée `AudioRecord` quand le micro SCO/BLE des écouteurs apparaît. La notification affiche la source micro réellement routée.
+- Transfert micro renforcé : libération de la veille avant SpeechRecognizer, réessais en cas de moteur occupé, watchdog de 10 secondes pour relancer Vosk si l'ouverture reste bloquée.
+- Le modèle Vosk est conservé en mémoire pendant la vie du service. Les retours d'erreur de lancement VoiceInteractionSession sont transmis à la veille.
+
 - Écouteurs autorisés : alias Android exact **`écouteurs sport`**. Une autre sortie Bluetooth physique (voiture, enceinte, autre casque) bloque la pause.
 - Aucun SCO ni mode communication forcé : si le micro Bluetooth n'est pas exposé par Android, l'entrée standard du téléphone reste utilisée.
 - Réveil : détection partielle exacte plus rapide, tampons audio de 32 ms, délais de secours Assistant réduits.

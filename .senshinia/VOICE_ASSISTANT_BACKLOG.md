@@ -1,3 +1,20 @@
+## Senshinia 1.9.7 — correction du transfert micro, pause vocale réelle et diagnostic de route (27 décembre 2026)
+
+- **Version :** 1.9.7 / `versionCode 65`, branche exclusive `android-native`.
+- **Pause musicale réelle :** retrait de la pause artificielle exécutée à chaque ouverture de conversation. La musique ne doit plus être mise en pause simplement parce que Senshinia se lance.
+- **Détection vocale indépendante :** l'analyse PCM de la veille conserve son rôle de détection locale ; le filtre `AudioManager.MODE_NORMAL` est retiré, car le mode `MODE_IN_COMMUNICATION` peut être utilisé lorsqu'un microphone Bluetooth est routé. Seuls les appels téléphoniques actifs sont exclus.
+- **Deuxième déclencheur :** `SpeechRecognizer.onBeginningOfSpeech` envoie également une commande `MEDIA_PAUSE` lorsque la sortie correspond aux écouteurs autorisés. Le véhicule ou toute autre sortie Bluetooth reste exclu.
+- **Commande média plus fiable :** après la demande de pause aux sessions externes, Senshinia envoie aussi un événement `MEDIA_PAUSE` explicite. Il ne s'agit jamais de `PLAY_PAUSE` ou `TOGGLE`, donc le repli ne redémarre pas la lecture.
+- **Micro Bluetooth :** surveillance des changements d'entrées audio. Lorsque le micro SCO/BLE des écouteurs apparaît ou disparaît, l'`AudioRecord` est recréé pour reconsidérer le routage. La notification affiche l'entrée réellement utilisée : nom de l'entrée Bluetooth ou `micro Android par défaut`.
+- **Transfert vers la conversation :** l'ouverture de l'assistant attend la libération de l'entrée de veille avant de lancer `SpeechRecognizer`. Les réponses `ERROR_RECOGNIZER_BUSY` et `ERROR_CLIENT` temporaires déclenchent jusqu'à cinq nouvelles tentatives espacées, au lieu d'abandonner immédiatement.
+- **Récupération du réveil :** le VoiceInteractionService dispose d'un délai plus réaliste pour démarrer à froid. Les échecs de lancement sont signalés au service de veille. Un watchdog de 10 secondes reprend automatiquement Vosk si le microphone de conversation ne confirme jamais son démarrage.
+- **Latence après une conversation :** le modèle Vosk reste chargé en mémoire pendant la vie du service au lieu d'être rechargé à chaque reprise. Le service libère le modèle à sa destruction.
+- **Protection Bluetooth :** la pause demeure liée à l'empreinte de l'appareil configuré sous le nom `écouteurs sport`. Les profils de sortie multiples ne sont acceptés que lorsqu'ils correspondent au même appareil physique ; une voiture/enceinte/autre casque bloque la fonction.
+- **Notification :** le contrôle de republication reste actif. Android peut toujours arrêter le service ou retirer certaines notifications ; l'application ne peut pas empêcher l'arrêt forcé par le système ou l'utilisateur.
+- **Validation :** la CI confirme uniquement la compilation. Le fonctionnement du micro Bluetooth, la pause effective Spotify, le transfert conversationnel et le verrouillage écran doivent encore être validés sur le POCO X7 Pro / HyperOS. La notification indiquera la route micro utilisée pour éviter toute supposition.
+- **APK :** preview/debug uniquement tant que les secrets privés de signature release ne sont pas configurés.
+- **Branches :** seul `android-native` est modifiée ; `main` reste inchangée.
+
 ## Senshinia 1.9.6 — détection vocale PCM, micro des écouteurs et réveil accéléré (27 décembre 2026)
 
 - **Version :** 1.9.6 / `versionCode 64`, branche exclusive `android-native`.

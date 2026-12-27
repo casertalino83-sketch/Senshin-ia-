@@ -18,9 +18,9 @@ class SenshinVoiceInteractionService : VoiceInteractionService() {
     companion object {
         private const val WAKE_SESSION_ARG = "senshin_wake_word"
         private const val WAKE_REQUEST_ID = "fr.senshin.ia.WAKE_REQUEST_ID"
-        private const val WAKE_FALLBACK_DELAY_MS = 200L
+        private const val WAKE_FALLBACK_DELAY_MS = 700L
         private const val WAKE_FAILURE_TIMEOUT_MS = 8_000L
-        private const val WAKE_READY_WAIT_MS = 350L
+        private const val WAKE_READY_WAIT_MS = 1_000L
         private const val WAKE_READY_RETRY_MS = 50L
         private val readinessHandler = Handler(Looper.getMainLooper())
 
@@ -142,6 +142,10 @@ class SenshinVoiceInteractionService : VoiceInteractionService() {
             startActivity(launch)
         } catch (error: Exception) {
             Log.e("SenshiniaWake", "Le lancement direct de la conversation a été bloqué.", error)
+            WakeWordService.reportWakeActivityFailed(
+                this,
+                "Android a bloqué l'ouverture de l'activité Assistant."
+            )
         }
     }
 

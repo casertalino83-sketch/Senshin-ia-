@@ -12,6 +12,8 @@ import android.app.Service
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.media.AudioDeviceCallback
+import android.media.AudioDeviceInfo
 import android.media.AudioFormat
 import android.media.AudioRecord
 import android.media.MediaRecorder
@@ -49,7 +51,8 @@ class WakeWordService : Service() {
         private const val CHANNEL_ID = "senshinia_wake_word"
         private const val NOTIFICATION_ID = 2708
         private const val SAMPLE_RATE = 16_000
-        private const val VOICE_FRAME_MIN_RMS = 185.0
+        private const val VOICE_FRAME_MIN_RMS = 145.0
+        private const val WAKE_HANDOFF_TIMEOUT_MS = 10_000L
 
         fun start(context: Context) {
             val intent = Intent(context, WakeWordService::class.java).setAction(ACTION_START)
@@ -122,15 +125,81 @@ class WakeWordService : Service() {
     @Volatile private var audioRecord: AudioRecord? = null
     @Volatile private var cpuWakeLock: PowerManager.WakeLock? = null
     @Volatile private var retryDelayMs = 1_000L
+    @Volatile private var cachedWakeModel: Model? = null
+    @Volatile private var wakeHandoffPending = false
+    private val routeRestartRequested = AtomicBoolean(false)
     private var worker: Thread? = null
 
+    private val wakeHandoffTimeout = Runnable {
+        if (!wakeHandoffPending || serviceDestroyed) return@Runnable
+        val prefs = getSharedPreferences("senshin_local_data", MODE_PRIVATE)
+        val enabled = prefs.getBoolean("wake_word_enabled", false)
+        val muted = prefs.getBoolean("microphone_manually_muted", false)
+        wakeHandoffPending = false
+        if (enabled && !muted) {
+            Log.e("SenshiniaWake", "Aucune confirmation du micro de conversation après détection de « Senshin » ; redémarrage de la veille.")
+            paused = false
+            updateNotification("L'ouverture de la conversation a bloqué. La veille reprend automatiquement ; redis « Senshin ».")
+            startWorkerIfNeeded()
+        }
+    }
+
+    private fun isBluetoothMicrophone(device: AudioDeviceInfo): Boolean =
+        device.isSource && (
+            device.type == AudioDeviceInfo.TYPE_BLUETOOTH_SCO ||
+                (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
+                    device.type == AudioDeviceInfo.TYPE_BLE_HEADSET)
+        )
+
+    private val audioDeviceCallback = object : AudioDeviceCallback() {
+        override fun onAudioDevicesAdded(addedDevices: Array<out AudioDeviceInfo>) {
+            if (addedDevices.any(::isBluetoothMicrophone)) requestInputRouteRefresh("micro Bluetooth ajouté")
+        }
+
+        override fun onAudioDevicesRemoved(removedDevices: Array<out AudioDeviceInfo>) {
+            if (removedDevices.any(::isBluetoothMicrophone)) requestInputRouteRefresh("micro Bluetooth retiré")
+        }
+    }
+
+    private fun requestInputRouteRefresh(reason: String) {
+        if (serviceDestroyed || paused || !running.get()) return
+        if (!routeRestartRequested.compareAndSet(false, true)) return
+        Log.i("SenshinBluetoothVoice", "Changement d'entrée audio : " + reason + " ; recréation de l'AudioRecord.")
+        try {
+            audioRecord?.stop()
+        } catch (error: Exception) {
+            Log.w("SenshinBluetoothVoice", "Arrêt temporaire de l'entrée audio impossible.", error)
+        }
+    }
+
+    private fun obtainWakeModel(): Model {
+        synchronized(this) {
+            cachedWakeModel?.let { return it }
+            val model = Model(WakeWordModel.directory(this).absolutePath)
+            cachedWakeModel = model
+            return model
+        }
+    }
+
     override fun onBind(intent: Intent?): IBinder? = null
+
+    override fun onCreate() {
+        super.onCreate()
+        try {
+            getSystemService(android.media.AudioManager::class.java)
+                ?.registerAudioDeviceCallback(audioDeviceCallback, mainHandler)
+        } catch (error: Exception) {
+            Log.w("SenshinBluetoothVoice", "Surveillance des entrées Bluetooth indisponible.", error)
+        }
+    }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         if (intent?.action == ACTION_STOP) {
             getSharedPreferences("senshin_local_data", MODE_PRIVATE)
                 .edit().putBoolean("wake_word_enabled", false).apply()
             mainHandler.removeCallbacks(notificationGuardian)
+            mainHandler.removeCallbacks(wakeHandoffTimeout)
+            wakeHandoffPending = false
             paused = true
             running.set(false)
             releaseRecorder()
@@ -158,6 +227,8 @@ class WakeWordService : Service() {
 
         when (intent?.action) {
             ACTION_WAKE_ACTIVITY_OPENED -> {
+                wakeHandoffPending = false
+                mainHandler.removeCallbacks(wakeHandoffTimeout)
                 paused = true
                 releaseCpuWakeLock()
                 updateNotification("Conversation Senshin ouverte. Parle normalement.")
@@ -165,6 +236,8 @@ class WakeWordService : Service() {
                 return START_STICKY
             }
             ACTION_WAKE_ACTIVITY_FAILED -> {
+                wakeHandoffPending = false
+                mainHandler.removeCallbacks(wakeHandoffTimeout)
                 val detail = intent.getStringExtra(EXTRA_WAKE_FAILURE_DETAIL).orEmpty()
                 paused = false
                 updateNotification(
@@ -247,7 +320,7 @@ class WakeWordService : Service() {
         var recognizer: Recognizer? = null
         try {
             LibVosk.setLogLevel(LogLevel.WARNINGS)
-            model = Model(WakeWordModel.directory(this).absolutePath)
+            model = obtainWakeModel()
             // Keep the full French vocabulary: a restrictive grammar was biasing
             // the decoder toward the wrong phrase ("une chine") instead of hearing the audio.
             // Use n-best alternatives to recover different plausible spellings of the wake word.
@@ -273,6 +346,16 @@ class WakeWordService : Service() {
             var speechSilenceFrames = 0
             var voicePauseTriggered = false
             while (running.get()) {
+                if (routeRestartRequested.compareAndSet(true, false)) {
+                    releaseRecorder()
+                    utteranceAudioBytes = 0L
+                    previousPartialWakeText = ""
+                    stablePartialWakeReads = 0
+                    speechFrameStreak = 0
+                    speechSilenceFrames = 0
+                    voicePauseTriggered = false
+                    Log.i("SenshinBluetoothVoice", "Entrée audio recréée après changement de route.")
+                }
                 if (paused) {
                     utteranceAudioBytes = 0L
                     previousPartialWakeText = ""
@@ -301,7 +384,7 @@ class WakeWordService : Service() {
                             (routedInput?.productName?.toString() ?: "micro Android par défaut") +
                             " ; type=" + (routedInput?.type ?: -1) + "."
                     )
-                    updateNotification("Microphone actif. Dis « Senshin ».")
+                    updateNotification("Micro actif — entrée : " + inputLabel + ". Dis « Senshin ».")
                 }
 
                 val count = try {
@@ -311,6 +394,15 @@ class WakeWordService : Service() {
                     -1
                 }
                 if (count < 0) {
+                    if (routeRestartRequested.compareAndSet(true, false)) {
+                        releaseRecorder()
+                        utteranceAudioBytes = 0L
+                        speechFrameStreak = 0
+                        speechSilenceFrames = 0
+                        voicePauseTriggered = false
+                        Log.i("SenshinBluetoothVoice", "Lecture interrompue pour reconfigurer l'entrée Bluetooth.")
+                        continue
+                    }
                     throw IllegalStateException("Erreur de lecture du microphone (code $count).")
                 }
                 if (count == 0) continue
@@ -460,7 +552,8 @@ class WakeWordService : Service() {
         } finally {
             releaseRecorder()
             try { recognizer?.close() } catch (_: Exception) {}
-            try { model?.close() } catch (_: Exception) {}
+            // Keep the Vosk model resident for the next wake cycle. Reopening the
+            // model after every conversation caused avoidable cold-start latency.
             running.set(false)
             worker = null
             val shouldRestart = !serviceDestroyed && !paused && WakeWordModel.isReady(this) &&
@@ -521,8 +614,10 @@ class WakeWordService : Service() {
             return
         }
 
-        val audioManager = getSystemService(android.media.AudioManager::class.java)
-        if (audioManager?.mode != android.media.AudioManager.MODE_NORMAL) return
+        // Do not reject MODE_IN_COMMUNICATION: Android may select that mode when
+        // a Bluetooth headset microphone is actually routed. Suppress only real calls.
+        val telecom = getSystemService(android.telecom.TelecomManager::class.java)
+        if (try { telecom?.isInCall == true } catch (_: Exception) { false }) return
 
         lastAmbientVoicePauseAt = nowElapsed
         // MEDIA_PAUSE is idempotent. Send it even when the OEM reports no active
@@ -743,10 +838,15 @@ class WakeWordService : Service() {
         )
         paused = true
         releaseRecorder()
-        updateNotification("« Senshin » reconnu. Ouverture et démarrage du micro de conversation…")
+        wakeHandoffPending = true
+        mainHandler.removeCallbacks(wakeHandoffTimeout)
+        mainHandler.postDelayed(wakeHandoffTimeout, WAKE_HANDOFF_TIMEOUT_MS)
+        updateNotification("« Senshin » reconnu. Ouverture de la conversation et transfert du microphone…")
         mainHandler.post {
             val requested = SenshinVoiceInteractionService.showWakeSession(this)
             if (!requested) {
+                wakeHandoffPending = false
+                mainHandler.removeCallbacks(wakeHandoffTimeout)
                 Log.w("SenshiniaWake", "Session Assistant non demandée : le service vocal Android est indisponible.")
                 updateNotification("Réveil bloqué : Android n'a pas activé le service Assistant vocal Senshinia. Le micro de veille reprend.")
                 paused = false
@@ -874,10 +974,27 @@ class WakeWordService : Service() {
     override fun onDestroy() {
         serviceDestroyed = true
         mainHandler.removeCallbacks(notificationGuardian)
+        mainHandler.removeCallbacks(wakeHandoffTimeout)
+        wakeHandoffPending = false
         running.set(false)
         paused = true
         releaseRecorder()
         releaseCpuWakeLock()
+        try {
+            getSystemService(android.media.AudioManager::class.java)
+                ?.unregisterAudioDeviceCallback(audioDeviceCallback)
+        } catch (_: Exception) { }
+        try {
+            worker?.join(1_000L)
+        } catch (_: InterruptedException) {
+            Thread.currentThread().interrupt()
+        }
+        synchronized(this) {
+            try { cachedWakeModel?.close() } catch (error: Exception) {
+                Log.w("SenshiniaWake", "Fermeture du modèle vocal en mémoire impossible.", error)
+            }
+            cachedWakeModel = null
+        }
         super.onDestroy()
     }
 }

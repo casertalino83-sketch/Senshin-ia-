@@ -2104,30 +2104,80 @@ private fun SenshinScreen(context: Context) {
     }
     var isListening by remember { mutableStateOf(false) }
     var retrySpeechCapture by remember { mutableStateOf<(() -> Unit)?>(null) }
+    var wakeMicStartRetries by remember { mutableIntStateOf(0) }
     // Prefer Google's installed French speech service when available; otherwise
     // respect the phone's configured recognition engine. Never use Senshinia's
     // own adapter as its delegate, which would create a recursive recognizer.
     val speechRecognizer = remember {
         createBestSpeechRecognizer(context)
     }
+    fun retryPendingWakeMicrophoneStart(detail: String) {
+        val activity = context as? MainActivity ?: return
+        val requestId = activity.pendingWakeRequestId
+        if (requestId <= 0L) return
+
+        wakeMicStartRetries += 1
+        val attempt = wakeMicStartRetries
+        if (attempt > 5) {
+            activity.failPendingWakeConversation(detail)
+            voiceSessionActive = false
+            isListening = false
+            status = "Le micro de conversation reste occupé. La veille va reprendre."
+            chat.add(ChatMessage(false, status))
+            return
+        }
+
+        status = "Libération du microphone en cours… nouvelle tentative $attempt/5."
+        aiScope.launch {
+            kotlinx.coroutines.delay(250L * attempt)
+            if (activity.pendingWakeRequestId == requestId &&
+                voiceSessionActive && !isListening
+            ) {
+                retrySpeechCapture?.invoke()
+            }
+        }
+    }
+
     DisposableEffect(speechRecognizer) {
         speechRecognizer?.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) {
                 isListening = true
+                wakeMicStartRetries = 0
                 status = "Micro actif. Je t'écoute…"
                 (context as? MainActivity)?.acknowledgePendingWakeConversation()
             }
-            override fun onBeginningOfSpeech() { status = "Je t'écoute. Parle naturellement." }
+            override fun onBeginningOfSpeech() {
+                status = "Je t'écoute. Parle naturellement."
+                // This is a second, independent speech-triggered pause path:
+                // Android has confirmed actual speech capture. It is still restricted
+                // to the one approved headset; the car is never targeted.
+                if (SenshinBluetoothProfile.isApprovedHeadsetConnected(context)) {
+                    val sent = SenshinDeviceActions.pauseExternalMediaForVoice(context)
+                    android.util.Log.i(
+                        "SenshinHeadsetVoicePause",
+                        if (sent) "SpeechRecognizer a confirmé la voix ; MEDIA_PAUSE envoyé aux écouteurs autorisés."
+                        else "Voix confirmée, mais la commande média n'a pas été acceptée."
+                    )
+                }
+            }
             override fun onRmsChanged(rmsdB: Float) {}
             override fun onBufferReceived(buffer: ByteArray?) {}
             override fun onEndOfSpeech() { status = "Je traite ta demande…" }
             override fun onError(error: Int) {
                 isListening = false
-                val wakeRequestFailed = (context as? MainActivity)?.let { activity ->
-                    val pending = activity.pendingWakeRequestId > 0L
-                    if (pending) activity.failPendingWakeConversation("Le moteur vocal n'a pas démarré (code $error).")
-                    pending
-                } == true
+                val wakeActivity = context as? MainActivity
+                val wakeRequestPending = (wakeActivity?.pendingWakeRequestId ?: 0L) > 0L
+                if (wakeRequestPending &&
+                    (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY ||
+                        error == SpeechRecognizer.ERROR_CLIENT)
+                ) {
+                    retryPendingWakeMicrophoneStart("Le service Android a gardé le microphone occupé (code $error).")
+                    return
+                }
+                val wakeRequestFailed = if (wakeRequestPending && wakeActivity != null) {
+                    wakeActivity.failPendingWakeConversation("Le moteur vocal n'a pas démarré (code $error).")
+                    true
+                } else false
                 if (wakeRequestFailed) {
                     voiceSessionActive = false
                     status = "La conversation n'a pas pu démarrer. Le mode réveil reprend."
@@ -2328,7 +2378,6 @@ private fun SenshinScreen(context: Context) {
         }
         if (isListening) return
         try {
-            if (wakeWordEnabled) WakeWordService.pause(context)
             isListening = true
             recognizer.startListening(speechIntent())
             status = "Activation du microphone…"
@@ -2339,10 +2388,15 @@ private fun SenshinScreen(context: Context) {
             voiceSessionActive = false
         } catch (_: IllegalStateException) {
             isListening = false
-            status = "Le service vocal est occupé. Je réessaie."
-            if (voiceSessionActive) aiScope.launch {
-                kotlinx.coroutines.delay(500)
-                if (voiceSessionActive && !isListening) listenNow()
+            val pendingWake = (context as? MainActivity)?.pendingWakeRequestId ?: 0L
+            if (pendingWake > 0L) {
+                retryPendingWakeMicrophoneStart("Le service vocal est resté occupé après plusieurs tentatives.")
+            } else {
+                status = "Le service vocal est occupé. Je réessaie."
+                if (voiceSessionActive) aiScope.launch {
+                    kotlinx.coroutines.delay(500)
+                    if (voiceSessionActive && !isListening) listenNow()
+                }
             }
         } catch (_: Exception) {
             isListening = false
@@ -2427,7 +2481,8 @@ private fun SenshinScreen(context: Context) {
         }
     }
     fun startListening(mode: String = "command") {
-        SenshinDeviceActions.pauseAllActiveMedia(context)
+        // Do not pause music merely because a wake word opened the assistant.
+        // Music is paused only after real speech is detected, and only on the approved earbuds.
         microphoneManuallyDisabled = false
         prefs.edit().putBoolean(KEY_MICROPHONE_MUTED, false).apply()
         pendingMicrophoneMode = mode
@@ -2435,7 +2490,16 @@ private fun SenshinScreen(context: Context) {
         voiceRecognitionFailures = 0
         if (wakeWordEnabled) WakeWordService.pause(context)
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            listenNow()
+            if (wakeWordEnabled) {
+                // Let AudioRecord in the wake service release its input route before
+                // Android's speech engine is asked to capture the conversation.
+                aiScope.launch {
+                    kotlinx.coroutines.delay(250L)
+                    if (voiceSessionActive && !isListening) listenNow()
+                }
+            } else {
+                listenNow()
+            }
         } else {
             permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
         }
@@ -2499,15 +2563,11 @@ private fun SenshinScreen(context: Context) {
             if (forceStart) {
                 // A Vosk wake word is a START command, never a toggle.
                 // Do not stop a conversation that is already active.
-                if (!voiceSessionActive && !isListening) {
-                    kotlinx.coroutines.delay(250)
-                    if (!voiceSessionActive && !isListening) startListening("command")
-                }
+                if (!voiceSessionActive && !isListening) startListening("command")
             } else if (voiceSessionActive || isListening) {
                 // Physical double tap keeps its existing toggle-to-stop behavior.
                 stopVoiceSession()
             } else {
-                kotlinx.coroutines.delay(250)
                 startListening("command")
             }
         }
@@ -3176,6 +3236,11 @@ private fun ToolsPage(
                 )
                 Text(
                     "La détection utilise le micro Bluetooth de ces écouteurs si Android l'expose ; sinon elle conserve le micro du téléphone. Senshinia ne force pas le mode appel, pour ne pas dégrader la musique.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 11.sp
+                )
+                Text(
+                    "La notification de veille affiche l'entrée micro réellement utilisée. « écouteurs sport » signifie que le micro des écouteurs est pris en charge ; « micro Android par défaut » signifie qu'HyperOS ne l'a pas exposé.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 11.sp
                 )

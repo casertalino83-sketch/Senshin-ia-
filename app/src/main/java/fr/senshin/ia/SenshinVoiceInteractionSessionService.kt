@@ -40,6 +40,13 @@ class SenshinVoiceInteractionSession(context: android.content.Context) : VoiceIn
             )
         } catch (error: Exception) {
             Log.e("SenshiniaWake", "Impossible d'ouvrir directement la conversation Senshin.", error)
+            if (wakeRequestId > 0L) {
+                SenshinVoiceInteractionService.failWakeConversation(
+                    context,
+                    wakeRequestId,
+                    "Android a refusé le lancement de l'écran Senshin."
+                )
+            }
         } finally {
             hide()
         }

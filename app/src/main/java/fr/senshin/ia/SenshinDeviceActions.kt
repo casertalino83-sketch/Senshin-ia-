@@ -217,6 +217,7 @@ object SenshinDeviceActions {
      * and MEDIA_PAUSE is idempotent (unlike PLAY_PAUSE).
      */
     fun pauseExternalMediaForVoice(context: Context): Boolean {
+        var sessionPauseRequested = false
         if (hasMediaAccess(context)) {
             try {
                 val manager = context.getSystemService(MediaSessionManager::class.java)
@@ -224,7 +225,6 @@ object SenshinDeviceActions {
                 val sessions = manager?.getActiveSessions(listener).orEmpty()
                     .filter { it.packageName != context.packageName }
 
-                var pausedSessions = 0
                 sessions.forEach { controller ->
                     val state = controller.playbackState?.state
                     if (state == PlaybackState.STATE_PLAYING ||
@@ -232,21 +232,22 @@ object SenshinDeviceActions {
                     ) {
                         try {
                             controller.transportControls.pause()
-                            pausedSessions++
+                            sessionPauseRequested = true
                         } catch (error: Exception) {
                             android.util.Log.w("SenshinMedia", "Pause de session refusée ; repli sur MEDIA_PAUSE.", error)
                         }
                     }
                 }
-                if (pausedSessions > 0) return true
             } catch (error: Exception) {
                 android.util.Log.w("SenshinMedia", "Sessions média inaccessibles ; repli sur MEDIA_PAUSE.", error)
             }
         }
 
-        // Send a direct PAUSE event even if Android does not expose a reliable
-        // playback state. It cannot start playback if nothing is currently playing.
-        return dispatchMediaKey(context, KeyEvent.KEYCODE_MEDIA_PAUSE)
+        // Always follow the session request with an explicit, idempotent PAUSE key.
+        // Some players publish a session but do not honour transportControls.pause();
+        // sending PAUSE as well cannot restart music (unlike PLAY_PAUSE/TOGGLE).
+        val mediaKeyPauseSent = dispatchMediaKey(context, KeyEvent.KEYCODE_MEDIA_PAUSE)
+        return sessionPauseRequested || mediaKeyPauseSent
     }
 
     /**
