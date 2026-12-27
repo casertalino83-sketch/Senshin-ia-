@@ -410,7 +410,7 @@ private fun SenshinScreen(context: Context) {
         activeUtteranceId = ""
         if (interrupted) {
             // A stopped utterance must never execute a deferred action (for example,
-            // a pending call). Keep the music paused and resume the listener only.
+            // a pending call). This does not send any media pause command.
             deferredActionAfterSpeech = null
             pendingCall = null
         } else {
@@ -2440,8 +2440,8 @@ private fun SenshinScreen(context: Context) {
         }
     }
     fun startListening(mode: String = "command") {
-        // Do not pause music merely because a wake word opened the assistant.
-        // Music is paused only after real speech is detected, and only on the approved earbuds.
+        // Opening the assistant only transfers microphone ownership to SpeechRecognizer.
+        // Normal speech detection never sends media pause commands.
         microphoneManuallyDisabled = false
         prefs.edit().putBoolean(KEY_MICROPHONE_MUTED, false).apply()
         pendingMicrophoneMode = mode

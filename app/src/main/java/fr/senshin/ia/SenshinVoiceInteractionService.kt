@@ -30,8 +30,10 @@ class SenshinVoiceInteractionService : VoiceInteractionService() {
          * screen is locked. Use Android's selected VoiceInteractionService/Session
          * pathway only; report a real failure instead of silently issuing startActivity.
          */
-        fun showWakeSession(context: Context): Boolean {
-            val requestId = SystemClock.elapsedRealtimeNanos().coerceAtLeast(1L)
+        fun showWakeSession(
+            context: Context,
+            requestId: Long = SystemClock.elapsedRealtimeNanos().coerceAtLeast(1L)
+        ): Boolean {
 
             // If Senshinia is already visible, deliver the wake directly to its
             // existing Activity. Only use VoiceInteractionSession for a background
@@ -55,7 +57,8 @@ class SenshinVoiceInteractionService : VoiceInteractionService() {
                         if (!service.requestWakeSession(requestId)) {
                             WakeWordService.reportWakeActivityFailed(
                                 appContext,
-                                "Android a refusé la demande d'ouverture de la session Assistant."
+                                "Android a refusé la demande d'ouverture de la session Assistant.",
+                                requestId
                             )
                         }
                         return
@@ -76,7 +79,7 @@ class SenshinVoiceInteractionService : VoiceInteractionService() {
                             "Senshinia n'est pas le service Assistant actif d'Android. Sélectionne-la comme assistant numérique."
                         }
                         Log.e("SenshiniaWake", detail)
-                        WakeWordService.reportWakeActivityFailed(appContext, detail)
+                        WakeWordService.reportWakeActivityFailed(appContext, detail, requestId)
                         return
                     }
                     readinessHandler.postDelayed(this, WAKE_READY_RETRY_MS)
@@ -89,19 +92,19 @@ class SenshinVoiceInteractionService : VoiceInteractionService() {
         fun acknowledgeWakeActivityLaunched(context: Context, requestId: Long) {
             if (requestId <= 0L) return
             activeInstance?.noteWakeActivityLaunched(requestId)
-            WakeWordService.reportWakeActivityLaunched(context)
+            WakeWordService.reportWakeActivityLaunched(context, requestId)
         }
 
         fun acknowledgeWakeConversationReady(context: Context, requestId: Long) {
             if (requestId <= 0L) return
             val handled = activeInstance?.noteWakeConversationReady(requestId) == true
-            if (!handled) WakeWordService.reportWakeActivityOpened(context)
+            if (!handled) WakeWordService.reportWakeActivityOpened(context, requestId)
         }
 
         fun failWakeConversation(context: Context, requestId: Long, detail: String) {
             if (requestId <= 0L) return
             val handled = activeInstance?.noteWakeConversationFailed(requestId, detail) == true
-            if (!handled) WakeWordService.reportWakeActivityFailed(context, detail)
+            if (!handled) WakeWordService.reportWakeActivityFailed(context, detail, requestId)
         }
     }
 
@@ -189,7 +192,7 @@ class SenshinVoiceInteractionService : VoiceInteractionService() {
                 Log.i("SenshiniaWake", "Assistant Android actif : démarrage de l'écoute locale Senshin.")
                 ContextCompat.startForegroundService(
                     this,
-                    Intent(this, WakeWordService::class.java).setAction(WakeWordService.ACTION_START)
+                    Intent(this, WakeWordService::class.java).setAction(WakeWordService.ACTION_RESTORE)
                 )
             } catch (error: Exception) {
                 Log.e("SenshiniaWake", "Android a bloqué le démarrage du service de réveil.", error)

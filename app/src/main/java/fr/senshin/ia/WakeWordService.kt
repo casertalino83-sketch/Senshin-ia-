@@ -41,6 +41,7 @@ import java.util.concurrent.atomic.AtomicBoolean
 class WakeWordService : Service() {
     companion object {
         const val ACTION_START = "fr.senshin.ia.wake.START"
+        const val ACTION_RESTORE = "fr.senshin.ia.wake.RESTORE"
         const val ACTION_STOP = "fr.senshin.ia.wake.STOP"
         const val ACTION_PAUSE = "fr.senshin.ia.wake.PAUSE"
         const val ACTION_RESUME = "fr.senshin.ia.wake.RESUME"
@@ -48,11 +49,14 @@ class WakeWordService : Service() {
         const val ACTION_WAKE_ACTIVITY_OPENED = "fr.senshin.ia.wake.ACTIVITY_OPENED"
         const val ACTION_WAKE_ACTIVITY_FAILED = "fr.senshin.ia.wake.ACTIVITY_FAILED"
         private const val EXTRA_WAKE_FAILURE_DETAIL = "fr.senshin.ia.wake.FAILURE_DETAIL"
+        private const val EXTRA_WAKE_REQUEST_ID = "fr.senshin.ia.wake.REQUEST_ID"
+        private const val PREF_WAKE_HANDOFF_PENDING = "wake_handoff_pending"
+        private const val PREF_WAKE_HANDOFF_STARTED_AT = "wake_handoff_started_at"
+        private const val PREF_WAKE_HANDOFF_REQUEST_ID = "wake_handoff_request_id"
 
         private const val CHANNEL_ID = "senshinia_wake_word"
         private const val NOTIFICATION_ID = 2708
         private const val SAMPLE_RATE = 16_000
-        private const val VOICE_FRAME_MIN_RMS = 55.0
         private const val WAKE_HANDOFF_TIMEOUT_MS = 15_000L
 
         fun start(context: Context) {
@@ -98,39 +102,39 @@ class WakeWordService : Service() {
             }
         }
 
-        fun reportWakeActivityLaunched(context: Context) {
+        fun reportWakeActivityLaunched(context: Context, requestId: Long) {
             dispatchForegroundCommand(
                 context,
-                Intent(context, WakeWordService::class.java).setAction(ACTION_WAKE_ACTIVITY_LAUNCHED),
+                Intent(context, WakeWordService::class.java)
+                    .setAction(ACTION_WAKE_ACTIVITY_LAUNCHED)
+                    .putExtra(EXTRA_WAKE_REQUEST_ID, requestId),
                 "transfert d'écran"
             )
         }
 
-        fun reportWakeActivityOpened(context: Context) {
+        fun reportWakeActivityOpened(context: Context, requestId: Long) {
             dispatchForegroundCommand(
                 context,
-                Intent(context, WakeWordService::class.java).setAction(ACTION_WAKE_ACTIVITY_OPENED),
+                Intent(context, WakeWordService::class.java)
+                    .setAction(ACTION_WAKE_ACTIVITY_OPENED)
+                    .putExtra(EXTRA_WAKE_REQUEST_ID, requestId),
                 "confirmation d'ouverture"
             )
         }
 
-        fun reportWakeActivityFailed(context: Context, detail: String) {
+        fun reportWakeActivityFailed(context: Context, detail: String, requestId: Long = 0L) {
             dispatchForegroundCommand(
                 context,
                 Intent(context, WakeWordService::class.java)
                     .setAction(ACTION_WAKE_ACTIVITY_FAILED)
-                    .putExtra(EXTRA_WAKE_FAILURE_DETAIL, detail.take(160)),
+                    .putExtra(EXTRA_WAKE_FAILURE_DETAIL, detail.take(160))
+                    .putExtra(EXTRA_WAKE_REQUEST_ID, requestId),
                 "échec d'ouverture"
             )
         }
     }
 
     private data class SpeechCandidate(val text: String, val confidence: Float?)
-    private data class VoiceFrameAnalysis(
-        val speechLike: Boolean,
-        val noiseFloorRms: Double,
-        val rms: Double
-    )
 
     private val mainHandler = Handler(Looper.getMainLooper())
     private val running = AtomicBoolean(false)
@@ -191,17 +195,65 @@ class WakeWordService : Service() {
     }
 
     private val wakeHandoffTimeout = Runnable {
-        if (!wakeHandoffPending || serviceDestroyed) return@Runnable
+        if (serviceDestroyed) return@Runnable
         val prefs = getSharedPreferences("senshin_local_data", MODE_PRIVATE)
         val enabled = prefs.getBoolean("wake_word_enabled", false)
         val muted = prefs.getBoolean("microphone_manually_muted", false)
+        val pending = prefs.getBoolean(PREF_WAKE_HANDOFF_PENDING, false)
+        if (!wakeHandoffPending && !pending) return@Runnable
+
         wakeHandoffPending = false
+        prefs.edit()
+            .putBoolean(PREF_WAKE_HANDOFF_PENDING, false)
+            .putBoolean("wake_service_paused_for_task", false)
+            .remove(PREF_WAKE_HANDOFF_STARTED_AT)
+            .remove(PREF_WAKE_HANDOFF_REQUEST_ID)
+            .apply()
+
         if (enabled && !muted) {
-            Log.e("SenshiniaWake", "Aucune confirmation du micro de conversation après détection de « Senshin » ; redémarrage de la veille.")
+            Log.e("SenshiniaWake", "Le transfert Assistant a expiré sans confirmation : restauration automatique de la veille.")
             paused = false
-            updateNotification("L'ouverture de la conversation a bloqué. La veille reprend automatiquement ; redis « Senshin ».")
+            updateNotification("Ouverture non confirmée. Le micro de veille est relancé automatiquement ; redis « Senshin ».")
             startWorkerIfNeeded()
+        } else {
+            paused = true
+            releaseCpuWakeLock()
         }
+    }
+
+    private fun restorePendingWakeHandoff(prefs: android.content.SharedPreferences): Boolean {
+        if (!prefs.getBoolean(PREF_WAKE_HANDOFF_PENDING, false)) {
+            wakeHandoffPending = false
+            return false
+        }
+        val startedAt = prefs.getLong(PREF_WAKE_HANDOFF_STARTED_AT, 0L)
+        val requestId = prefs.getLong(PREF_WAKE_HANDOFF_REQUEST_ID, 0L)
+        if (startedAt <= 0L || requestId <= 0L) {
+            prefs.edit()
+                .putBoolean(PREF_WAKE_HANDOFF_PENDING, false)
+                .putBoolean("wake_service_paused_for_task", false)
+                .remove(PREF_WAKE_HANDOFF_STARTED_AT)
+                .remove(PREF_WAKE_HANDOFF_REQUEST_ID)
+                .apply()
+            wakeHandoffPending = false
+            return false
+        }
+
+        wakeHandoffPending = true
+        paused = true
+        val elapsed = (System.currentTimeMillis() - startedAt).coerceAtLeast(0L)
+        val remaining = (WAKE_HANDOFF_TIMEOUT_MS - elapsed).coerceAtLeast(0L)
+        mainHandler.removeCallbacks(wakeHandoffTimeout)
+        mainHandler.postDelayed(wakeHandoffTimeout, remaining)
+
+        // If Android killed the service between recognition and opening the Activity,
+        // retry the same request ID. MainActivity de-duplicates the delivery.
+        mainHandler.postDelayed({
+            if (!serviceDestroyed && wakeHandoffPending) {
+                SenshinVoiceInteractionService.showWakeSession(this, requestId)
+            }
+        }, 850L)
+        return true
     }
 
     private fun obtainWakeModel(): Model {
@@ -240,6 +292,9 @@ class WakeWordService : Service() {
                 .edit()
                 .putBoolean("wake_word_enabled", false)
                 .putBoolean("wake_service_paused_for_task", false)
+                .putBoolean(PREF_WAKE_HANDOFF_PENDING, false)
+                .remove(PREF_WAKE_HANDOFF_STARTED_AT)
+                .remove(PREF_WAKE_HANDOFF_REQUEST_ID)
                 .apply()
             mainHandler.removeCallbacks(notificationGuardian)
             mainHandler.removeCallbacks(wakeHandoffTimeout)
@@ -302,57 +357,100 @@ class WakeWordService : Service() {
             return START_NOT_STICKY
         }
 
-        when (intent?.action) {
+        val prefs = getSharedPreferences("senshin_local_data", MODE_PRIVATE)
+        val action = intent?.action
+
+        when (action) {
             ACTION_WAKE_ACTIVITY_LAUNCHED -> {
-                getSharedPreferences("senshin_local_data", MODE_PRIVATE).edit()
-                    .putBoolean("wake_service_paused_for_task", true).apply()
-                paused = true
-                if (wakeHandoffPending) {
-                    updateNotification("Écran Senshin ouvert — démarrage du microphone de conversation…")
+                val receivedId = intent?.getLongExtra(EXTRA_WAKE_REQUEST_ID, 0L) ?: 0L
+                val storedId = prefs.getLong(PREF_WAKE_HANDOFF_REQUEST_ID, 0L)
+                if (receivedId > 0L && storedId > 0L && receivedId != storedId) {
+                    Log.w("SenshiniaWake", "Ancienne confirmation d'ouverture ignorée.")
+                    return START_STICKY
                 }
+                prefs.edit().putBoolean("wake_service_paused_for_task", true).apply()
+                if (!wakeHandoffPending) restorePendingWakeHandoff(prefs)
+                paused = true
+                updateNotification("Écran Senshin ouvert — démarrage du microphone de conversation…")
                 releaseCpuWakeLock()
                 return START_STICKY
             }
+
             ACTION_WAKE_ACTIVITY_OPENED -> {
+                val receivedId = intent?.getLongExtra(EXTRA_WAKE_REQUEST_ID, 0L) ?: 0L
+                val storedId = prefs.getLong(PREF_WAKE_HANDOFF_REQUEST_ID, 0L)
+                if (receivedId > 0L && storedId > 0L && receivedId != storedId) {
+                    Log.w("SenshiniaWake", "Ancienne confirmation de microphone ignorée.")
+                    return START_STICKY
+                }
                 wakeHandoffPending = false
                 mainHandler.removeCallbacks(wakeHandoffTimeout)
-                getSharedPreferences("senshin_local_data", MODE_PRIVATE).edit()
-                    .putBoolean("wake_service_paused_for_task", true).apply()
+                prefs.edit()
+                    .putBoolean(PREF_WAKE_HANDOFF_PENDING, false)
+                    .putBoolean("wake_service_paused_for_task", true)
+                    .remove(PREF_WAKE_HANDOFF_STARTED_AT)
+                    .remove(PREF_WAKE_HANDOFF_REQUEST_ID)
+                    .apply()
                 paused = true
                 releaseRecorder()
                 releaseCpuWakeLock()
                 updateNotification("Conversation Senshin ouverte. Parle normalement.")
                 return START_STICKY
             }
+
             ACTION_WAKE_ACTIVITY_FAILED -> {
+                val receivedId = intent?.getLongExtra(EXTRA_WAKE_REQUEST_ID, 0L) ?: 0L
+                val storedId = prefs.getLong(PREF_WAKE_HANDOFF_REQUEST_ID, 0L)
+                if (receivedId > 0L && storedId > 0L && receivedId != storedId) {
+                    Log.w("SenshiniaWake", "Ancien échec de transfert ignoré.")
+                    return START_STICKY
+                }
                 wakeHandoffPending = false
                 mainHandler.removeCallbacks(wakeHandoffTimeout)
-                getSharedPreferences("senshin_local_data", MODE_PRIVATE).edit()
-                    .putBoolean("wake_service_paused_for_task", false).apply()
+                prefs.edit()
+                    .putBoolean(PREF_WAKE_HANDOFF_PENDING, false)
+                    .putBoolean("wake_service_paused_for_task", false)
+                    .remove(PREF_WAKE_HANDOFF_STARTED_AT)
+                    .remove(PREF_WAKE_HANDOFF_REQUEST_ID)
+                    .apply()
                 val detail = intent.getStringExtra(EXTRA_WAKE_FAILURE_DETAIL).orEmpty()
                 paused = false
                 updateNotification(
                     if (detail.isBlank()) {
-                        "Conversation non ouverte. Le micro de veille reprend ; réessaie « Senshin »."
+                        "Ouverture bloquée. La veille redémarre ; redis « Senshin »."
                     } else {
-                        "Ouverture bloquée : $detail. Le micro de veille reprend."
+                        "Ouverture bloquée : $detail. La veille redémarre."
                     }
                 )
                 startWorkerIfNeeded()
                 return START_STICKY
             }
+
             ACTION_PAUSE -> {
-                getSharedPreferences("senshin_local_data", MODE_PRIVATE).edit()
-                    .putBoolean("wake_service_paused_for_task", true).apply()
+                wakeHandoffPending = false
+                mainHandler.removeCallbacks(wakeHandoffTimeout)
+                prefs.edit()
+                    .putBoolean(PREF_WAKE_HANDOFF_PENDING, false)
+                    .putBoolean("wake_service_paused_for_task", true)
+                    .remove(PREF_WAKE_HANDOFF_STARTED_AT)
+                    .remove(PREF_WAKE_HANDOFF_REQUEST_ID)
+                    .apply()
                 paused = true
                 releaseRecorder()
                 releaseCpuWakeLock()
-                updateNotification("Micro de veille en pause pendant ta commande.")
+                updateNotification("Micro de veille en pause pendant la commande.")
                 return START_STICKY
             }
+
             ACTION_RESUME -> {
-                getSharedPreferences("senshin_local_data", MODE_PRIVATE).edit()
-                    .putBoolean("wake_service_paused_for_task", false).apply()
+                wakeHandoffPending = false
+                mainHandler.removeCallbacks(wakeHandoffTimeout)
+                prefs.edit()
+                    .putBoolean(PREF_WAKE_HANDOFF_PENDING, false)
+                    .putBoolean("wake_service_paused_for_task", false)
+                    .remove(PREF_WAKE_HANDOFF_STARTED_AT)
+                    .remove(PREF_WAKE_HANDOFF_REQUEST_ID)
+                    .apply()
                 paused = false
                 updateNotification("Micro actif. Dis simplement « Senshin ».")
                 startWorkerIfNeeded()
@@ -360,21 +458,50 @@ class WakeWordService : Service() {
             }
         }
 
-        val persistedPause = getSharedPreferences("senshin_local_data", MODE_PRIVATE)
-            .getBoolean("wake_service_paused_for_task", false)
-        if (intent == null && persistedPause) {
+        // ACTION_START is an explicit user request from the visible app. RESTORE and
+        // Android sticky restarts must instead preserve an active conversation, recorder,
+        // or pending Assistant handoff.
+        if (action == ACTION_START) {
+            wakeHandoffPending = false
+            mainHandler.removeCallbacks(wakeHandoffTimeout)
+            prefs.edit()
+                .putBoolean(PREF_WAKE_HANDOFF_PENDING, false)
+                .putBoolean("wake_service_paused_for_task", false)
+                .remove(PREF_WAKE_HANDOFF_STARTED_AT)
+                .remove(PREF_WAKE_HANDOFF_REQUEST_ID)
+                .apply()
+            paused = false
+            updateNotification("Initialisation de la veille vocale française…")
+            startWorkerIfNeeded()
+            return START_STICKY
+        }
+
+        val handoffRestored = restorePendingWakeHandoff(prefs)
+        if (handoffRestored) {
             paused = true
             running.set(false)
             releaseRecorder()
             releaseCpuWakeLock()
-            updateNotification("Veille en pause pendant la conversation ou l'enregistrement.")
+            updateNotification("Transfert de conversation en reprise. Le microphone de veille reviendra automatiquement si l'ouverture échoue.")
             return START_STICKY
         }
 
-        getSharedPreferences("senshin_local_data", MODE_PRIVATE).edit()
-            .putBoolean("wake_service_paused_for_task", false).apply()
+        val persistedPause = prefs.getBoolean("wake_service_paused_for_task", false)
+        val recorderActive = prefs.getBoolean("recorder_active", false)
+        if (persistedPause || recorderActive) {
+            paused = true
+            running.set(false)
+            releaseRecorder()
+            releaseCpuWakeLock()
+            updateNotification(
+                if (recorderActive) "Veille en pause pendant l'enregistrement audio."
+                else "Veille en pause pendant la conversation."
+            )
+            return START_STICKY
+        }
+
         paused = false
-        updateNotification("Initialisation du moteur vocal français…")
+        updateNotification("Initialisation de la veille vocale française…")
         startWorkerIfNeeded()
         return START_STICKY
     }
@@ -810,20 +937,31 @@ class WakeWordService : Service() {
                 ", durée " + durationMs + " ms)."
         )
         paused = true
+        val requestId = android.os.SystemClock.elapsedRealtimeNanos().coerceAtLeast(1L)
         getSharedPreferences("senshin_local_data", MODE_PRIVATE).edit()
-            .putBoolean("wake_service_paused_for_task", true).apply()
+            .putBoolean("wake_service_paused_for_task", true)
+            .putBoolean(PREF_WAKE_HANDOFF_PENDING, true)
+            .putLong(PREF_WAKE_HANDOFF_STARTED_AT, System.currentTimeMillis())
+            .putLong(PREF_WAKE_HANDOFF_REQUEST_ID, requestId)
+            .apply()
         releaseRecorder()
         wakeHandoffPending = true
         mainHandler.removeCallbacks(wakeHandoffTimeout)
         mainHandler.postDelayed(wakeHandoffTimeout, WAKE_HANDOFF_TIMEOUT_MS)
         updateNotification("« Senshin » reconnu. Ouverture de la conversation et transfert du microphone…")
         mainHandler.post {
-            val requested = SenshinVoiceInteractionService.showWakeSession(this)
+            val requested = SenshinVoiceInteractionService.showWakeSession(this, requestId)
             if (!requested) {
                 wakeHandoffPending = false
                 mainHandler.removeCallbacks(wakeHandoffTimeout)
-                Log.w("SenshiniaWake", "Session Assistant non demandée : le service vocal Android est indisponible.")
-                updateNotification("Réveil bloqué : Android n'a pas activé le service Assistant vocal Senshinia. Le micro de veille reprend.")
+                getSharedPreferences("senshin_local_data", MODE_PRIVATE).edit()
+                    .putBoolean(PREF_WAKE_HANDOFF_PENDING, false)
+                    .putBoolean("wake_service_paused_for_task", false)
+                    .remove(PREF_WAKE_HANDOFF_STARTED_AT)
+                    .remove(PREF_WAKE_HANDOFF_REQUEST_ID)
+                    .apply()
+                Log.w("SenshiniaWake", "Session Assistant non demandée : la veille vocale reprend.")
+                updateNotification("Ouverture de Senshinia impossible. La veille vocale reprend ; redis « Senshin ».")
                 paused = false
                 startWorkerIfNeeded()
             }
