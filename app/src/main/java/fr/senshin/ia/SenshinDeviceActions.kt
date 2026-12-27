@@ -70,6 +70,8 @@ object SenshinDeviceActions {
      * own URI search, the official web search link, and finally its app launcher.
      */
     fun openSpotifyPlaylistOrSearch(context: Context, query: String): String {
+        // An explicit playlist request invalidates delayed speech-pause callbacks.
+        synchronized(this) { speechPauseRevision += 1L }
         val value = query.trim()
         if (value.isBlank()) return "Dis-moi le nom de la playlist à lancer."
         val playlistUrl = Regex(
@@ -188,9 +190,10 @@ object SenshinDeviceActions {
                     }
                 }
 
-                // An external session exists but is already paused. Never send a
-                // global MEDIA_PAUSE in that case: some players/firmware map it to toggle.
-                if (sessions.isNotEmpty()) return pausedSessions
+                // If a session command succeeded, do not send a second global key.
+                // Otherwise allow the idempotent MEDIA_PAUSE fallback only while
+                // Android still reports an active music stream.
+                if (pausedSessions > 0) return pausedSessions
             } catch (error: Exception) {
                 android.util.Log.w(
                     "SenshinMedia",
@@ -226,6 +229,35 @@ object SenshinDeviceActions {
                 if (stillCurrent) pauseAllActiveMedia(context)
             }, delayMs)
         }
+    }
+
+    /**
+     * Voice-pause detection must not depend solely on AudioManager.isMusicActive:
+     * some Bluetooth/OEM routes report false while a media session is clearly playing.
+     * Prefer external MediaSession playback state, then use AudioManager as fallback.
+     */
+    fun isAnyExternalMediaPlaying(context: Context): Boolean {
+        if (hasMediaAccess(context)) {
+            try {
+                val manager = context.getSystemService(MediaSessionManager::class.java)
+                val listener = ComponentName(context, SenshinMediaNotificationListener::class.java)
+                val sessions = manager?.getActiveSessions(listener).orEmpty()
+                    .filter { it.packageName != context.packageName }
+                if (sessions.any { controller ->
+                        val state = controller.playbackState?.state
+                        state == PlaybackState.STATE_PLAYING ||
+                            state == PlaybackState.STATE_BUFFERING
+                    }
+                ) return true
+            } catch (error: Exception) {
+                android.util.Log.w(
+                    "SenshinMedia",
+                    "Lecture des sessions média impossible ; repli sur AudioManager.",
+                    error
+                )
+            }
+        }
+        return context.getSystemService(AudioManager::class.java)?.isMusicActive == true
     }
 
     fun isSpotifyPlaying(context: Context): Boolean {

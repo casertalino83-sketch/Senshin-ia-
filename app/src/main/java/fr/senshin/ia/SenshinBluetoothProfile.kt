@@ -13,11 +13,21 @@ import java.security.MessageDigest
 import java.text.Normalizer
 import java.util.Locale
 
-/** Explicit allow-list prevents car kits and speakers from being treated as earbuds. */
+/** Exact-name allow-list prevents car kits and speakers from being treated as earbuds. */
 internal object SenshinBluetoothProfile {
     private const val PREFS = "senshin_headset_profile"
     private const val KEY_NAME = "approved_headset_name"
     private const val KEY_ADDRESS_SHA256 = "approved_headset_address_sha256"
+    private const val KEY_PAUSE_DISABLED = "voice_pause_disabled"
+    private const val UNCONFIGURED_NAME = "__CONFIGURE_EXACT_HEADSET_NAME__"
+
+    private fun configuredHeadsetName(context: Context): String =
+        context.getString(R.string.senshin_approved_headset_name).trim()
+
+    private fun isConfiguredNameReady(context: Context): Boolean {
+        val name = configuredHeadsetName(context)
+        return name.isNotBlank() && name != UNCONFIGURED_NAME
+    }
 
     private fun norm(value: String): String =
         Normalizer.normalize(value.lowercase(Locale.ROOT), Normalizer.Form.NFD)
@@ -47,12 +57,8 @@ internal object SenshinBluetoothProfile {
 
     /**
      * AudioDeviceInfo.address is anonymized by Android's native audio server.
-     * Resolve the active output name against the paired BluetoothDevice list
-     * instead. Only the SHA-256 fingerprint is persisted; the hardware address
-     * itself is never written to preferences or logs.
-     *
-     * When multiple paired devices share a name, fail closed. AudioDeviceInfo
-     * cannot tell us which of those same-named devices is the active route.
+     * Resolve the exact configured output name against paired BluetoothDevice
+     * entries instead. Only the SHA-256 fingerprint is persisted.
      */
     private fun pairedDeviceFingerprintForName(context: Context, outputName: String): String? {
         if (outputName.isBlank()) return null
@@ -87,23 +93,29 @@ internal object SenshinBluetoothProfile {
     fun connectedBluetoothOutputNames(context: Context): List<String> =
         readConnectedBluetoothOutputNames(context)
 
-    /** Call while only the intended earbuds are connected. */
+    /**
+     * Optional explicit setup command. It can only bind the exact headphone
+     * name configured for this build; other Bluetooth devices are rejected.
+     */
     fun registerCurrentBluetoothOutput(context: Context): String? {
+        if (!isConfiguredNameReady(context)) return null
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val expectedName = configuredHeadsetName(context)
         val outputs = readConnectedBluetoothOutputNames(context)
-        if (outputs.size != 1) return null
+        if (outputs.size != 1 || norm(outputs.single()) != norm(expectedName)) return null
 
-        val name = outputs.single()
-        val fingerprint = pairedDeviceFingerprintForName(context, name) ?: return null
-        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
-            .putString(KEY_NAME, name)
+        val fingerprint = pairedDeviceFingerprintForName(context, expectedName) ?: return null
+        prefs.edit()
+            .putString(KEY_NAME, expectedName)
             .putString(KEY_ADDRESS_SHA256, fingerprint)
+            .putBoolean(KEY_PAUSE_DISABLED, false)
             .apply()
-        return name
+        return expectedName
     }
 
     fun approvedDeviceName(context: Context): String =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
-            .getString(KEY_NAME, "").orEmpty()
+            .getString(KEY_NAME, configuredHeadsetName(context)).orEmpty()
 
     private fun approvedAddressFingerprint(context: Context): String =
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
@@ -113,30 +125,38 @@ internal object SenshinBluetoothProfile {
         context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
             .remove(KEY_NAME)
             .remove(KEY_ADDRESS_SHA256)
+            .putBoolean(KEY_PAUSE_DISABLED, true)
             .apply()
     }
 
+    /**
+     * Automatic allow-list check: no button or voice registration is required.
+     * On the first unambiguous connection, save the paired-device fingerprint.
+     * If a car/speaker/second Bluetooth output is also present, fail closed.
+     */
     fun isApprovedHeadsetConnected(context: Context): Boolean {
-        val savedName = approvedDeviceName(context)
-        if (norm(savedName).isBlank()) return false
+        if (!isConfiguredNameReady(context)) return false
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        if (prefs.getBoolean(KEY_PAUSE_DISABLED, false)) return false
 
+        val expectedName = configuredHeadsetName(context)
         val connected = readConnectedBluetoothOutputNames(context)
-        // If a car, speaker or other Bluetooth output is connected at the same
-        // time, AudioDeviceInfo cannot prove which one receives the media.
-        // Fail closed rather than pausing audio on an ambiguous route.
-        if (connected.size != 1 || norm(connected.single()) != norm(savedName)) return false
+        if (connected.size != 1 || norm(connected.single()) != norm(expectedName)) return false
 
-        val currentFingerprint = pairedDeviceFingerprintForName(context, savedName) ?: return false
-        val savedFingerprint = approvedAddressFingerprint(context)
+        val currentFingerprint = pairedDeviceFingerprintForName(context, expectedName) ?: return false
+        val savedName = prefs.getString(KEY_NAME, "").orEmpty()
+        val savedFingerprint = prefs.getString(KEY_ADDRESS_SHA256, "").orEmpty()
 
-        if (savedFingerprint.isBlank()) {
-            // Migrate a legacy name-only profile only when Android resolves that
-            // name to exactly one paired device.
-            context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit()
+        if (savedFingerprint.isBlank() || norm(savedName) != norm(expectedName)) {
+            // Replace any legacy name-only/previously registered profile with the
+            // exact user-approved headset configured in this build.
+            prefs.edit()
+                .putString(KEY_NAME, expectedName)
                 .putString(KEY_ADDRESS_SHA256, currentFingerprint)
                 .apply()
             return true
         }
+
         return currentFingerprint == savedFingerprint
     }
 

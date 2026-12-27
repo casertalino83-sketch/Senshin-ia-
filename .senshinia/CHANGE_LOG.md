@@ -1,3 +1,16 @@
+## Senshinia 1.9.5 — pause vocale réservée aux écouteurs et veille renforcée (27 décembre 2026)
+
+- **Version :** 1.9.5 / `versionCode 63`, branche exclusive `android-native`.
+- **Nom Bluetooth autorisé :** `écouteurs sport`, d'après le nom exact affiché dans les paramètres Bluetooth du téléphone.
+- **Pause à la voix :** écoute des hypothèses Vosk partielles et finales ; pause uniquement lorsqu'un média externe est en lecture, que la sortie Bluetooth correspond à l'appareil autorisé, que le mode communication/appel n'est pas actif et que la détection vocale dépasse le seuil prévu.
+- **Protection voiture :** aucun autre appareil Bluetooth n'est accepté. En cas de plusieurs sorties Bluetooth simultanées, d'identité ambiguë ou de nom différent, la fonction échoue volontairement sans mettre la musique en pause.
+- **Association :** le nom configuré sert à retrouver un seul périphérique appairé ; Senshinia ne conserve que l'empreinte SHA-256 de son adresse Bluetooth, jamais l'adresse brute.
+- **Commandes musicales :** lecture, pause, piste suivante/précédente et ouverture de playlist utilisent une réponse vocale ponctuelle. Elles n'ouvrent pas de session de dictée prolongée et ne doivent pas déclencher une nouvelle pause de la musique par la voix de Senshinia. La veille ne reprend que si elle était activée et si le micro n'a pas été coupé manuellement.
+- **Notification de veille :** notification persistante et contrôle périodique toutes les 5 secondes pour la republier si elle est simplement écartée. Android garde toutefois le contrôle : désactivation des notifications, arrêt de l'application par le système, « Arrêter » dans les applications actives ou forçage d'arrêt peuvent interrompre le service ; aucune application ne peut neutraliser ces actions.
+- **Validation :** la CI vérifie la compilation ; l'efficacité réelle de la pause à la voix, la détection du nom Bluetooth sur HyperOS/POCO X7 Pro et la notification en arrière-plan doivent encore être testées sur le téléphone. La CI ne constitue pas un test matériel.
+- **APK :** preview/debug uniquement tant que les secrets privés de signature release ne sont pas configurés.
+- **Branches :** seul `android-native` est modifiée ; `main` reste inchangée.
+
 ## Dictaphone Xiaomi — démarrage et arrêt vocal (27 décembre 2026)
 
 - Objectif utilisateur : rester sur l'application Dictaphone du téléphone pour conserver sa transcription, démarrer directement la capture quand les contrôles d'accessibilité le permettent, et pouvoir dire « Senshin, arrête l'enregistrement ».

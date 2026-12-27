@@ -1,20 +1,17 @@
-# Reprise immédiate — livraison 1.9.4 (27 décembre 2026)
+# Reprise immédiate — livraison 1.9.5 (27 décembre 2026)
 
 - Branche exclusive : `android-native`. Le `main` doit rester inchangé.
-- Version cible : **1.9.4 / versionCode 62**.
-- Conserver le parcours Google Agenda ajouté en 1.9.3 : dialogue progressif, préavis multiples, validation finale avant écriture.
-- Dictaphone : lancer l'application native par `MediaStore.Audio.Media.RECORD_SOUND_ACTION`, sans basculer vers un autre enregistreur.
-- Pendant `recorder_active=true`, suspendre la veille Vosk pendant le message de confirmation, ouvrir le Dictaphone, puis relancer la veille 900 ms après l'ouverture si le mode réveil est activé. Traiter localement « Senshin, arrête l'enregistrement » (ou le mot Senshin suivi de la commande d'arrêt dans les 8 secondes) afin de ne pas ouvrir MainActivity par-dessus le Dictaphone.
-- Utiliser d'abord l'action Arrêter de la notification active de l'application Dictaphone via NotificationListenerService, puis tenter le bouton Arrêter exposé par l'arbre d'accessibilité si l'app est au premier plan.
-- Le service d'accessibilité existant tente aussi de cliquer le bouton Record/Enregistrer au démarrage, uniquement si un contrôle accessible est exposé et si aucun bouton Stop n'est détecté.
-- Prérequis : service d'accessibilité Senshinia activé pour l'automatisation des boutons ; Notification Access pour le clic de notification, avec repli d'écran au premier plan.
-- Limites impératives : aucune API privée Xiaomi inventée ; l'envoi d'une action de notification ne prouve pas l'arrêt/finalisation ; les libellés accessibles du Dictaphone peuvent varier ; l'accès micro simultané Vosk/Dictaphone doit être validé sur HyperOS/POCO X7 Pro. Si les contrôles ne sont pas exposés ou si HyperOS refuse le micro concurrent, l'utilisateur peut devoir appuyer manuellement.
-- La CI valide la compilation uniquement. Ne revendiquer aucun essai réel du Dictaphone ou du microphone sur téléphone avant que l'utilisateur les teste.
-- La compilation 1.9.3 run `52050446768` est réussie mais ne contient pas le correctif Dictaphone. La nouvelle APK doit être compilée après le commit 1.9.4.
-- Les documents de continuité, le journal, le statut et le backlog sont mis à jour en même temps que le source.
+- Version cible : **1.9.5 / versionCode 63**.
+- Nom Bluetooth autorisé configuré : **`écouteurs sport`** (nom exact affiché dans les paramètres Bluetooth du téléphone).
+- Pause vocale réservée à cette sortie Bluetooth ; les autres appareils, notamment la voiture, ne sont pas acceptés. En cas de plusieurs sorties Bluetooth connectées ou d'identité ambiguë, la fonction n'agit pas.
+- Détection Vosk sur résultats partiels et finaux ; pause uniquement pendant une lecture média externe, avec appareil autorisé connecté et hors mode appel/communication.
+- Les commandes musicales répondent en TTS ponctuel ; elles ne lancent pas de session micro conversationnelle. La veille reprend seulement si elle était déjà activée et si le micro n'a pas été coupé manuellement.
+- Notification de veille renforcée avec contrôle périodique de republication. Cela ne peut pas empêcher Android d'arrêter le service via « Arrêter », force-stop, ni compenser des notifications désactivées.
+- La CI doit confirmer la compilation. Le fonctionnement réel reste à vérifier sur POCO X7 Pro / HyperOS, particulièrement le nom de la route Bluetooth et la détection vocale.
+- APK preview/debug uniquement tant que les secrets privés de signature release ne sont pas configurés.
+- Les documents de continuité, le journal, le statut et le backlog sont mis à jour avec ce lot.
 
 ---
-
 # SENSHINIA — À LIRE EN PREMIER AVANT TOUTE REPRISE
 
 ## Travail source en cours après 1.9.1 — 26 décembre 2026

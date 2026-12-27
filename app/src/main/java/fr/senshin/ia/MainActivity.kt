@@ -437,6 +437,23 @@ private fun SenshinScreen(context: Context) {
         deferredActionAfterSpeech = action
         speak(message)
     }
+
+    /**
+     * Music commands are one-shot: let the background wake-word service resume
+     * only if the user had enabled it. Do not start another long command-mic session,
+     * and do not let the reply TTS pause the track that was just selected.
+     */
+    fun speakMusicReply(message: String) {
+        voiceSessionActive = false
+        deferredActionAfterSpeech = null
+        speak(message, keepExternalMusicPlaying = true)
+    }
+
+    fun speakThenMusic(message: String, action: () -> Unit) {
+        voiceSessionActive = false
+        deferredActionAfterSpeech = action
+        speak(message, keepExternalMusicPlaying = true)
+    }
     fun stopAssistantSpeech() {
         val cancelledCallConfirmation = pendingCall != null
         pendingCall = null
@@ -903,11 +920,15 @@ private fun SenshinScreen(context: Context) {
                 }
                 return
             }
+            val requiredHeadsetName = context.getString(R.string.senshin_approved_headset_name).trim()
             val registeredName = SenshinBluetoothProfile.registerCurrentBluetoothOutput(context)
-            status = if (registeredName == null) {
-                "Je ne peux pas identifier un seul périphérique Bluetooth. Connecte uniquement les écouteurs que tu veux autoriser, déconnecte la voiture et les enceintes, puis redis la commande."
-            } else {
-                "La pause vocale est associée à « $registeredName ». Elle ne s'activera qu'avec ces écouteurs et ne relancera jamais la musique automatiquement. Les appels restent gérés dans les paramètres du téléphone."
+            status = when {
+                requiredHeadsetName == "__CONFIGURE_EXACT_HEADSET_NAME__" ->
+                    "Le nom Bluetooth exact de tes écouteurs doit d'abord être configuré. La pause automatique restera inactive jusqu'à cette configuration."
+                registeredName == null ->
+                    "Je n'ai pas détecté « $requiredHeadsetName » seul. La pause vocale ne se déclenchera qu'avec ce modèle précis, jamais avec la voiture ou une autre enceinte."
+                else ->
+                    "La pause automatique est associée à « $registeredName ». Elle fonctionne uniquement lorsque ce périphérique est la seule sortie Bluetooth connectée. Elle ne relancera jamais la musique automatiquement."
             }
             chat.add(ChatMessage(false, status))
             speak(status)
@@ -1562,18 +1583,9 @@ private fun SenshinScreen(context: Context) {
             ?.replace(Regex("""\s+(?:s'il te plait|s il te plait|stp|svp)$"""), "")
             ?.trim()
         if (!playlistQuery.isNullOrBlank()) {
-            status = if (playlistQuery.startsWith("spotify:playlist:") || playlistQuery.contains("/playlist/")) {
-                "J'ouvre ta playlist dans Spotify."
-            } else {
-                "Je recherche « $playlistQuery » dans Spotify."
-            }
+            status = SenshinDeviceActions.openSpotifyPlaylistOrSearch(context, playlistQuery)
             chat.add(ChatMessage(false, status))
-            speakThen(status) {
-                val result = SenshinDeviceActions.openSpotifyPlaylistOrSearch(context, playlistQuery)
-                status = result
-                chat.add(ChatMessage(false, result))
-                speak(result)
-            }
+            speakMusicReply(status)
             return
         }
 
@@ -1599,13 +1611,12 @@ private fun SenshinScreen(context: Context) {
                 isMusicPlay -> SenshinMediaCommand.PLAY
                 else -> SenshinMediaCommand.TOGGLE
             }
-            val musicWasPlaying = SenshinDeviceActions.isSpotifyPlaying(context)
             status = SenshinDeviceActions.controlSpotify(context, mediaCommand)
             chat.add(ChatMessage(false, status))
-            val userExplicitlyRequestedPlayback =
-                mediaCommand == SenshinMediaCommand.PLAY ||
-                    (mediaCommand == SenshinMediaCommand.TOGGLE && !musicWasPlaying)
-            speak(status, keepExternalMusicPlaying = userExplicitlyRequestedPlayback)
+            // PLAY, PAUSE, NEXT, PREVIOUS, TOGGLE and NOW all return to the
+            // background wake mode after this single command. The reply must
+            // never enqueue a delayed pause that interrupts the selected track.
+            speakMusicReply(status)
             return
         }
 
@@ -1635,7 +1646,11 @@ private fun SenshinScreen(context: Context) {
             }
             status = response
             chat.add(ChatMessage(false, status))
-            speakThen(status) { SenshinDeviceActions.openInstalledApp(context, openAppAlias) }
+            if (openAppAlias == "spotify") {
+                speakThenMusic(status) { SenshinDeviceActions.openInstalledApp(context, openAppAlias) }
+            } else {
+                speakThen(status) { SenshinDeviceActions.openInstalledApp(context, openAppAlias) }
+            }
             return
         }
 
@@ -3125,6 +3140,7 @@ private fun ToolsPage(
             }
         }
 
+        val voicePauseHeadsetName = context.getString(R.string.senshin_approved_headset_name).trim()
         Card(
             Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = Color(0xFF141D2A)),
@@ -3144,6 +3160,15 @@ private fun ToolsPage(
                 OutlinedButton(onClick = onOpenMediaAccessSettings, modifier = Modifier.fillMaxWidth()) {
                     Text(if (mediaControlAccessEnabled) "Gérer l'accès aux notifications" else "Activer l'accès aux notifications")
                 }
+                Text(
+                    if (voicePauseHeadsetName == "__CONFIGURE_EXACT_HEADSET_NAME__") {
+                        "Pause automatique à configurer avec le nom exact de tes écouteurs. Aucun autre Bluetooth ne sera accepté."
+                    } else {
+                        "Pause automatique uniquement avec « $voicePauseHeadsetName ». Si la voiture, une enceinte ou une autre sortie Bluetooth est connectée en même temps, Senshinia n'intervient pas."
+                    },
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 12.sp
+                )
             }
         }
 
