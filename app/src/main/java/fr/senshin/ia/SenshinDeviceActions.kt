@@ -583,9 +583,19 @@ object SenshinDeviceActions {
             val name: String,
             val accountType: String,
             val primary: Boolean,
+            val syncEnabled: Boolean,
             val maxReminders: Int,
             val allowedReminderMethods: Set<Int>
         )
+
+        if (draft.title.isBlank() || draft.endMillis <= draft.startMillis) {
+            return "Le titre ou l'horaire du rendez-vous est invalide. Je n'ai rien enregistré."
+        }
+        if (context.checkSelfPermission(android.Manifest.permission.READ_CALENDAR) != android.content.pm.PackageManager.PERMISSION_GRANTED ||
+            context.checkSelfPermission(android.Manifest.permission.WRITE_CALENDAR) != android.content.pm.PackageManager.PERMISSION_GRANTED
+        ) {
+            return "Les autorisations de lecture et d'écriture de l'agenda sont nécessaires. Je n'ai rien enregistré."
+        }
 
         return try {
             val projection = arrayOf(
@@ -596,7 +606,8 @@ object SenshinDeviceActions {
                 CalendarContract.Calendars.VISIBLE,
                 CalendarContract.Calendars.IS_PRIMARY,
                 CalendarContract.Calendars.MAX_REMINDERS,
-                CalendarContract.Calendars.ALLOWED_REMINDERS
+                CalendarContract.Calendars.ALLOWED_REMINDERS,
+                CalendarContract.Calendars.SYNC_EVENTS
             )
             val candidates = mutableListOf<CalendarTarget>()
             context.contentResolver.query(
@@ -614,6 +625,7 @@ object SenshinDeviceActions {
                 val primaryColumn = cursor.getColumnIndexOrThrow(CalendarContract.Calendars.IS_PRIMARY)
                 val maxColumn = cursor.getColumnIndexOrThrow(CalendarContract.Calendars.MAX_REMINDERS)
                 val methodsColumn = cursor.getColumnIndexOrThrow(CalendarContract.Calendars.ALLOWED_REMINDERS)
+                val syncColumn = cursor.getColumnIndex(CalendarContract.Calendars.SYNC_EVENTS)
                 while (cursor.moveToNext()) {
                     val access = cursor.getInt(accessColumn)
                     val accountType = cursor.getString(accountTypeColumn).orEmpty()
@@ -630,13 +642,17 @@ object SenshinDeviceActions {
                         name = cursor.getString(nameColumn).orEmpty().ifBlank { "agenda Google" },
                         accountType = accountType,
                         primary = cursor.getInt(primaryColumn) != 0,
+                        syncEnabled = syncColumn < 0 || cursor.getInt(syncColumn) != 0,
                         maxReminders = cursor.getInt(maxColumn).coerceAtLeast(0),
                         allowedReminderMethods = methods
                     )
                 }
             }
 
-            val calendar = candidates.sortedByDescending { it.primary }.firstOrNull()
+            val calendar = candidates.sortedWith(
+                compareByDescending<CalendarTarget> { it.syncEnabled }
+                    .thenByDescending { it.primary }
+            ).firstOrNull()
                 ?: return "Aucun calendrier Google visible et modifiable n'est disponible. Je n'ai rien enregistré dans un calendrier local. Ajoute ou synchronise ton compte Google dans Google Agenda, puis réessaie."
 
             val reminderMethod = when {
@@ -664,6 +680,43 @@ object SenshinDeviceActions {
                 ?: return "Android n'a pas confirmé l'enregistrement de « " + draft.title + " ». Le rendez-vous n'est pas annoncé comme créé."
             val eventId = eventUri.lastPathSegment?.toLongOrNull()
                 ?: return "L'agenda a reçu le rendez-vous, mais n'a pas renvoyé son identifiant. Vérifie qu'il apparaît dans ton agenda."
+
+            // Do not announce success merely because insert() returned a URI.
+            // Re-read the provider row and check the title, target calendar and times.
+            val storedEvent = context.contentResolver.query(
+                eventUri,
+                arrayOf(
+                    CalendarContract.Events._ID,
+                    CalendarContract.Events.CALENDAR_ID,
+                    CalendarContract.Events.TITLE,
+                    CalendarContract.Events.DTSTART,
+                    CalendarContract.Events.DTEND
+                ),
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                if (!cursor.moveToFirst()) false
+                else {
+                    cursor.getLong(cursor.getColumnIndexOrThrow(CalendarContract.Events._ID)) == eventId &&
+                        cursor.getLong(cursor.getColumnIndexOrThrow(CalendarContract.Events.CALENDAR_ID)) == calendar.id &&
+                        cursor.getString(cursor.getColumnIndexOrThrow(CalendarContract.Events.TITLE)).orEmpty() == draft.title &&
+                        cursor.getLong(cursor.getColumnIndexOrThrow(CalendarContract.Events.DTSTART)) == draft.startMillis &&
+                        cursor.getLong(cursor.getColumnIndexOrThrow(CalendarContract.Events.DTEND)) == draft.endMillis
+                }
+            } ?: false
+            if (!storedEvent) {
+                android.util.Log.e(
+                    "SenshinCalendar",
+                    "Insertion non vérifiée : URI=" + eventUri + ", calendrier=" + calendar.id + "."
+                )
+                return "Android a renvoyé un identifiant, mais la relecture de Google Agenda n'a pas confirmé l'événement. Je ne t'annonce pas qu'il est enregistré ; vérifie Agenda avant de réessayer."
+            }
+            android.util.Log.i(
+                "SenshinCalendar",
+                "Événement relu et vérifié : id=" + eventId + ", calendrier=" + calendar.id +
+                    ", synchronisation=" + calendar.syncEnabled + "."
+            )
 
             val insertedReminders = mutableListOf<Int>()
             remindersToInsert.forEach { minutes ->
@@ -723,6 +776,9 @@ object SenshinDeviceActions {
             if (localLabels.isNotEmpty()) {
                 summaryParts += "Alertes supplémentaires Senshinia : ${localLabels.joinToString(", ")}."
             }
+            if (!calendar.syncEnabled) {
+                summaryParts += "Attention : la synchronisation de ce calendrier Google est désactivée sur Android ; active-la dans les paramètres du compte Google pour retrouver le rendez-vous sur tes autres appareils."
+            }
             if (localResult.approximate) {
                 summaryParts += "Autorise « Alarmes et rappels » pour Senshinia afin d'améliorer la précision des alertes supplémentaires."
             }
@@ -739,7 +795,8 @@ object SenshinDeviceActions {
             } else {
                 summaryParts += "Certains préavis n'ont pas pu être programmés."
             }
-            "Rendez-vous « " + draft.title + " » ajouté dans " + calendar.name + ", le " + dateLabel + ". " + summaryParts.joinToString(" ")
+            "Rendez-vous « " + draft.title + " » vérifié dans " + calendar.name +
+                " (identifiant " + eventId + "), le " + dateLabel + ". " + summaryParts.joinToString(" ")
         } catch (error: SecurityException) {
             android.util.Log.e("SenshinCalendar", "Accès au calendrier refusé.", error)
             "Android a refusé l'accès à ton agenda. L'enregistrement direct n'a pas été effectué."

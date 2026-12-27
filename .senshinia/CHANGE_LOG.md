@@ -1,3 +1,17 @@
+## Senshinia 1.9.9 — agenda vérifié, Dictaphone sans double capture et réveil/pause renforcés (27 décembre 2026)
+
+- **Version :** 1.9.9 / `versionCode 67`, branche exclusive `android-native`.
+- **Google Agenda :** sélection prioritaire d'un calendrier Google visible, modifiable et dont la synchronisation est activée ; contrôle explicite des autorisations READ/WRITE ; validation titre/horaire ; après `insert()`, relecture de l'URI retournée et comparaison de l'identifiant, du calendrier, du titre, du début et de la fin. Senshinia ne confirme plus l'enregistrement tant que la ligne n'a pas été relue avec les valeurs attendues. Alerte explicite si la synchronisation Google du calendrier choisi est désactivée.
+- **Dictaphone Xiaomi :** suppression de la reprise du micro Vosk 900 ms après l'ouverture du Dictaphone. Arrêt de la capture de commande Senshinia avant de lancer l'application Xiaomi native. Le micro de veille reste libéré tant que l'écran Dictaphone est ouvert ; après fermeture, la confirmation vocale est prononcée avant reprise de la veille. Le Dictaphone Xiaomi reste l'enregistreur utilisé.
+- **Double appui pendant un enregistrement :** le double appui des écouteurs demande l'action Arrêter à la notification du Dictaphone ou, à défaut, clique le bouton Arrêter visible via le service d'accessibilité. Il ne lance pas une deuxième session micro pendant que le Dictaphone détient l'entrée audio. Si aucune action Arrêter n'est exposée, l'utilisateur doit arrêter depuis l'interface Xiaomi.
+- **Mot « Senshin » au premier plan :** si MainActivity est déjà visible, le service transmet directement la demande à l'activité existante au lieu de créer une nouvelle session Assistant et une seconde tâche Android.
+- **Mot « Senshin » en arrière-plan :** conservation du chemin système `VoiceInteractionService.showSession()` puis `VoiceInteractionSession.startAssistantActivity()`. L'ouverture écran verrouillé doit encore être confirmée sur le POCO/HyperOS.
+- **Bluetooth :** seuls A2DP et HEADSET sont des profils obligatoires pour initialiser la validation. HEARING_AID et LE_AUDIO sont demandés en option et ne peuvent plus bloquer indéfiniment la détection si HyperOS ne renvoie pas leur proxy. Plusieurs sorties audio Bluetooth distinctes restent refusées, afin d'éviter la voiture ou une enceinte.
+- **Pause à la voix :** l'analyse PCM et l'indice de reconnaissance Vosk restent actifs ; l'identification des écouteurs bénéficie du correctif de disponibilité des profils. La commande MEDIA_PAUSE est envoyée uniquement si l'alias exact `écouteurs sport` est confirmé et si un autre appareil Bluetooth n'est pas connecté.
+- **Validation :** la CI confirme uniquement la compilation. L'insertion réelle dans le compte Google, la durée de l'enregistrement Xiaomi, l'ouverture écran verrouillé, la pause effective Spotify et le routage Bluetooth doivent être testés sur le POCO X7 Pro/HyperOS. Aucun test matériel n'est revendiqué.
+- **APK :** preview/debug uniquement tant que les secrets privés de signature release ne sont pas configurés.
+- **Branches :** seul `android-native` est modifiée ; `main` doit rester inchangée.
+
 ## Senshinia 1.9.8 — pause vocale renforcée et transfert Assistant instrumenté (27 décembre 2026)
 
 - **Version :** 1.9.8 / `versionCode 66`, branche exclusive `android-native`.

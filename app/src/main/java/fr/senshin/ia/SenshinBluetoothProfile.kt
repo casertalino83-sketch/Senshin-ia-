@@ -56,9 +56,13 @@ internal object SenshinBluetoothProfile {
             device.name.orEmpty()
         }
 
-    private fun requiredProfileIds(): List<Int> = buildList {
-        add(BluetoothProfile.A2DP)
-        add(BluetoothProfile.HEADSET)
+    // A2DP and HEADSET are the classic media/call profiles used by ordinary earbuds.
+    // Hearing-aid and LE Audio proxies are optional; some HyperOS builds never deliver
+    // callbacks for an unsupported optional profile, which must not block all detection.
+    private fun requiredProfileIds(): List<Int> =
+        listOf(BluetoothProfile.A2DP, BluetoothProfile.HEADSET)
+
+    private fun optionalProfileIds(): List<Int> = buildList {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.P) add(BluetoothProfile.HEARING_AID)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) add(BluetoothProfile.LE_AUDIO)
     }
@@ -102,7 +106,7 @@ internal object SenshinBluetoothProfile {
                 profileRequests.clear()
                 resolvedProfiles.clear()
             }
-            requiredProfileIds().filter { profile ->
+            (requiredProfileIds() + optionalProfileIds()).filter { profile ->
                 profile !in profileProxies &&
                     profile !in profileRequests &&
                     profile !in resolvedProfiles
@@ -125,7 +129,9 @@ internal object SenshinBluetoothProfile {
         }
 
         return synchronized(profileLock) {
-            requiredProfileIds().all { it in resolvedProfiles }
+            // Wait only for the two classic core profiles. Optional profiles never
+            // hold the whole headset allow-list in a permanent "not ready" state.
+            requiredProfileIds().all { it in resolvedProfiles || it in profileProxies }
         }
     }
 
@@ -223,6 +229,12 @@ internal object SenshinBluetoothProfile {
         val expectedName = configuredHeadsetName(context)
         val outputs = readConnectedBluetoothOutputNames(context)
         if (outputs.isEmpty()) return false
+        // Multiple differently named Bluetooth audio outputs means the car/speaker
+        // may also be connected. Fail closed even before profile proxies finish loading.
+        if (outputs.size > 1) {
+            android.util.Log.d("SenshinBluetooth", "Pause refusée : plusieurs sorties Bluetooth actives : " + outputs + ".")
+            return false
+        }
 
         val activeDevices = activeProfileDevices(context) ?: return false
         if (activeDevices.size != 1) {

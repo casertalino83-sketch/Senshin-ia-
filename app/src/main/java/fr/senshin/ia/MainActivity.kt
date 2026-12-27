@@ -115,6 +115,24 @@ class MainActivity : ComponentActivity() {
         const val ACTION_HEADSET_VOICE = "fr.senshin.ia.action.HEADSET_VOICE"
         const val ACTION_WAKE_WORD = "fr.senshin.ia.action.WAKE_WORD"
         @Volatile private var lastHandledWakeRequestId = 0L
+        @Volatile private var foregroundActivity: MainActivity? = null
+
+        /**
+         * When Senshinia is already visible, deliver the wake directly to that Activity.
+         * This avoids asking Android to create a second VoiceInteraction task just to
+         * bring an already-visible screen forward.
+         */
+        fun dispatchWakeRequestToForeground(requestId: Long): Boolean {
+            if (requestId <= 0L) return false
+            val activity = foregroundActivity ?: return false
+            if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
+                return activity.handleForegroundWakeRequest(requestId)
+            }
+            activity.runOnUiThread {
+                activity.handleForegroundWakeRequest(requestId)
+            }
+            return true
+        }
     }
     var forceVoiceStartRequest by mutableStateOf(false)
         private set
@@ -125,6 +143,19 @@ class MainActivity : ComponentActivity() {
         val shouldStart = forceVoiceStartRequest
         forceVoiceStartRequest = false
         return shouldStart
+    }
+
+    private fun handleForegroundWakeRequest(requestId: Long): Boolean {
+        if (foregroundActivity !== this || requestId <= 0L) return false
+        if (lastHandledWakeRequestId == requestId) return true
+        lastHandledWakeRequestId = requestId
+        pendingWakeRequestId = requestId
+        forceVoiceStartRequest = true
+        showVoiceOnLockScreen()
+        SenshinVoiceInteractionService.acknowledgeWakeActivityLaunched(this, requestId)
+        voiceRequestToken++
+        android.util.Log.i("SenshiniaWake", "Mot de réveil transmis directement à MainActivity déjà au premier plan : " + requestId)
+        return true
     }
 
     fun acknowledgePendingWakeConversation() {
@@ -148,11 +179,17 @@ class MainActivity : ComponentActivity() {
 
     override fun onResume() {
         super.onResume()
+        foregroundActivity = this
         resumeCounter++
         try { CalendarReminderScheduler.restore(this) }
         catch (error: Exception) {
             android.util.Log.e("SenshinCalendarReminder", "Restauration des préavis d'agenda impossible.", error)
         }
+    }
+
+    override fun onPause() {
+        if (foregroundActivity === this) foregroundActivity = null
+        super.onPause()
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
@@ -583,9 +620,16 @@ private fun SenshinScreen(context: Context) {
                 "Le dictaphone a été fermé sans confirmer de fichier enregistré. Vérifie la liste de tes enregistrements."
         }
         chat.add(ChatMessage(false, status))
-        speak(status)
         if (wakeWordEnabled && !microphoneManuallyDisabled && !isPhoneCallActive(context)) {
-            WakeWordService.resume(context)
+            // Do not reopen Vosk while Senshin is speaking the save/close confirmation.
+            speakThen(status) {
+                val recorderPrefs = context.getSharedPreferences("senshin_local_data", Context.MODE_PRIVATE)
+                if (!recorderPrefs.getBoolean("recorder_active", false)) {
+                    WakeWordService.resume(context)
+                }
+            }
+        } else {
+            speak(status)
         }
     }
 
@@ -841,6 +885,10 @@ private fun SenshinScreen(context: Context) {
             normalizedQuestion.startsWith("lance un enregistrement")
         if (startRecorder) {
             voiceSessionActive = false
+            isListening = false
+            try { speechRecognizer?.cancel() } catch (error: Exception) {
+                android.util.Log.w("SenshinRecorder", "Libération du moteur de dictée avant ouverture du Dictaphone impossible.", error)
+            }
             pendingMicrophoneMode = "command"
             context.getSharedPreferences("senshin_local_data", Context.MODE_PRIVATE)
                 .edit().putBoolean("recorder_active", true).apply()
@@ -867,16 +915,8 @@ private fun SenshinScreen(context: Context) {
                         if (wakeWordEnabled && !microphoneManuallyDisabled) WakeWordService.resume(context)
                     } else {
                         soundRecorderLauncher.launch(launchIntent)
-                        if (wakeWordEnabled && !microphoneManuallyDisabled && WakeWordModel.isReady(context)) {
-                            android.os.Handler(android.os.Looper.getMainLooper()).postDelayed({
-                                val stillRecording = context.getSharedPreferences("senshin_local_data", Context.MODE_PRIVATE)
-                                    .getBoolean("recorder_active", false)
-                                if (stillRecording) {
-                                    runCatching { WakeWordService.resume(context) }
-                                        .onFailure { android.util.Log.w("SenshinRecorder", "Reprise de l'écoute de commande impossible.", it) }
-                                }
-                            }, 900L)
-                        }
+                        // Keep Senshin's microphone fully released while the OEM Dictaphone records.
+                        // WakeWordService is restarted only after the recorder Activity returns.
                     }
                 } catch (error: Exception) {
                     context.getSharedPreferences("senshin_local_data", Context.MODE_PRIVATE)

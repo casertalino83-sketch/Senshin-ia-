@@ -32,6 +32,15 @@ class SenshinVoiceInteractionService : VoiceInteractionService() {
          */
         fun showWakeSession(context: Context): Boolean {
             val requestId = SystemClock.elapsedRealtimeNanos().coerceAtLeast(1L)
+
+            // If Senshinia is already visible, deliver the wake directly to its
+            // existing Activity. Only use VoiceInteractionSession for a background
+            // launch where Android must bring the assistant UI to the foreground.
+            if (MainActivity.dispatchWakeRequestToForeground(requestId)) {
+                Log.i("SenshiniaWake", "Réveil transmis à l'activité Senshinia déjà au premier plan.")
+                return true
+            }
+
             val readyService = activeInstance
             if (readyService?.systemReady == true) {
                 return readyService.requestWakeSession(requestId)

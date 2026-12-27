@@ -37,11 +37,9 @@ class SenshinVoiceInteractionSession(context: android.content.Context) : VoiceIn
         val wakeRequestId = args?.getLong("fr.senshin.ia.WAKE_REQUEST_ID", 0L) ?: 0L
         val launch = Intent(context, MainActivity::class.java).apply {
             action = if (wakeRequestId > 0L) MainActivity.ACTION_WAKE_WORD else MainActivity.ACTION_HEADSET_VOICE
-            addFlags(
-                Intent.FLAG_ACTIVITY_NEW_TASK or
-                    Intent.FLAG_ACTIVITY_CLEAR_TOP or
-                    Intent.FLAG_ACTIVITY_SINGLE_TOP
-            )
+            // startAssistantActivity adds NEW_TASK itself; keep only the
+            // launch-mode flags that control reuse of an existing MainActivity.
+            addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             putExtra(MainActivity.EXTRA_START_VOICE, true)
             if (wakeRequestId > 0L) putExtra(MainActivity.EXTRA_WAKE_REQUEST_ID, wakeRequestId)
         }

@@ -420,6 +420,23 @@ class HeadsetButtonService : Service() {
     }
 
     private fun openSenshin(source: String) {
+        val recorderActive = getSharedPreferences("senshin_local_data", MODE_PRIVATE)
+            .getBoolean("recorder_active", false)
+        if (recorderActive) {
+            // The Xiaomi Dictaphone owns the microphone while recording. A double
+            // earbud tap stops it through its notification/accessibility control
+            // instead of opening a second microphone session that would steal audio.
+            val stopped = SenshinMediaNotificationListener.requestRecorderStop() ||
+                EmergencyKeyAccessibilityService.requestRecorderStopFromVisibleUi()
+            EmergencySupport.recordHeadsetEvent(
+                this,
+                if (stopped) "Double appui pendant Dictaphone : demande Arrêter envoyée."
+                else "Double appui pendant Dictaphone : aucune commande Arrêter disponible."
+            )
+            showRecorderStopFeedback(stopped)
+            return
+        }
+
         val now = android.os.SystemClock.elapsedRealtime()
         if (now - lastWakeAt < 1_000L) return
         lastWakeAt = now
@@ -440,6 +457,27 @@ class HeadsetButtonService : Service() {
         } catch (error: Exception) {
             Log.e(TAG, "Android a bloqué l'ouverture directe de Senshin.", error)
             showLaunchNotification()
+        }
+    }
+
+    private fun showRecorderStopFeedback(commandSent: Boolean) {
+        val notification = NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.ic_btn_speak_now)
+            .setContentTitle(
+                if (commandSent) "Senshinia — arrêt du Dictaphone demandé"
+                else "Senshinia — Dictaphone toujours actif"
+            )
+            .setContentText(
+                if (commandSent) "Vérifie que le compteur s'arrête puis sauvegarde."
+                else "Utilise le bouton Arrêter du Dictaphone ou sa notification."
+            )
+            .setAutoCancel(true)
+            .setCategory(NotificationCompat.CATEGORY_STATUS)
+            .build()
+        try {
+            getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID + 2, notification)
+        } catch (error: Exception) {
+            Log.w(TAG, "Impossible d'afficher le retour d'arrêt du Dictaphone.", error)
         }
     }
 

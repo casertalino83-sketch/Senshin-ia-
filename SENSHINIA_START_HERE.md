@@ -1,8 +1,14 @@
-# Reprise immédiate — livraison 1.9.8 (27 décembre 2026)
+# Reprise immédiate — livraison 1.9.9 (27 décembre 2026)
 
 - Branche exclusive : `android-native`. Le `main` doit rester inchangé.
-- Version cible : **1.9.8 / versionCode 66**.
+- Version cible : **1.9.9 / versionCode 67**.
 - Dernier lot : pause vocale via analyse PCM locale, micro Bluetooth des écouteurs si Android le rend disponible, commandes MEDIA_PAUSE explicites, mot de réveil partiel accéléré.
+- Correctif 1.9.9 : agenda Google sélectionne d'abord un calendrier synchronisé et relit l'événement créé avant d'annoncer le succès.
+- Dictaphone : suppression du redémarrage de Vosk après 900 ms ; le micro Senshinia reste arrêté pendant l'enregistrement Xiaomi. Reprise seulement après retour du Dictaphone et TTS de confirmation.
+- Double appui écouteurs pendant Dictaphone : demande Arrêter via la notification ou bouton visible, sans créer une seconde session micro.
+- Réveil : en premier plan, dispatch direct à MainActivity déjà visible ; en arrière-plan, session VoiceInteraction Android standard.
+- Bluetooth : les profils A2DP/HEADSET sont obligatoires, HEARING_AID/LE_AUDIO optionnels ; plusieurs sorties Bluetooth distinctes restent refusées.
+
 - Correctif 1.9.8 : profil Bluetooth actif (A2DP/HEADSET/HEARING_AID/LE_AUDIO) + alias exact `écouteurs sport`, VAD PCM plus sensible et détection de secours sur hypothèses Vosk stables.
 - Le passage « Senshin reconnu → activité Assistant reçue → micro de conversation prêt » est maintenant instrumenté. Les lancements directs d'activité depuis le service arrière-plan ne sont plus utilisés en secours ; l'ouverture passe par l'API système de session Assistant.
 - Le moteur SpeechRecognizer est recréé en cas d'erreur de démarrage et réessaie jusqu'à cinq fois ; la veille reprend avec un état d'erreur explicite si le transfert échoue.
