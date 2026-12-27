@@ -281,9 +281,9 @@ internal object SenshinBluetoothProfile {
 
         val expectedName = configuredHeadsetName(context)
         val outputs = readConnectedBluetoothOutputNames(context)
-        if (outputs.isEmpty()) return false
-        // Multiple differently named Bluetooth audio outputs means the car/speaker
-        // may also be connected. Fail closed even before profile proxies finish loading.
+        // Some HyperOS builds omit the selected A2DP sink from AudioManager while the
+        // Bluetooth profile proxy still exposes the one connected headset.
+        // Multiple distinct outputs remain a hard safety block.
         if (outputs.size > 1) {
             android.util.Log.d("SenshinBluetooth", "Pause refusée : plusieurs sorties Bluetooth actives : " + outputs + ".")
             return false
@@ -291,6 +291,7 @@ internal object SenshinBluetoothProfile {
 
         val activeDevices = activeProfileDevices(context)
         if (activeDevices == null || activeDevices.isEmpty()) {
+            if (outputs.isEmpty()) return false
             val fallbackApproved = isApprovedByExactUniqueAudioRoute(
                 context, expectedName, outputs, prefs
             )

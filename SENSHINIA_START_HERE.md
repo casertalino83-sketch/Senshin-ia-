@@ -1,3 +1,14 @@
+# Senshinia 1.10.1 — correctifs Dictaphone, pause vocale, veille verrouillée et ciblage agenda (27 décembre 2026)
+
+- **Dictaphone :** la commande « enregistre » utilise maintenant `SenshinRecorderService` et le `MediaRecorder` interne. Le service est déclaré en type microphone au premier plan. La séquence d'initialisation est corrigée ; le fichier est enregistré dans `Musique/Senshinia`, avec une notification persistante et bouton Arrêter. Le double appui des écouteurs arrête et sauvegarde directement.
+- **Écran éteint :** les transitions SCREEN_OFF/SCREEN_ON ne détruisent plus l'AudioRecord. Le même flux micro est conservé pendant le verrouillage, avec le service microphone au premier plan et le PARTIAL_WAKE_LOCK. La lecture audio est non bloquante pour laisser la boucle de veille réactive si HyperOS retarde momentanément l'entrée.
+- **Pause vocale :** le profil Bluetooth unique correspondant exactement aux écouteurs configurés peut désormais être accepté même si HyperOS n'expose pas le sink A2DP dans AudioManager. Plusieurs sorties distinctes restent refusées. Le seuil VAD PCM est abaissé.
+- **Agenda :** Senshinia propose maintenant de lister et choisir explicitement un calendrier Google lorsque plusieurs calendriers primaires/comptes sont disponibles. La sélection est mémorisée ; plus de choix arbitraire par ordre alphabétique. Commandes : « liste mes agendas », puis « utilise l'agenda [nom] ». La capture de l'application agenda attendue reste nécessaire pour confirmer le bon calendrier cible sur le téléphone.
+- **Validation :** ces modifications sont codées ; elles ne sont pas encore compilées ni essayées physiquement. La compilation ne prouve pas le fonctionnement réel. Dictaphone, pause Spotify, mot de réveil écran éteint et agenda doivent être testés sur le POCO X7 Pro/HyperOS.
+- **Version :** 1.10.1 / versionCode 69 ; branche exclusive `android-native`. Ne pas modifier `main`.
+
+---
+
 # BLOCAGE ACTUEL — RETOUR UTILISATEUR APRÈS LES DERNIERS CORRECTIFS (27 DÉCEMBRE 2026)
 
 Le dernier retour de terrain est négatif sur les quatre fonctions suivantes. Ne pas traiter la description de la version 1.10.0 comme une validation : l'utilisateur signale que les comportements ne fonctionnent toujours pas.

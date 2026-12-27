@@ -1,5 +1,9 @@
+// PROJECT CONTINUITY — before modifying this file, read SENSHINIA_START_HERE.md.
+// Log each change/test in .senshinia/CHANGE_LOG.md and update PROJECT_STATUS.md
+// plus .senshinia/CONTINUITY.md.
 package fr.senshin.ia
 
+import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -7,6 +11,7 @@ import android.app.PendingIntent
 import android.app.Service
 import android.content.ContentValues
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.media.MediaRecorder
 import android.net.Uri
@@ -23,17 +28,28 @@ import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
 
-/** Visible, voice-triggered recorder. Audio is saved locally in Music/Senshinia. */
+/** Voice-triggered foreground recorder. Audio is saved locally in Music/Senshinia. */
 class SenshinRecorderService : Service() {
     companion object {
         const val ACTION_START = "fr.senshin.ia.recorder.START"
         const val ACTION_STOP = "fr.senshin.ia.recorder.STOP"
-        private const val CHANNEL = "senshinia_recorder"
+        private const val CHANNEL = "senshinia_recorder_v2"
         private const val NOTIFICATION_ID = 2730
+
         fun start(context: android.content.Context) {
+            check(
+                ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) ==
+                    PackageManager.PERMISSION_GRANTED
+            ) { "L'autorisation du microphone n'est pas accordée." }
             ContextCompat.startForegroundService(
                 context,
                 Intent(context, SenshinRecorderService::class.java).setAction(ACTION_START)
+            )
+        }
+
+        fun stop(context: android.content.Context) {
+            context.startService(
+                Intent(context, SenshinRecorderService::class.java).setAction(ACTION_STOP)
             )
         }
     }
@@ -55,14 +71,35 @@ class SenshinRecorderService : Service() {
             stopSelf(startId)
             return START_NOT_STICKY
         }
+        if (recordingStarted) {
+            updateNotification()
+            return START_STICKY
+        }
         try {
+            if (ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) !=
+                PackageManager.PERMISSION_GRANTED
+            ) {
+                throw SecurityException("Autorisation microphone manquante.")
+            }
             val type = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
                 ServiceInfo.FOREGROUND_SERVICE_TYPE_MICROPHONE else 0
             ServiceCompat.startForeground(this, NOTIFICATION_ID, buildNotification(), type)
             startRecording()
+            getSharedPreferences("senshin_local_data", MODE_PRIVATE).edit()
+                .putBoolean("recorder_active", true)
+                .putString("recorder_start_state", "RECORDING")
+                .putLong("recorder_started_at", System.currentTimeMillis())
+                .apply()
+            updateNotification()
+            Log.i("SenshinRecorder", "Enregistrement Senshinia démarré avec MediaRecorder.")
         } catch (error: Exception) {
             Log.e("SenshinRecorder", "Démarrage d'enregistrement impossible.", error)
+            getSharedPreferences("senshin_local_data", MODE_PRIVATE).edit()
+                .putBoolean("recorder_active", false)
+                .putString("recorder_start_state", "FAILED")
+                .apply()
             showFailure(error.message ?: "Le microphone ou le stockage est indisponible.")
+            finished = true
             stopForeground(STOP_FOREGROUND_REMOVE)
             stopSelf(startId)
         }
@@ -71,12 +108,22 @@ class SenshinRecorderService : Service() {
 
     private fun startRecording() {
         if (recorder != null) return
-        val filename = "Senshinia_" + SimpleDateFormat("yyyyMMdd_HHmmss", Locale.FRANCE).format(Date()) + ".m4a"
-        val instance = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) MediaRecorder(this) else {
+        val filename = "Senshinia_" +
+            SimpleDateFormat("yyyyMMdd_HHmmss", Locale.FRANCE).format(Date()) + ".m4a"
+        val instance = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+            MediaRecorder(this)
+        } else {
             @Suppress("DEPRECATION")
             MediaRecorder()
         }
         try {
+            // Required order: audio source, container, encoder, output destination.
+            instance.setAudioSource(MediaRecorder.AudioSource.MIC)
+            instance.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
+            instance.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
+            instance.setAudioEncodingBitRate(128_000)
+            instance.setAudioSamplingRate(44_100)
+
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val values = ContentValues().apply {
                     put(MediaStore.Audio.Media.DISPLAY_NAME, filename)
@@ -90,24 +137,22 @@ class SenshinRecorderService : Service() {
                     ?: error("Impossible d'ouvrir le fichier audio.")
                 instance.setOutputFile(descriptor!!.fileDescriptor)
             } else {
-                val folder = File(getExternalFilesDir(Environment.DIRECTORY_MUSIC), "Senshinia")
+                val base = getExternalFilesDir(Environment.DIRECTORY_MUSIC)
+                    ?: error("Le stockage audio n'est pas disponible.")
+                val folder = File(base, "Senshinia")
                 if (!folder.exists() && !folder.mkdirs()) error("Impossible de créer le dossier audio.")
                 outputFile = File(folder, filename)
                 instance.setOutputFile(outputFile!!.absolutePath)
             }
-            instance.setAudioSource(MediaRecorder.AudioSource.MIC)
-            instance.setOutputFormat(MediaRecorder.OutputFormat.MPEG_4)
-            instance.setAudioEncoder(MediaRecorder.AudioEncoder.AAC)
-            instance.setAudioEncodingBitRate(128_000)
-            instance.setAudioSamplingRate(44_100)
             instance.prepare()
             instance.start()
             recorder = instance
             recordingStarted = true
-            updateNotification()
         } catch (error: Exception) {
             try { instance.reset() } catch (_: Exception) {}
             try { instance.release() } catch (_: Exception) {}
+            try { descriptor?.close() } catch (_: Exception) {}
+            descriptor = null
             deleteIncompleteOutput()
             throw error
         }
@@ -118,9 +163,12 @@ class SenshinRecorderService : Service() {
         finished = true
         val active = recorder
         recorder = null
+        var saved = false
         if (active != null) {
-            try { if (recordingStarted) active.stop() }
-            catch (error: Exception) {
+            try {
+                if (recordingStarted) active.stop()
+                saved = recordingStarted
+            } catch (error: Exception) {
                 Log.w("SenshinRecorder", "Fichier trop court ou arrêt audio impossible.", error)
                 deleteIncompleteOutput()
             } finally {
@@ -130,14 +178,33 @@ class SenshinRecorderService : Service() {
         }
         try { descriptor?.close() } catch (_: Exception) {}
         descriptor = null
-        if (recordingStarted && outputUri != null) {
+        if (saved && outputUri != null) {
             try {
-                contentResolver.update(outputUri!!,
-                    ContentValues().apply { put(MediaStore.Audio.Media.IS_PENDING, 0) }, null, null)
-                showSaved(outputUri)
-            } catch (error: Exception) { Log.e("SenshinRecorder", "Finalisation du média impossible.", error) }
-        } else if (recordingStarted && outputFile != null) showSaved(null)
+                val updated = contentResolver.update(
+                    outputUri!!,
+                    ContentValues().apply { put(MediaStore.Audio.Media.IS_PENDING, 0) },
+                    null,
+                    null
+                )
+                saved = updated > 0
+                if (saved) showSaved(outputUri)
+            } catch (error: Exception) {
+                Log.e("SenshinRecorder", "Finalisation du média impossible.", error)
+                saved = false
+            }
+        } else if (saved && outputFile != null) {
+            showSaved(null)
+        }
+        if (!saved) {
+            deleteIncompleteOutput()
+            if (recordingStarted) showFailure("L'enregistrement n'a pas pu être finalisé. Réessaie avec un enregistrement plus long.")
+        }
         recordingStarted = false
+        getSharedPreferences("senshin_local_data", MODE_PRIVATE).edit()
+            .putBoolean("recorder_active", false)
+            .putString("recorder_start_state", if (saved) "SAVED" else "STOPPED")
+            .remove("recorder_started_at")
+            .apply()
     }
 
     private fun deleteIncompleteOutput() {
@@ -148,70 +215,99 @@ class SenshinRecorderService : Service() {
     }
 
     private fun buildNotification(): Notification {
-        val stop = PendingIntent.getService(this, 2731,
+        val stop = PendingIntent.getService(
+            this, 2731,
             Intent(this, SenshinRecorderService::class.java).setAction(ACTION_STOP),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        val open = PendingIntent.getActivity(this, 2732,
-            Intent(this, MainActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+        val open = PendingIntent.getActivity(
+            this, 2732,
+            Intent(this, MainActivity::class.java)
+                .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
         return NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle("Senshinia — enregistrement en cours")
-            .setContentText("Le microphone enregistre. Appuie sur Arrêter pour sauvegarder.")
-            .setContentIntent(open).setOngoing(true)
+            .setContentText("Microphone actif • appuie sur Arrêter pour sauvegarder")
+            .setContentIntent(open)
+            .setOngoing(true)
             .setCategory(NotificationCompat.CATEGORY_SERVICE)
-            .addAction(android.R.drawable.ic_media_pause, "Arrêter", stop).build()
+            .addAction(android.R.drawable.ic_media_pause, "Arrêter", stop)
+            .build()
     }
 
     private fun updateNotification() {
-        try { getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification()) }
-        catch (_: Exception) {}
+        try {
+            getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID, buildNotification())
+        } catch (_: Exception) {}
     }
 
     private fun showSaved(uri: Uri?) {
-        val open = if (uri != null) PendingIntent.getActivity(this, 2733,
-            Intent(Intent.ACTION_VIEW).setDataAndType(uri, "audio/mp4")
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
-        else PendingIntent.getActivity(this, 2734, Intent(this, MainActivity::class.java),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        val open = if (uri != null) {
+            PendingIntent.getActivity(
+                this, 2733,
+                Intent(Intent.ACTION_VIEW).setDataAndType(uri, "audio/mp4")
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        } else {
+            PendingIntent.getActivity(
+                this, 2734, Intent(this, MainActivity::class.java),
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+        }
         val notification = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_btn_speak_now)
             .setContentTitle("Enregistrement Senshinia sauvegardé")
-            .setContentText("Musique / Senshinia").setContentIntent(open).setAutoCancel(true).build()
-        try { getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID + 1, notification) }
-        catch (_: Exception) {}
+            .setContentText("Musique / Senshinia")
+            .setContentIntent(open)
+            .setAutoCancel(true)
+            .build()
+        try {
+            getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID + 1, notification)
+        } catch (_: Exception) {}
     }
 
     private fun showFailure(message: String) {
         val notification = NotificationCompat.Builder(this, CHANNEL)
             .setSmallIcon(android.R.drawable.ic_dialog_alert)
             .setContentTitle("Senshinia — enregistrement non démarré")
-            .setContentText(message.take(160)).setAutoCancel(true).build()
-        try { getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID + 1, notification) }
-        catch (_: Exception) {}
+            .setContentText(message.take(160))
+            .setAutoCancel(true)
+            .build()
+        try {
+            getSystemService(NotificationManager::class.java).notify(NOTIFICATION_ID + 1, notification)
+        } catch (_: Exception) {}
     }
 
     private fun createChannel() {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             getSystemService(NotificationManager::class.java).createNotificationChannel(
                 NotificationChannel(CHANNEL, "Dictaphone Senshinia", NotificationManager.IMPORTANCE_LOW)
-                    .apply { description = "Indique clairement quand le microphone enregistre." })
+                    .apply { description = "Indique clairement quand le microphone enregistre." }
+            )
         }
     }
 
     private fun resumeWakeWordIfEnabled() {
         val prefs = getSharedPreferences("senshin_local_data", MODE_PRIVATE)
-        if (prefs.getBoolean("wake_word_enabled", false) &&
-            !prefs.getBoolean("microphone_manually_muted", false) && WakeWordModel.isReady(this)) {
+        if (!prefs.getBoolean("recorder_active", false) &&
+            prefs.getBoolean("wake_word_enabled", false) &&
+            !prefs.getBoolean("microphone_manually_muted", false) &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
+                PackageManager.PERMISSION_GRANTED &&
+            WakeWordModel.isReady(this)
+        ) {
             try { WakeWordService.resume(this) } catch (_: Exception) {}
         }
     }
 
     override fun onDestroy() {
         if (!finished) finishRecording()
-        getSharedPreferences("senshin_local_data", MODE_PRIVATE)
-            .edit().putBoolean("recorder_active", false).apply()
+        getSharedPreferences("senshin_local_data", MODE_PRIVATE).edit()
+            .putBoolean("recorder_active", false)
+            .apply()
         super.onDestroy()
         resumeWakeWordIfEnabled()
     }

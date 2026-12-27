@@ -1,3 +1,14 @@
+## Lot 1.10.1 — modifications source (27 décembre 2026)
+
+- [x] Brancher le service MediaRecorder interne sur « Senshin, enregistre » et déclarer le service microphone au premier plan.
+- [x] Corriger la séquence MediaRecorder ; sauvegarder sous Musique/Senshinia et fournir Arrêter dans la notification.
+- [x] Le double appui des écouteurs arrête maintenant l'enregistrement interne.
+- [x] Conserver AudioRecord lors des transitions écran OFF/ON et lire en non-bloquant.
+- [x] Corriger le contrôle Bluetooth lorsque HyperOS omet le sink A2DP d'AudioManager ; VAD PCM plus sensible.
+- [x] Ajouter liste/sélection persistante des calendriers Google pour éviter le compte/calendrier choisi arbitrairement.
+- [ ] Examiner la photo de l'agenda cible annoncée par l'utilisateur.
+- [ ] Compiler via CI et tester sur le POCO X7 Pro ; compilation seule ne valide pas les comportements matériels.
+
 ## Signalement terrain — 27 décembre 2026 (à traiter en priorité)
 
 Retour utilisateur :

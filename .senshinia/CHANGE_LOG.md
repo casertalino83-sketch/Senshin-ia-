@@ -1,3 +1,19 @@
+## 27 décembre 2026 — Senshinia 1.10.1 — correctifs code (tests matériels en attente)
+
+Demande utilisateur : régler complètement les problèmes de calendrier, pause vocale, mot de réveil écran éteint et Dictaphone.
+
+Modifications source :
+- `MainActivity.kt` : la commande « enregistre » démarre SenshinRecorderService plutôt que d'ouvrir seulement l'application OEM. Ajout des commandes « liste mes agendas » et « utilise l'agenda [nom] ».
+- `SenshinRecorderService.kt` : MediaRecorder configuré dans l'ordre valide, sauvegarde sous Musique/Senshinia, état persistant, notification Arrêter et finalisation contrôlée.
+- `AndroidManifest.xml` : service microphone de l'enregistreur déclaré.
+- `HeadsetButtonService.kt` : double appui écouteurs arrête et sauvegarde le service d'enregistrement.
+- `WakeWordService.kt` : AudioRecord conservé aux transitions d'écran et lecture non bloquante ; VAD PCM ajusté.
+- `SenshinBluetoothProfile.kt` : profil Bluetooth exact et unique accepté quand le sink A2DP n'est pas reporté par AudioManager ; pluralité d'outputs toujours bloquée.
+- `SenshinDeviceActions.kt` : mémorisation du calendrier Google préféré et refus du choix arbitraire si plusieurs agendas principaux existent.
+- Version 1.10.1 / versionCode 69. À compiler et à tester sur POCO X7 Pro ; aucun fonctionnement matériel déclaré.
+
+---
+
 ## 27 décembre 2026 — échec utilisateur confirmé après le lot 1.10.0
 
 L'utilisateur rapporte que l'agenda n'est toujours pas opérationnel ; une capture de l'agenda cible sera fournie. La pause automatique ne se déclenche toujours pas à la voix. Le mot de réveil fonctionne écran allumé mais pas écran éteint. Le Dictaphone s'ouvre sans démarrer la capture.

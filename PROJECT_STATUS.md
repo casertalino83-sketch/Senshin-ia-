@@ -1,3 +1,11 @@
+## Senshinia 1.10.1 — correctifs source (27 décembre 2026)
+
+- Dictaphone : remplacement du lancement OEM sans capture par SenshinRecorderService/MediaRecorder en premier plan ; enregistrement dans Musique/Senshinia, notification Arrêter, arrêt via double appui.
+- Écran verrouillé : l'AudioRecord n'est plus arrêté/réinitialisé à SCREEN_OFF/SCREEN_ON ; lecture non bloquante, PARTIAL_WAKE_LOCK conservé.
+- Pause vocale : profil Bluetooth unique et exact accepté même si AudioManager omet le sink HyperOS ; les sorties multiples restent bloquées, seuil VAD ajusté.
+- Agenda : ajout d'une sélection mémorisée du calendrier Google quand plusieurs destinations sont disponibles. Commandes « liste mes agendas » et « utilise l'agenda [nom] ». La photo promise reste à comparer pour confirmer le calendrier cible.
+- Version 1.10.1 / versionCode 69. CI et tests sur POCO X7 Pro à faire ; aucun test matériel n'est revendiqué.
+
 ## BLOCAGE DE TERRAIN — RETOUR UTILISATEUR (27 DÉCEMBRE 2026)
 
 Après les correctifs regroupés sous 1.10.0, l'utilisateur confirme les échecs suivants : agenda toujours incorrect/non opérationnel (capture de l'agenda cible à venir), pause automatique toujours inactive lorsqu'une voix est entendue, mot de réveil fonctionnel écran allumé mais pas écran éteint, Dictaphone qui s'ouvre sans commencer l'enregistrement.

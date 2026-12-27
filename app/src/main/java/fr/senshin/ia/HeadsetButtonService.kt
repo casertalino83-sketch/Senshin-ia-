@@ -426,12 +426,17 @@ class HeadsetButtonService : Service() {
             // The Xiaomi Dictaphone owns the microphone while recording. A double
             // earbud tap stops it through its notification/accessibility control
             // instead of opening a second microphone session that would steal audio.
-            val stopped = SenshinMediaNotificationListener.requestRecorderStop() ||
-                EmergencyKeyAccessibilityService.requestRecorderStopFromVisibleUi()
+            val stopped = try {
+                SenshinRecorderService.stop(this)
+                true
+            } catch (error: Exception) {
+                Log.w(TAG, "Impossible d'envoyer l'arrêt au Dictaphone Senshinia.", error)
+                false
+            }
             EmergencySupport.recordHeadsetEvent(
                 this,
-                if (stopped) "Double appui pendant Dictaphone : demande Arrêter envoyée."
-                else "Double appui pendant Dictaphone : aucune commande Arrêter disponible."
+                if (stopped) "Double appui pendant Dictaphone Senshinia : sauvegarde demandée."
+                else "Double appui pendant Dictaphone Senshinia : commande Arrêter impossible."
             )
             showRecorderStopFeedback(stopped)
             return

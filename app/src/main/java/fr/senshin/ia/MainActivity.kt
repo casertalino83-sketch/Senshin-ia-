@@ -891,59 +891,33 @@ private fun SenshinScreen(context: Context) {
         ) || normalizedQuestion.startsWith("enregistre ma voix ") ||
             normalizedQuestion.startsWith("lance un enregistrement")
         if (startRecorder) {
-            // processMessage runs after the speech result callback has ended capture.
-            // Stop the voice session and keep the Vosk microphone released for Xiaomi Recorder.
+            // Senshinia owns the recording session. Opening the OEM Dictaphone without
+            // starting capture was the previous failure mode.
             voiceSessionActive = false
             pendingMicrophoneMode = "command"
-            context.getSharedPreferences("senshin_local_data", Context.MODE_PRIVATE)
-                .edit().putBoolean("recorder_active", true).apply()
-            // Pause the detector while Senshinia speaks, then resume after the OEM Dictaphone
-            // has been launched. This avoids hearing Senshinia's own spoken prompt as a wake word.
+            val recorderPrefs = context.getSharedPreferences("senshin_local_data", Context.MODE_PRIVATE)
+            recorderPrefs.edit()
+                .putBoolean("recorder_active", true)
+                .putString("recorder_start_state", "STARTING")
+                .putLong("recorder_requested_at", System.currentTimeMillis())
+                .apply()
             if (wakeWordEnabled && !microphoneManuallyDisabled) WakeWordService.pause(context)
-            status = "J'ouvre le Dictaphone et je tente de démarrer l'enregistrement automatiquement. Dis « arrête l'enregistrement » pour l'arrêter."
+            status = "Je démarre l'enregistrement Senshinia. Tu le retrouveras dans Musique, dossier Senshinia. Pour arrêter, utilise le bouton Arrêter de la notification."
             chat.add(ChatMessage(false, status))
             speakThen(status) {
                 try {
-                    val recordIntent = Intent(MediaStore.Audio.Media.RECORD_SOUND_ACTION)
-                    val resolvedRecorder = recordIntent.resolveActivity(context.packageManager)
-                    val launchIntent = if (resolvedRecorder != null) {
-                        recordIntent.setComponent(resolvedRecorder)
-                    } else {
-                        context.packageManager.getLaunchIntentForPackage("com.android.soundrecorder")
-                            ?: context.packageManager.getLaunchIntentForPackage("com.miui.soundrecorder")
+                    if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+                        throw SecurityException("L'autorisation du microphone n'est pas accordée.")
                     }
-                    if (launchIntent == null) {
-                        context.getSharedPreferences("senshin_local_data", Context.MODE_PRIVATE)
-                            .edit()
-                            .putBoolean("recorder_active", false)
-                            .remove("recorder_package")
-                            .remove("recorder_start_state")
-                            .apply()
-                        status = "Je ne trouve pas le dictaphone Xiaomi sur ce téléphone. Installe ou active l'application Enregistreur."
-                        chat.add(ChatMessage(false, status))
-                        speak(status)
-                        if (wakeWordEnabled && !microphoneManuallyDisabled) WakeWordService.resume(context)
-                    } else {
-                        val recorderPackage = launchIntent.component?.packageName
-                            ?: launchIntent.resolveActivity(context.packageManager)?.packageName
-                        context.getSharedPreferences("senshin_local_data", Context.MODE_PRIVATE)
-                            .edit()
-                            .putBoolean("recorder_active", true)
-                            .putString("recorder_package", recorderPackage.orEmpty())
-                            .putString("recorder_start_state", "WAITING_FOR_RECORD_BUTTON")
-                            .apply()
-                        android.util.Log.i(
-                            "SenshinRecorder",
-                            "Dictaphone lancé via " + (launchIntent.action ?: "launcher") +
-                                " ; paquet=" + (recorderPackage ?: "inconnu") + "."
-                        )
-                        soundRecorderLauncher.launch(launchIntent)
-                        // Keep the Vosk microphone released for the entire OEM recording session.
-                    }
+                    SenshinRecorderService.start(context)
+                    status = "Demande de démarrage envoyée. La notification Senshinia confirmera que le microphone enregistre réellement."
+                    chat.add(ChatMessage(false, status))
                 } catch (error: Exception) {
-                    context.getSharedPreferences("senshin_local_data", Context.MODE_PRIVATE)
-                        .edit().putBoolean("recorder_active", false).apply()
-                    status = "Android n'a pas réussi à ouvrir le dictaphone : ${error.message ?: "application indisponible"}."
+                    recorderPrefs.edit()
+                        .putBoolean("recorder_active", false)
+                        .putString("recorder_start_state", "FAILED_TO_START")
+                        .apply()
+                    status = "L'enregistrement n'a pas démarré : ${error.message ?: "service microphone indisponible"}."
                     chat.add(ChatMessage(false, status))
                     speak(status)
                     if (wakeWordEnabled && !microphoneManuallyDisabled) WakeWordService.resume(context)
@@ -992,6 +966,27 @@ private fun SenshinScreen(context: Context) {
                 else ->
                     "La pause automatique est associée à « $registeredName ». Elle fonctionne uniquement lorsque ce périphérique est la seule sortie Bluetooth connectée. Elle ne relancera jamais la musique automatiquement."
             }
+            chat.add(ChatMessage(false, status))
+            speak(status)
+            return
+        }
+
+        val listGoogleCalendars = normalizedQuestion in setOf(
+            "liste mes agendas", "liste les agendas", "quels sont mes agendas",
+            "affiche mes agendas", "montre mes agendas"
+        )
+        val calendarSelectionPrefixes = listOf(
+            "utilise l agenda ", "choisis l agenda ", "selectionne l agenda ",
+            "utilise le calendrier ", "choisis le calendrier ", "selectionne le calendrier "
+        )
+        val calendarSelectionPrefix = calendarSelectionPrefixes.firstOrNull {
+            normalizedQuestion.startsWith(it)
+        }
+        if (listGoogleCalendars || calendarSelectionPrefix != null) {
+            val requestedCalendar = calendarSelectionPrefix
+                ?.let { normalizedQuestion.removePrefix(it).trim() }
+                .orEmpty()
+            status = SenshinDeviceActions.selectGoogleCalendar(context, requestedCalendar)
             chat.add(ChatMessage(false, status))
             speak(status)
             return

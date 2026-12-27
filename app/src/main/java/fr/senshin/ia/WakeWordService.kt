@@ -155,13 +155,15 @@ class WakeWordService : Service() {
             when (intent?.action) {
                 Intent.ACTION_SCREEN_OFF -> {
                     screenIsOff = true
-                    updateNotification("Écran éteint • réinitialisation du microphone de veille…")
-                    requestInputRouteRefresh("écran verrouillé")
+                    // Do not stop or recreate AudioRecord here. HyperOS can revoke
+                    // the just-reopened input when keyguard takes over; retain the live stream.
+                    Log.i("SenshiniaWake", "Écran éteint : conservation du même AudioRecord et du verrou CPU.")
+                    updateNotification("Écran éteint • écoute maintenue sans couper le micro • dis « Senshin ». ")
                 }
                 Intent.ACTION_SCREEN_ON -> {
                     screenIsOff = false
-                    updateNotification("Écran allumé • vérification du microphone de veille…")
-                    requestInputRouteRefresh("écran rallumé")
+                    Log.i("SenshiniaWake", "Écran rallumé : flux AudioRecord conservé.")
+                    updateNotification("Écran allumé • veille vocale active • dis « Senshin ». ")
                 }
             }
         }
@@ -454,7 +456,7 @@ class WakeWordService : Service() {
                 }
 
                 val count = try {
-                    recorder.read(buffer, 0, buffer.size)
+                    recorder.read(buffer, 0, buffer.size, AudioRecord.READ_NON_BLOCKING)
                 } catch (error: Exception) {
                     Log.e("SenshiniaWake", "Lecture microphone impossible", error)
                     -1
@@ -471,7 +473,13 @@ class WakeWordService : Service() {
                     }
                     throw IllegalStateException("Erreur de lecture du microphone (code $count).")
                 }
-                if (count == 0) continue
+                if (count == 0) {
+                    try { Thread.sleep(5L) } catch (_: InterruptedException) {
+                        Thread.currentThread().interrupt()
+                        break
+                    }
+                    continue
+                }
                 utteranceAudioBytes += count.toLong()
 
                 // Voice activity is measured directly from PCM amplitude and zero crossings.
@@ -687,12 +695,12 @@ class WakeWordService : Service() {
         // microphone levels produced by some HyperOS audio routes. Vosk still
         // confirms the wake phrase separately; this detector only needs to catch
         // ordinary nearby speech while the approved earbuds are the active output.
-        val threshold = maxOf(40.0, currentNoiseFloorRms * 1.12)
+        val threshold = maxOf(24.0, currentNoiseFloorRms * 1.06)
         val speechLike = rms >= threshold &&
-            zeroCrossingRate in 0.002..0.49 &&
+            zeroCrossingRate in 0.003..0.38 &&
             rms < 18_000.0
         val nextNoiseFloor = if (speechLike) currentNoiseFloorRms
-        else (currentNoiseFloorRms * 0.96 + rms * 0.04).coerceIn(25.0, 2_500.0)
+        else (currentNoiseFloorRms * 0.98 + rms * 0.02).coerceIn(20.0, 1_200.0)
         return VoiceFrameAnalysis(speechLike, nextNoiseFloor, rms)
     }
 

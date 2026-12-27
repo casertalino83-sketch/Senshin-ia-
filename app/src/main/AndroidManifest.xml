@@ -92,6 +92,10 @@
             android:exported="false"
             android:foregroundServiceType="mediaPlayback" />
         <service
+            android:name=".SenshinRecorderService"
+            android:exported="false"
+            android:foregroundServiceType="microphone" />
+        <service
             android:name=".WakeWordService"
             android:exported="false"
             android:foregroundServiceType="microphone" />

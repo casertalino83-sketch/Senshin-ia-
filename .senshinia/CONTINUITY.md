@@ -1,3 +1,11 @@
+## Reprise après demande de correction complète — 27 décembre 2026
+
+- Dictaphone : SenshinRecorderService interne branché dans la commande vocale, MediaRecorder dans l'ordre requis, bouton notification Arrêter, double appui des écouteurs pour sauvegarder. Test réel restant.
+- Réveil : conservation du même AudioRecord aux transitions écran ON/OFF et lecture READ_NON_BLOCKING ; test écran verrouillé sur POCO restant.
+- Pause : confirmation Bluetooth via profil unique exact même si AudioManager omet l'output ; VAD rendu plus sensible. Test Spotify avec écouteurs restant.
+- Agenda : choix explicite et mémorisé parmi les calendriers Google si plusieurs calendriers primaires existent. Dire « liste mes agendas », puis « utilise l'agenda [nom] ». La capture promise reste requise pour s'assurer que le bon compte/calendrier est ciblé.
+- Version source 1.10.1 / code 69 ; aucun test matériel ni APK validé à ce stade.
+
 ## Reprise immédiate — quatre échecs confirmés par l'utilisateur (27 décembre 2026)
 
 - Agenda : toujours pas opérationnel dans l'agenda attendu. Capture promise par l'utilisateur ; ne pas supposer que le calendrier Google sélectionné par le code correspond au calendrier qu'il consulte.
