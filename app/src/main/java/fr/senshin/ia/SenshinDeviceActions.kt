@@ -876,9 +876,9 @@ private fun stripReminderLeadTime(text: String): String {
 
 fun parseSpokenCalendarReminderOffsets(text: String): List<Int> {
     val normalized = normalizeFrenchPhrase(text)
-    val amount = """(?:\\d+|un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|treize|quatorze|quinze|seize|vingt(?: cinq)?|trente|quarante(?: cinq)?|cinquante|soixante|cent)"""
+    val amount = """(?:\d+|un|une|deux|trois|quatre|cinq|six|sept|huit|neuf|dix|onze|douze|treize|quatorze|quinze|seize|vingt(?: cinq)?|trente|quarante(?: cinq)?|cinquante|soixante|cent)"""
     val unit = """(?:minutes?|mins?|heures?|h|jours?|semaines?)"""
-    val pattern = Regex("""($amount)\\s*($unit)""")
+    val pattern = Regex("""($amount)\s*($unit)""")
     return pattern.findAll(normalized).mapNotNull { match ->
         val value = spokenReminderAmount(match.groupValues[1]) ?: return@mapNotNull null
         val unitValue = match.groupValues[2]

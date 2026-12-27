@@ -930,10 +930,12 @@ private fun SenshinScreen(context: Context) {
                     } else {
                         calendarDatePhrase = message
                         val target = parseFrenchDateTimeMillis(message)
-                        if (target != null) {
+                        if (target != null && target > System.currentTimeMillis()) {
                             calendarStartMillis = target
                             calendarFlowStep = CalendarFlowStep.TITLE
                             status = "Quel est le titre du rappel ?"
+                        } else if (target != null) {
+                            status = "Cette date et cette heure sont déjà passées. Donne-moi un moment dans le futur."
                         } else {
                             calendarFlowStep = CalendarFlowStep.TIME
                             status = "À quelle heure ? Par exemple 8 h 30."
