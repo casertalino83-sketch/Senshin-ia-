@@ -579,10 +579,10 @@ class WakeWordService : Service() {
 
     private fun isRecorderStopCommand(value: String): Boolean {
         val normalized = normalizeSpeech(value)
-        val stopRequested = Regex("""\\b(?:arrete|arretes|stop|annule|annules|termine|termines|finis|stoppe)\\b""")
+        val stopRequested = Regex("""\b(?:arrete|arretes|stop|annule|annules|termine|termines|finis|stoppe)\b""")
             .containsMatchIn(normalized)
         if (!stopRequested) return false
-        val mentionsRecorder = Regex("""\\b(?:enregistrement|enregistreur|dictaphone|enregistrer|enregistre)\\b""")
+        val mentionsRecorder = Regex("""\b(?:enregistrement|enregistreur|dictaphone|enregistrer|enregistre)\b""")
             .containsMatchIn(normalized)
         // Also allow the short follow-up "arrête" after the wake word was heard.
         return mentionsRecorder || normalized.split(" ").size <= 2
