@@ -1,3 +1,29 @@
+# BLOCAGE ACTUEL — RETOUR UTILISATEUR APRÈS LES DERNIERS CORRECTIFS (27 DÉCEMBRE 2026)
+
+Le dernier retour de terrain est négatif sur les quatre fonctions suivantes. Ne pas traiter la description de la version 1.10.0 comme une validation : l'utilisateur signale que les comportements ne fonctionnent toujours pas.
+
+- **Agenda :** l'événement ne se retrouve toujours pas dans l'agenda attendu. L'utilisateur va transmettre une capture de l'application/calendrier cible ; ne pas modifier la sélection du calendrier à l'aveugle avant de l'avoir examinée.
+- **Pause vocale :** la lecture ne se met toujours pas en pause quand Senshinia entend quelqu'un parler.
+- **Mot de réveil écran éteint :** fonctionne lorsque l'écran est allumé, mais échoue lorsque l'écran est éteint/verrouillé.
+- **Dictaphone :** l'application s'ouvre, mais l'enregistrement ne démarre pas.
+
+## Diagnostic source vérifié sur le HEAD actuel
+
+- L'agenda écrit directement dans le calendrier Google visible/modifiable/synchronisé sélectionné par `SenshinDeviceActions.insertCalendarEventDirect`. Le compte et l'occurrence doivent être vérifiés ; la capture de l'agenda cible est indispensable pour lever l'ambiguïté sur le calendrier réellement attendu.
+- La pause vocale dépend de la validation stricte de l'appareil Bluetooth autorisé (nom configuré exact : `écouteurs sport`) ainsi que d'une sortie audio Bluetooth unique. Si cette vérification échoue, aucune commande `MEDIA_PAUSE` n'est envoyée. La notification et le diagnostic Bluetooth doivent être examinés avant d'assouplir la sécurité.
+- Le réveil écran éteint passe par `VoiceInteractionService.showSession()`, `VoiceInteractionSession.startAssistantActivity()`, le type de service microphone au premier plan et un `PARTIAL_WAKE_LOCK`. Le code redémarre aussi `AudioRecord` au changement d'état de l'écran. Le retour utilisateur prouve que le résultat réel n'est pas bon ; vérifier le signal RMS de la notification et les journaux avant tout nouveau changement de mécanisme.
+- Le lancement Dictaphone utilise encore `MediaStore.Audio.Media.RECORD_SOUND_ACTION` pour ouvrir l'application OEM. Le démarrage automatique dépend ensuite du clic via `EmergencyKeyAccessibilityService`. `SenshinRecorderService.kt` existe mais n'est ni déclaré dans `AndroidManifest.xml`, ni appelé par le flux actuel de `MainActivity` : il ne constitue donc pas actuellement un repli fonctionnel.
+
+## Étapes obligatoires à la reprise
+
+1. Examiner la capture fournie pour cibler l'agenda réellement utilisé et vérifier le compte/calendrier.
+2. Corriger le démarrage du Dictaphone à partir du comportement observé de l'application OEM ; ne jamais annoncer un démarrage sur le seul fait que l'activité s'ouvre.
+3. Pour la pause, utiliser le diagnostic affiché après une détection de voix afin de distinguer VAD, identité Bluetooth et refus du lecteur média.
+4. Pour l'écran éteint, comparer la notification RMS écran éteint, le statut du service et les journaux de transition écran ON/OFF.
+5. Conserver les changements Android exclusivement sur `android-native`. Aucun APK ni livraison ne doit être présenté comme validé sans test matériel réel sur le POCO X7 Pro.
+
+---
+
 # Reprise immédiate — livraison 1.10.0 (27 décembre 2026)
 
 - Branche exclusive : `android-native`. Le `main` doit rester inchangé.

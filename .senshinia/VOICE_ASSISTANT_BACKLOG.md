@@ -1,3 +1,21 @@
+## Signalement terrain — 27 décembre 2026 (à traiter en priorité)
+
+Retour utilisateur :
+- L'agenda ne fonctionne toujours pas ; capture de l'agenda cible à venir.
+- La pause automatique à la voix ne se déclenche toujours pas.
+- Le mot de réveil marche écran allumé, mais plus écran éteint.
+- Le Dictaphone OEM s'ouvre, mais l'enregistrement ne démarre pas.
+
+Diagnostic source :
+- Agenda : insertion dans un calendrier Google filtré par visibilité, droits et synchronisation. Ne pas retoucher le calendrier cible avant d'avoir examiné la capture.
+- Pause : validation Bluetooth stricte sur l'alias exact « écouteurs sport » et unicité de la sortie audio ; aucun MEDIA_PAUSE en cas d'échec.
+- Réveil : chemin VoiceInteraction + service micro au premier plan + PARTIAL_WAKE_LOCK + recréation d'AudioRecord aux transitions écran. Le résultat écran éteint est négatif sur l'appareil réel ; exploiter le RMS et les logs.
+- Dictaphone : MainActivity lance l'application OEM avec RECORD_SOUND_ACTION et l'accessibilité tente de cliquer Enregistrer. Le service interne SenshinRecorderService existe mais n'est pas déclaré dans le manifeste et n'est pas appelé.
+
+Actions suivantes : analyser la capture d'agenda, identifier l'étape exacte de chaque échec depuis les notifications/journaux, corriger les quatre flux, puis livrer uniquement après demande explicite et test POCO X7 Pro. La compilation seule ne valide aucun de ces comportements.
+
+---
+
 ## Senshinia 1.10.0 — agenda Google ciblé, Dictaphone Xiaomi auto-démarré, veille écran éteint (27 décembre 2026)
 
 - **Version :** 1.10.0 / `versionCode 68`, branche exclusive `android-native`.
