@@ -61,6 +61,7 @@ class WakeWordService : Service() {
         private const val NOTIFICATION_ID = 2708
         private const val SAMPLE_RATE = 16_000
         private const val WAKE_HANDOFF_TIMEOUT_MS = 15_000L
+        private const val NOTIFICATION_GUARDIAN_INTERVAL_MS = 5_000L
 
         fun start(context: Context) {
             val intent = Intent(context, WakeWordService::class.java).setAction(ACTION_START)
@@ -1114,8 +1115,9 @@ class WakeWordService : Service() {
                 } else true
                 val isVisible = try {
                     manager.activeNotifications.any { it.id == NOTIFICATION_ID }
-                } catch (_: Exception) {
-                    true
+                } catch (error: Exception) {
+                    Log.w("SenshiniaWake", "Vérification de la notification impossible ; tentative de restauration.", error)
+                    false
                 }
 
                 if (channelEnabled && !isVisible) {
@@ -1145,13 +1147,13 @@ class WakeWordService : Service() {
                     }
                 }
             }
-            mainHandler.postDelayed(this, 2_000L)
+            mainHandler.postDelayed(this, NOTIFICATION_GUARDIAN_INTERVAL_MS)
         }
     }
 
     private fun scheduleNotificationGuardian() {
         mainHandler.removeCallbacks(notificationGuardian)
-        mainHandler.postDelayed(notificationGuardian, 2_000L)
+        mainHandler.postDelayed(notificationGuardian, NOTIFICATION_GUARDIAN_INTERVAL_MS)
     }
 
     private fun updateNotification(message: String) {

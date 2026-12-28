@@ -443,6 +443,11 @@ private fun SenshinScreen(context: Context) {
     var pendingMicrophoneMode by remember { mutableStateOf("command") }
     var voiceSessionActive by remember { mutableStateOf(false) }
     var finishAfterWakeCommand by remember { mutableStateOf(false) }
+    // A spoken question is a real multi-turn voice flow: keep the conversation open
+    // until the user answers, even when no domain-specific pending state exists.
+    var pendingConversationalVoiceFollowUp by remember { mutableStateOf(false) }
+    var preparingVoiceCommandReply by remember { mutableStateOf(false) }
+    var userRequestedSpeechStop by remember { mutableStateOf(false) }
     var voiceRecognitionFailures by remember { mutableIntStateOf(0) }
     var wakeOnlyRecognitionRetries by remember { mutableIntStateOf(0) }
     var deferredActionAfterSpeech by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -473,7 +478,8 @@ private fun SenshinScreen(context: Context) {
     var activeUtteranceId by remember { mutableStateOf("") }
     val aiScope = rememberCoroutineScope()
     fun hasPendingVoiceFollowUp(): Boolean =
-        pendingCall != null ||
+        pendingConversationalVoiceFollowUp ||
+            pendingCall != null ||
             calendarFlowStep != CalendarFlowStep.NONE ||
             pendingCalendarDraft != null ||
             awaitingEmergencyTestRecipient ||
@@ -568,6 +574,8 @@ private fun SenshinScreen(context: Context) {
     }
     fun finishAssistantSpeech(utteranceId: String?, interrupted: Boolean) {
         if (utteranceId.isNullOrBlank() || utteranceId != activeUtteranceId) return
+        val wasUserRequestedStop = userRequestedSpeechStop
+        userRequestedSpeechStop = false
         assistantSpeaking = false
         activeUtteranceId = ""
         if (interrupted) {
@@ -579,6 +587,12 @@ private fun SenshinScreen(context: Context) {
             val deferred = deferredActionAfterSpeech
             deferredActionAfterSpeech = null
             deferred?.invoke()
+        }
+        // Tapping the stop-speaking control is not a request to close Senshinia.
+        // If no clarification remains, return only the microphone to hotword standby.
+        if (wasUserRequestedStop && !pendingConversationalVoiceFollowUp && !hasPendingVoiceFollowUp()) {
+            finishAfterWakeCommand = false
+            voiceSessionActive = false
         }
         afterTtsCallback?.invoke()
     }
@@ -612,6 +626,10 @@ private fun SenshinScreen(context: Context) {
         })
     }
     fun speak(message: String, keepExternalMusicPlaying: Boolean = false) {
+        if (preparingVoiceCommandReply) {
+            pendingConversationalVoiceFollowUp = message.trimEnd().endsWith("?")
+            preparingVoiceCommandReply = false
+        }
         spokenReply = message
         speechSequence += 1L
         val utteranceId = "senshin-reply-$speechSequence"
@@ -657,6 +675,7 @@ private fun SenshinScreen(context: Context) {
         val cancelledCallConfirmation = pendingCall != null
         pendingCall = null
         deferredActionAfterSpeech = null
+        userRequestedSpeechStop = activeUtteranceId.isNotBlank()
         tts.stop()
         assistantSpeaking = false
         status = if (cancelledCallConfirmation) {
@@ -997,6 +1016,14 @@ private fun SenshinScreen(context: Context) {
         try {
         val rawMessage = raw.trim()
         if (rawMessage.isBlank()) return
+        if (fromVoice) {
+            // The incoming utterance answers the previous clarification. A new
+            // question from the reply will arm the next turn again in speak().
+            pendingConversationalVoiceFollowUp = false
+            preparingVoiceCommandReply = true
+        } else {
+            preparingVoiceCommandReply = false
+        }
 
         fun extractSpokenCallTarget(candidate: String): String? {
             val normalized = normalizeContactName(candidate)
@@ -2935,6 +2962,9 @@ private fun SenshinScreen(context: Context) {
         voiceSessionActive = false
         voiceRecognitionFailures = 0
         pendingMicrophoneMode = "command"
+        pendingConversationalVoiceFollowUp = false
+        preparingVoiceCommandReply = false
+        userRequestedSpeechStop = false
         isListening = false
         deferredActionAfterSpeech = null
         tts.stop()
