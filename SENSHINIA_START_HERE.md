@@ -1,3 +1,17 @@
+## SenshinIA 1.10.21 — diagnostic et fiabilisation lancement Spotify (28 décembre 2026)
+
+- **Symptôme utilisateur :** la commande « lance ma playlist Calme Jack Anma » est reconnue et l'état reste « Je retrouve ta playlist dans ta bibliothèque Spotify », mais Spotify ne s'ouvre pas et aucune lecture ne démarre.
+- **Constat code :** `searchAndPlay` lançait une synchronisation si le cache était vide/périmé mais ignorait le texte d'erreur renvoyé par `syncLibrary`. Un échec OAuth/réseau pouvait donc ne pas être présenté correctement à l'utilisateur. Le pont App Remote ne disposait pas non plus de délai maximal si le SDK ne renvoyait ni succès ni échec.
+- **Correctif 1 :** `SpotifyPersonalLibrary.searchAndPlay` vérifie maintenant le résultat de synchronisation. Si aucune playlist n'a été récupérée, le détail explicite est renvoyé à l'interface et inscrit dans Logcat au lieu de poursuivre silencieusement.
+- **Correctif 2 :** `SpotifyRemotePlayback.playPlaylist` dispose d'un délai maximal de 25 secondes, d'un garde-fou de callback unique, d'une vérification de Spotify installé et de messages distincts pour utilisateur non autorisé, SDK, échec de lancement et timeout. L'appel Spotify reste sur le thread principal.
+- **Variantes de nom :** normalisation ajoutée pour « Calme Jack Anma », « Calme Jack Han Ma », « Jack Anma », « Jack Han Ma » vers « Calme jack hanma ». Le moteur de reconnaissance vocale lui-même n'a pas été modifié.
+- **Version :** 1.10.21 / `versionCode 89`.
+- **Reconnaissance / réveil / sons :** strictement inchangés ; aucune phrase de réveil ni aucun bip ajouté ; son d'alerte de ronde intouché.
+- **À vérifier sur téléphone :** si la synchronisation échoue, l'interface doit maintenant afficher précisément « connecte d'abord ton compte » ou l'erreur HTTP/autorisation. Si elle passe, l'App Remote doit s'ouvrir et démarrer la playlist. Vérifier le Client ID, Redirect URI, package, SHA-1 et l'autorisation utilisateur si l'erreur le demande.
+- **Source de vérité :** dépôt `casertalino83-sketch/Senshin-ia-`, branche `android-native` uniquement ; ne jamais modifier `main`.
+
+---
+
 ## SenshinIA 1.10.20 — APK générée et vérifiée après correctif Spotify (28 décembre 2026)
 
 - **Version :** 1.10.20 / `versionCode 88`.
