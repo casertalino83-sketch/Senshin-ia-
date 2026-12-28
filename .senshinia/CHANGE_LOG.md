@@ -1,3 +1,16 @@
+## Senshinia 1.10.19 — intégration Spotify Premium et routage Waze (28 décembre 2026)
+
+- Ajout de Spotify App Remote SDK officiel 0.8.0 au build CI ; démarrage direct d'une playlist par URI.
+- Ajout du flux Spotify OAuth Authorization Code + PKCE, synchronisation de la bibliothèque personnelle `/v1/me/playlists`, scopes privés/collaboratifs, cache et jetons chiffrés via Android Keystore AES-GCM, et renouvellement du jeton.
+- Ajout de recherche dans les playlists personnelles et lancement séparé, fuzzy matching / variantes phonétiques dont « Calme Jack and Ma/Me » pour « Calme jack hanma ». Ambiguïtés bloquées.
+- Ajout des réglages Client ID/connexion/synchronisation dans Paramètres. Activation utilisateur encore requise : Client ID, Redirect URI `senshinia://spotify/callback`, package `fr.senshin.ia.preview` et fingerprint CI.
+- Waze devient le GPS par défaut pour « GPS », « itinéraire », « navigue », « emmène-moi », « conduis-moi », « va à » etc. ; favoris Maison/Travail et alias Avenue 83 normalisés. Google Maps seulement si explicitement demandé.
+- Version 1.10.19 / versionCode 87. Build CI à vérifier ; test POCO et première autorisation Spotify restent à faire.
+- Reconnaissance vocale, mot de réveil et sons laissés intacts ; aucun son d'alerte de ronde modifié.
+- Ne pas modifier `main`.
+
+---
+
 ## Validation CI 1.10.18 — APK preview compilée et vérifiée (28 décembre 2026)
 
 - **Commit compilé :** `eea49954123beadb64dcc7cf843a7998b181046f`, branche `android-native`.
