@@ -296,10 +296,24 @@ object SpotifyPersonalLibrary {
     ) {
         Thread {
             val message = runCatching {
+                if (request.query.isBlank()) {
+                    throw IllegalArgumentException(
+                        if (request.searchOnly) "Dis-moi le nom de la playlist que tu veux chercher."
+                        else "Dis-moi le nom de la playlist que tu veux lancer."
+                    )
+                }
+                if (request.query == "__favorite__") {
+                    throw IllegalStateException(
+                        "Aucune playlist préférée n'est encore définie. Donne-moi le nom de ta playlist préférée."
+                    )
+                }
                 val state = context.getSharedPreferences("senshin_spotify_state", Context.MODE_PRIVATE)
                 val stale = System.currentTimeMillis() - state.getLong("last_sync_at", 0L) > 6L * 60L * 60L * 1000L
                 if (cachedPlaylistCount(context) == 0 || stale) {
-                    syncLibrary(context, clientId)
+                    val syncMessage = syncLibrary(context, clientId)
+                    if (cachedPlaylistCount(context) == 0) {
+                        throw IllegalStateException(syncMessage)
+                    }
                 }
                 val matches = findMatches(context, request.query, 3)
                 when {
@@ -326,7 +340,14 @@ object SpotifyPersonalLibrary {
                         "Le Client ID Spotify manque. Renseigne-le dans Paramètres, section Spotify, puis relance la commande."
                     else -> ""
                 }
-            }.getOrElse { "Erreur de recherche dans ta bibliothèque Spotify : ${it.message ?: "erreur inconnue"}." }
+            }.getOrElse {
+                android.util.Log.e("SenshinSpotify", "Recherche/lancement de playlist impossible.", it)
+                when (it) {
+                    is IllegalArgumentException -> it.message ?: "Le nom de la playlist manque."
+                    is IllegalStateException -> it.message ?: "La bibliothèque Spotify n'est pas disponible."
+                    else -> "Erreur de recherche Spotify : ${it.message ?: "erreur inconnue"}."
+                }
+            }
 
             if (message.isNotBlank()) {
                 android.os.Handler(android.os.Looper.getMainLooper()).post { callback(message) }
