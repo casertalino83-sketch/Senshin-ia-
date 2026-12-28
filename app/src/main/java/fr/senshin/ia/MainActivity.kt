@@ -25,6 +25,8 @@ import android.app.role.RoleManager
 import android.speech.RecognizerIntent
 import android.speech.RecognitionListener
 import android.speech.SpeechRecognizer
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.speech.RecognitionService
 import android.speech.tts.TextToSpeech
 import androidx.activity.ComponentActivity
@@ -465,6 +467,44 @@ private fun SenshinScreen(context: Context) {
     var speechSequence by remember { mutableLongStateOf(0L) }
     var activeUtteranceId by remember { mutableStateOf("") }
     val aiScope = rememberCoroutineScope()
+    val voiceReadyTone = remember {
+        runCatching { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 65) }.getOrNull()
+    }
+    DisposableEffect(voiceReadyTone) {
+        onDispose { runCatching { voiceReadyTone?.release() } }
+    }
+    fun playVoiceReadyTone() {
+        val tone = voiceReadyTone ?: return
+        runCatching { tone.startTone(ToneGenerator.TONE_PROP_BEEP, 80) }
+        aiScope.launch {
+            kotlinx.coroutines.delay(150L)
+            runCatching { tone.startTone(ToneGenerator.TONE_PROP_BEEP, 80) }
+        }
+    }
+    fun hasPendingVoiceFollowUp(): Boolean =
+        pendingCall != null ||
+            calendarFlowStep != CalendarFlowStep.NONE ||
+            pendingCalendarDraft != null ||
+            awaitingEmergencyTestRecipient ||
+            pendingContactCommand.isNotBlank() ||
+            pendingEmergencyTestRecipientCommand.isNotBlank()
+    fun finishWakeActivityIfRequested() {
+        if (!finishAfterWakeCommand) return
+        finishAfterWakeCommand = false
+        voiceSessionActive = false
+        if (wakeWordEnabled && !microphoneManuallyDisabled && !isPhoneCallActive(context) &&
+            !context.getSharedPreferences("senshin_local_data", Context.MODE_PRIVATE)
+                .getBoolean("recorder_active", false)
+        ) {
+            WakeWordService.resume(context)
+        }
+        (context as? MainActivity)?.let { activity ->
+            activity.window.decorView.postDelayed({
+                if (!activity.isFinishing) activity.finish()
+            }, 180L)
+        }
+    }
+
     val localAi = remember { SenshinLocalAi(context) }
     var aiBusy by remember { mutableStateOf(false) }
     val tts = remember {
@@ -2187,11 +2227,12 @@ private fun SenshinScreen(context: Context) {
                 isListening = true
                 wakeMicStartRetries = 0
                 voiceRecognitionFailures = 0
-                status = "Micro actif. Je t'écoute…"
+                status = "MICRO ACTIF — PARLE MAINTENANT"
+                playVoiceReadyTone()
                 (context as? MainActivity)?.acknowledgePendingWakeConversation()
             }
             override fun onBeginningOfSpeech() {
-                status = "Je t'écoute. Parle naturellement."
+                status = "MICRO ACTIF — JE T'ÉCOUTE"
             }
             override fun onRmsChanged(rmsdB: Float) {}
             override fun onBufferReceived(buffer: ByteArray?) {}
@@ -2230,6 +2271,21 @@ private fun SenshinScreen(context: Context) {
                 if (error == SpeechRecognizer.ERROR_NO_MATCH ||
                     error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
                 ) {
+                    if (!hasPendingVoiceFollowUp()) {
+                        voiceSessionActive = false
+                        status = "Aucune demande entendue. Micro de commande arrêté."
+                        if (finishAfterWakeCommand) {
+                            finishWakeActivityIfRequested()
+                        } else if (wakeWordEnabled && !microphoneManuallyDisabled &&
+                            !isPhoneCallActive(context) &&
+                            !context.getSharedPreferences("senshin_local_data", Context.MODE_PRIVATE)
+                                .getBoolean("recorder_active", false)
+                        ) {
+                            WakeWordService.resume(context)
+                        }
+                        return
+                    }
+                    voiceSessionActive = true
                     voiceRecognitionFailures++
                     if (pendingCall != null && voiceRecognitionFailures >= 3) {
                         pendingCall = null
@@ -2242,7 +2298,7 @@ private fun SenshinScreen(context: Context) {
                     status = if (pendingCall != null) {
                         "Je n'ai pas entendu ta confirmation. Dis « oui » pour appeler ou « non » pour annuler."
                     } else {
-                        "Micro prêt. Je reste à l'écoute ; parle quand tu veux."
+                        "Micro prêt. Réponds maintenant pour continuer."
                     }
                     aiScope.launch {
                         kotlinx.coroutines.delay(350L)
@@ -2311,13 +2367,17 @@ private fun SenshinScreen(context: Context) {
                 val selectedIndex = candidates.indexOf(spoken).takeIf { it >= 0 } ?: 0
                 val confidence = confidenceScores?.getOrNull(selectedIndex)
                 if (spoken.isNotBlank()) {
+                    // A normal request is one-shot. Flows that need an answer re-arm below.
+                    voiceSessionActive = false
                     if (latestPendingCall != null) latestProcessMessage(spoken, true, candidates, confidence)
                     else if (pendingMicrophoneMode == "note") {
                         pendingMicrophoneMode = "command"
                         saveNote(spoken)
                     } else latestProcessMessage(spoken, true, candidates, confidence)
+                    voiceSessionActive = voiceSessionActive || hasPendingVoiceFollowUp()
                 } else {
-                    if (voiceSessionActive) {
+                    if (hasPendingVoiceFollowUp()) {
+                        voiceSessionActive = true
                         voiceRecognitionFailures++
                         if (pendingCall != null && voiceRecognitionFailures >= 3) {
                             pendingCall = null
@@ -2329,7 +2389,7 @@ private fun SenshinScreen(context: Context) {
                             status = if (pendingCall != null) {
                                 "Je n'ai pas compris. Dis « oui » pour appeler ou « non » pour annuler."
                             } else {
-                                "Je n'ai pas reçu de phrase complète. Je reste à l'écoute."
+                                "Je n'ai pas reçu de phrase complète. Réponds pour continuer."
                             }
                             aiScope.launch {
                                 kotlinx.coroutines.delay(350L)
@@ -2337,8 +2397,18 @@ private fun SenshinScreen(context: Context) {
                             }
                         }
                     } else {
-                        status = "Je n'ai pas compris. Appuie sur l'œil pour recommencer."
+                        voiceSessionActive = false
+                        status = "Aucune phrase reconnue. Le micro de commande est arrêté."
                         chat.add(ChatMessage(false, status))
+                        if (finishAfterWakeCommand) {
+                            finishWakeActivityIfRequested()
+                        } else if (wakeWordEnabled && !microphoneManuallyDisabled &&
+                            !isPhoneCallActive(context) &&
+                            !context.getSharedPreferences("senshin_local_data", Context.MODE_PRIVATE)
+                                .getBoolean("recorder_active", false)
+                        ) {
+                            WakeWordService.resume(context)
+                        }
                     }
                 }
             }
@@ -2633,35 +2703,31 @@ private fun SenshinScreen(context: Context) {
             val deferred = deferredActionAfterSpeech
             deferredActionAfterSpeech = null
             deferred?.invoke()
-            val canReturnToPreviousApp = finishAfterWakeCommand &&
-                pendingCall == null && confirmedCall == null &&
-                calendarFlowStep == CalendarFlowStep.NONE && pendingCalendarDraft == null &&
-                pendingContactCommand.isBlank() && pendingEmergencyTestRecipientCommand.isBlank()
+            val needsAnotherAnswer = hasPendingVoiceFollowUp()
+            val canReturnToPreviousApp = finishAfterWakeCommand && !needsAnotherAnswer &&
+                confirmedCall == null && pendingContactCommand.isBlank() &&
+                pendingEmergencyTestRecipientCommand.isBlank()
             if (canReturnToPreviousApp) {
-                finishAfterWakeCommand = false
+                finishWakeActivityIfRequested()
+            } else if (needsAnotherAnswer || voiceSessionActive) {
+                // Continue only for a real multi-step flow (confirmation, agenda, etc.).
+                voiceSessionActive = true
+                aiScope.launch {
+                    kotlinx.coroutines.delay(450L)
+                    if (voiceSessionActive && !isListening) listenNow()
+                }
+            } else {
                 voiceSessionActive = false
-                if (wakeWordEnabled && !microphoneManuallyDisabled && !isPhoneCallActive(context) &&
+                finishAfterWakeCommand = false
+                if (wakeWordEnabled && !microphoneManuallyDisabled &&
+                    !isPhoneCallActive(context) &&
                     !context.getSharedPreferences("senshin_local_data", Context.MODE_PRIVATE)
                         .getBoolean("recorder_active", false)
                 ) {
+                    // Only the lightweight hotword detector returns to standby.
+                    // SpeechRecognizer stays stopped until the user calls Senshin again.
                     WakeWordService.resume(context)
                 }
-                (context as? MainActivity)?.let { activity ->
-                    activity.window.decorView.postDelayed({
-                        if (!activity.isFinishing) activity.finish()
-                    }, 180L)
-                }
-            } else if (voiceSessionActive) {
-                aiScope.launch {
-                    kotlinx.coroutines.delay(450)
-                    if (voiceSessionActive && !isListening) listenNow()
-                }
-            } else if (wakeWordEnabled && !microphoneManuallyDisabled &&
-                !isPhoneCallActive(context) &&
-                !context.getSharedPreferences("senshin_local_data", Context.MODE_PRIVATE)
-                    .getBoolean("recorder_active", false)
-            ) {
-                WakeWordService.resume(context)
             }
         }
     }
@@ -2705,12 +2771,13 @@ private fun SenshinScreen(context: Context) {
             if (forceStart) {
                 // Vosk already captured the first command while it owned the mic.
                 // Do not restart SpeechRecognizer and lose the phrase at the handoff.
+                finishAfterWakeCommand = returnToPreviousApp
                 if (firstWakeCommand.isNotBlank()) {
-                    finishAfterWakeCommand = returnToPreviousApp
                     activity?.acknowledgePendingWakeConversation()
                     latestProcessMessage(firstWakeCommand, true, emptyList(), null)
                     val requiresFollowUp = pendingCall != null || confirmedCall != null ||
                         calendarFlowStep != CalendarFlowStep.NONE || pendingCalendarDraft != null ||
+                        awaitingEmergencyTestRecipient ||
                         pendingContactCommand.isNotBlank() || pendingEmergencyTestRecipientCommand.isNotBlank()
                     if (requiresFollowUp) {
                         finishAfterWakeCommand = false
@@ -2934,7 +3001,9 @@ private fun HomePage(
                 }
                 Text(
                     when {
-                        voiceSessionActive -> "TOUCHE L’ŒIL POUR DÉSACTIVER LE MICRO"
+                        status.startsWith("MICRO ACTIF") || status.startsWith("Je t'écoute") || status.startsWith("J'entends") ->
+                            "MICRO ACTIF — PARLE MAINTENANT"
+                        voiceSessionActive -> "OUVERTURE DU MICRO…"
                         microphoneManuallyDisabled -> "MICRO DÉSACTIVÉ — TOUCHE POUR ACTIVER"
                         else -> "TOUCHE L’ŒIL POUR PARLER"
                     },
