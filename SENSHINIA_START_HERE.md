@@ -1,3 +1,18 @@
+## Validation CI 1.10.6 — métadonnée Assistant corrigée et APK compilée (28 décembre 2026)
+
+- Commit source : `f0d0aa81bdc7b6cfea432f760a8ad8a9308d1302`.
+- Correction racine : AndroidManifest.xml déclare maintenant `android.voice_interaction` (au lieu de la mauvaise clé `android.voice_interaction_service`) pour le service `SenshinVoiceInteractionService`.
+- GitHub Actions #477, run `52195749608` : conclusion `success`; `assembleDebug` et téléversement de l'artefact réussis.
+- Artefact `senshin-ia-preview-debug-apk`, ID `18010452264`, archive `senshinia-1.10.6-preview.zip`, 26 645 200 octets.
+- APK : 54 085 958 octets ; SHA-256 `d5923f5c96a0b901862772ba8e89223e0246d18c3bef7eb5f84cc0060399bcbd`.
+- ZIP SHA-256 : `819642e9a445626736717eb339837076dbd29c389febc3364f35063ba4922e4c`.
+- Contrôle ZIP/APK : `unzip -t` réussi, aucune erreur d'intégrité.
+- Version 1.10.6 / code 74. Release signée ignorée (secrets privés non configurés).
+- Limite : la compilation est vérifiée ; le lancement réel par `VoiceInteractionService` doit encore être confirmé sur le POCO X7 Pro/HyperOS. Après installation, si le service ne devient pas actif automatiquement, rouvrir le sélecteur d'assistant et confirmer Senshinia une fois.
+- Main vérifiée inchangée : `f3597ed4daebb8866c05679fe4790ec7d1055314`.
+
+---
+
 ## Correctif racine 1.10.6 — déclaration VoiceInteractionService (28 décembre 2026)
 
 - Les captures utilisateur confirment que `RoleManager.ROLE_ASSISTANT` sélectionne bien Senshinia dans « Application d'assistant numérique », mais `VoiceInteractionService.isActiveService()` renvoie false au déclenchement du mot.
