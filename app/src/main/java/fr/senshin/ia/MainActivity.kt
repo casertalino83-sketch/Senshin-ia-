@@ -970,10 +970,15 @@ private fun SenshinScreen(context: Context) {
 
         fun extractSpokenCallTarget(candidate: String): String? {
             val normalized = normalizeContactName(candidate)
+            // Keep this list aligned with the explicit call-intent normalization below.
+            // Negative statements are deliberately absent: "je ne peux pas appeler X"
+            // must never become an instruction to place a call.
             val prefixes = listOf(
-                "je veux surtout appeler ", "je veux juste appeler ", "je veux appeler ",
-                "je voudrais appeler ", "je souhaite appeler ",
-                "peux tu appeler ", "pourrais tu appeler ", "appeler ", "appelle "
+                "je veux surtout appeler ", "je veux juste appeler ", "je veux bien appeler ",
+                "je veux appeler ", "je voudrais appeler ", "je souhaite appeler ",
+                "est ce que tu peux appeler ", "tu peux appeler ",
+                "peux tu appeler ", "pourrais tu appeler ",
+                "appeler ", "appelle "
             )
             val prefix = prefixes.firstOrNull { normalized.startsWith(it) } ?: return null
             return normalized.removePrefix(prefix).trim().takeIf { it.isNotBlank() }
@@ -996,18 +1001,37 @@ private fun SenshinScreen(context: Context) {
         val rawCommand = message.lowercase(Locale.FRANCE).replace(Regex("[’]"), "'")
             .replace(Regex("^(?:hey|hé)?\\s*senshin(?:\\s*ia)?[, :]*"), "").trim()
             .trimEnd('.', '!', '?', ',')
-        val command = when {
-            rawCommand.startsWith("je veux surtout appeler ") -> "appelle " + rawCommand.removePrefix("je veux surtout appeler ").trim()
-            rawCommand.startsWith("je veux juste appeler ") -> "appelle " + rawCommand.removePrefix("je veux juste appeler ").trim()
-            rawCommand.startsWith("je veux appeler ") -> "appelle " + rawCommand.removePrefix("je veux appeler ").trim()
-            rawCommand.startsWith("je voudrais appeler ") -> "appelle " + rawCommand.removePrefix("je voudrais appeler ").trim()
-            rawCommand.startsWith("je souhaite appeler ") -> "appelle " + rawCommand.removePrefix("je souhaite appeler ").trim()
-            rawCommand.startsWith("peux tu appeler ") -> "appelle " + rawCommand.removePrefix("peux tu appeler ").trim()
-            rawCommand.startsWith("pourrais tu appeler ") -> "appelle " + rawCommand.removePrefix("pourrais tu appeler ").trim()
-            rawCommand.startsWith("appeler ") -> "appelle " + rawCommand.removePrefix("appeler ").trim()
-            else -> rawCommand
+        val normalizedRawCommand = normalizeContactName(rawCommand)
+        val positiveCallPrefixes = listOf(
+            "je veux surtout appeler ", "je veux juste appeler ", "je veux bien appeler ",
+            "je veux appeler ", "je voudrais appeler ", "je souhaite appeler ",
+            "est ce que tu peux appeler ", "tu peux appeler ",
+            "peux tu appeler ", "pourrais tu appeler ", "appeler "
+        )
+        val positiveCallPrefix = positiveCallPrefixes.firstOrNull {
+            normalizedRawCommand.startsWith(it)
+        }
+        val command = if (positiveCallPrefix != null) {
+            "appelle " + normalizedRawCommand.removePrefix(positiveCallPrefix).trim()
+        } else {
+            rawCommand
         }
         val normalizedQuestion = normalizeContactName(command)
+
+        // Explicit negative statements are not call intents. Do not let a mention of
+        // emergency services inside a sentence such as "je n'aime pas les forces de
+        // l'ordre" or "je ne peux pas appeler un contact" fall through to call routing.
+        val isNegativeCallStatement =
+            Regex("""^(?:je )?(?:ne )?(?:veux|voudrais|souhaite|peux|pourrais|dois) pas appeler(?: |$)""")
+                .containsMatchIn(normalizedRawCommand) ||
+            Regex("""^(?:je n aime pas|j aime pas) (?:appeler|les forces de l ordre)(?: |$)""")
+                .containsMatchIn(normalizedRawCommand)
+        if (isNegativeCallStatement) {
+            status = "Compris. Je ne lance aucun appel. Pour joindre un contact, dis simplement « appelle » suivi de son nom."
+            chat.add(ChatMessage(false, status))
+            speak(status)
+            return
+        }
         // Open the phone's own SoundRecorder through Android's documented action.
         val startRecorder = normalizedQuestion in setOf(
             "enregistre", "commence l enregistrement", "demarre l enregistrement",
@@ -1462,6 +1486,31 @@ private fun SenshinScreen(context: Context) {
             }
             return
         }
+        val requestedContactName = if (command.startsWith("appelle ")) {
+            command.removePrefix("appelle").trim()
+                .replace(Regex("""^(?:moi |mon |ma |mes |le |la |les )"""), "")
+                .replace(Regex("""\s+(?:s'il te plait|s il te plait|stp|svp)$"""), "")
+        } else ""
+        val namedPhoneBookContact = if (command.startsWith("appelle ")) {
+            phoneBookContacts.firstOrNull { contactNameMatches(requestedContactName, it.name) }
+                ?: if (normalizeContactName(requestedContactName) in setOf(
+                    "scene chinoise", "la scene chinoise", "une scene chinoise"
+                )) {
+                    // Context-only recognition correction: "appelle scène chinoise" can
+                    // refer to the saved contact Shenzhen. A real contact must exist, and
+                    // requestCall still requires the user's spoken confirmation.
+                    phoneBookContacts.firstOrNull { normalizeContactName(it.name) == "shenzhen" }
+                } else null
+        } else null
+
+        // Contacts are resolved before service keywords. A saved entry named "Police",
+        // "Gendarmerie", "Police municipale", etc. is still a personal address-book
+        // target; only unmatched explicit service requests reach the emergency dialer.
+        if (namedPhoneBookContact != null) {
+            requestCall(namedPhoneBookContact.phone, namedPhoneBookContact.name)
+            return
+        }
+
         val asksMunicipalPolice = command.startsWith("appelle ") && (
             command.contains("police municipale") || command.contains("police municipal")
         )
@@ -1964,20 +2013,6 @@ private fun SenshinScreen(context: Context) {
             name == "pc" || name.startsWith("pc ") || name.endsWith(" pc") ||
                 name.contains("poste de controle") || name.contains("pc securite")
         }
-        val requestedContactName = command.removePrefix("appelle").trim()
-            .replace(Regex("""^(?:moi |mon |ma |mes |le |la |les )"""), "")
-            .replace(Regex("""\s+(?:s'il te plait|s il te plait|stp|svp)$"""), "")
-        val namedPhoneBookContact = if (command.startsWith("appelle ")) {
-            phoneBookContacts.firstOrNull { contactNameMatches(requestedContactName, it.name) }
-                ?: if (normalizeContactName(requestedContactName) in setOf(
-                    "scene chinoise", "la scene chinoise", "une scene chinoise"
-                )) {
-                    // Context-only recognition correction: "appelle scène chinoise" can
-                    // refer to the saved contact Shenzhen. A real contact must exist, and
-                    // requestCall still requires the user's spoken confirmation.
-                    phoneBookContacts.firstOrNull { normalizeContactName(it.name) == "shenzhen" }
-                } else null
-        } else null
         when {
             command.startsWith("note ") || command == "note" ||
                 command.startsWith("note que ") || command.startsWith("note moi ") ||
@@ -2001,8 +2036,6 @@ private fun SenshinScreen(context: Context) {
                     speak(status)
                 }
             }
-
-            namedPhoneBookContact != null -> requestCall(namedPhoneBookContact.phone, namedPhoneBookContact.name)
 
             command.startsWith("appelle ") && !(
                 command.contains("police") || command.contains("forces de l'ordre") ||
@@ -2235,6 +2268,7 @@ private fun SenshinScreen(context: Context) {
         } else if (phoneContactsAccessGranted && pendingContactCommand.isNotBlank()) {
             val request = pendingContactCommand
             pendingContactCommand = ""
+            android.util.Log.i("SenshinPhone", "Reprise automatique de la commande après autorisation du répertoire.")
             kotlinx.coroutines.delay(150)
             latestProcessMessage(request, true, emptyList(), null)
         }
