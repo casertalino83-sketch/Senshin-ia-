@@ -1,3 +1,17 @@
+## Validation CI 1.10.8 — synchronisation micro et session Assistant visibles (28 décembre 2026)
+
+- Commit source compilé : `ab4858d46df959d47f1a43a0fcc792f69d90c88b`.
+- GitHub Actions #484, run `52203849012` : conclusion `success`; `assembleDebug` et téléversement de l'artefact réussis.
+- Artefact `senshin-ia-preview-debug-apk`, ID `18012313827`, archive `senshinia-1.10.8-preview.zip`, 26 650 984 octets.
+- APK : 54 086 006 octets ; SHA-256 `1beaa74c412ce8fe206d2f51b8ac498bf67a8f2f11e35ce9d8d199ec90fa312e`.
+- Archive ZIP SHA-256 : `6642f67722dad18ccab506555d56ba89fa4b45b14ee50d1d2cc37cf94c793d4e`.
+- Contrôle ZIP/APK : `unzip -t` réussi, aucune erreur d'intégrité.
+- Version 1.10.8 / code 76. Release signée ignorée (secrets privés non configurés).
+- Limite : compilation vérifiée ; la séquence réelle Vosk→SpeechRecognizer, le réveil de l'écran éteint et la surface VoiceInteraction doivent encore être testés sur le POCO X7 Pro/HyperOS. Aucun résultat matériel n'est revendiqué.
+- Main vérifiée inchangée : `f3597ed4daebb8866c05679fe4790ec7d1055314`.
+
+---
+
 ## Senshinia 1.10.8 — transfert micro synchronisé et couche Assistant visible (28 décembre 2026)
 
 - **Passage Vosk → conversation :** ajout d'un indicateur persistant `wake_audio_released`. Le service écrit `false` avant la fermeture du `AudioRecord`, ferme le flux et ses effets audio synchroniquement, puis confirme `true`. `MainActivity.startListening()` attend ce signal (maximum 2,5 s) avant d'ouvrir SpeechRecognizer. Un délai fixe de 400 ms n'est plus utilisé comme seule garantie de libération.
