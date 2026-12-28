@@ -42,10 +42,7 @@ jobs:
           set -euo pipefail
           mkdir -p www
           cp index.html www/index.html
-          unzip -o senshin-ia-appli.zip \
-            manifest.webmanifest sw.js \
-            icon-192.png icon-512.png icon-maskable-512.png \
-            -d www
+          unzip -o senshin-ia-appli.zip manifest.webmanifest sw.js icon-192.png icon-512.png icon-maskable-512.png -d www
 
       - name: Generate Android project
         run: npx cap add android
@@ -60,12 +57,13 @@ jobs:
           from pathlib import Path
           p = Path("android/app/src/main/AndroidManifest.xml")
           s = p.read_text()
-          permission_block = (
-              '    <uses-permission android:name="android.permission.RECORD_AUDIO" />\\n'
-              '    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />\\n'
-          )
+          lines = [
+              '    <uses-permission android:name="android.permission.RECORD_AUDIO" />',
+              '    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />',
+          ]
+          block = "\\n".join(lines) + "\\n"
           if "android.permission.RECORD_AUDIO" not in s:
-              s = s.replace("<application", permission_block + "    <application", 1)
+              s = s.replace("<application", block + "    <application", 1)
           p.write_text(s)
           PY
 
