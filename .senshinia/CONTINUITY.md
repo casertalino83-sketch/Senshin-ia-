@@ -1,3 +1,20 @@
+## SenshinIA 1.10.19 — compilation validée Spotify Premium + Waze (28 décembre 2026)
+
+- **Version compilée :** `1.10.19` / `versionCode 87`, branche `android-native`.
+- **Commit HEAD compilé :** `85d53ff9f5db17335164bd003be0fb6da6fbf102`.
+- **CI GitHub Actions #556 :** run `52231330176`, conclusion `success`. Téléchargement du SDK Spotify App Remote, génération de l'APK et téléversement de l'artefact réussis.
+- **Artefact :** `senshin-ia-preview-debug-apk`, ID `18024770800`, ZIP 26 822 393 octets ; SHA-256 ZIP `83d5ccf7c876c883049481aae28a84dbaf3391856e80212b7c96906bedf0ba81`.
+- **APK extraite :** 54 266 498 octets ; SHA-256 APK `8f0058d376ec2b6f7f19caef3ce6d81d08203e6f7bfa6432f5e231064b6e471b`. `unzip -t` réussi ; fichier reconnu comme paquet Android ; classes DEX et manifeste présents.
+- **Signature preview/debug :** package `fr.senshin.ia.preview`, keystore stable `ci/senshin-preview-debug.keystore`. SHA-1 `9B:DD:9F:E5:4C:97:F8:5D:9C:E6:76:9D:B3:1D:38:14:2A:42:AA:4E`. SHA-256 `DF:05:2C:43:B4:1E:4E:30:C0:03:1B:58:16:68:75:FE:12:97:BA:E9:D9:7B:FB:0C:EC:2D:64:E8:E2:C8:51:78`.
+- **Release signée :** ignorée car les secrets de signature de production ne sont pas configurés. L'APK fournie est la préversion debug stable, installable et mise à jour des autres builds preview.
+- **Spotify :** intégration compilée, mais pas encore reliée au compte personnel. L'utilisateur doit créer une application Spotify Developer, déclarer Redirect URI `senshinia://spotify/callback`, package `fr.senshin.ia.preview`, SHA-1/SHA-256 ci-dessus, puis saisir le Client ID dans Paramètres > Spotify de Senshinia et appuyer sur « Connecter Spotify pour la première fois ». Le compte Premium est confirmé. Les neuf playlists seront nommées/mappées à partir de la synchronisation authentifiée, pas supposées.
+- **Waze :** Waze par défaut sauf Google Maps explicitement nommé ; phrases GPS/itinéraire/navigue/emmène/conduis/va vers, favoris Maison/Travail et alias Avenue 83 intégrés.
+- **Reconnaissance vocale :** non touchée. Aucun TTS « Je t'écoute », aucun bip généré et aucun son d'alerte de ronde modifié.
+- **Validation téléphone restante :** installer sur POCO X7 Pro, configurer Spotify, synchroniser puis tester « cherche une playlist Calme jack hanma », « lance ma playlist Calme jack hanma », Maison/Travail, Avenue 83 et Google Maps explicitement. Aucun test matériel n'est revendiqué à ce stade.
+- **Fichier de reprise canonique :** `SENSHINIA_START_HERE.md`. Pour reprendre dans un nouveau chat, demander : « Reprends SenshinIA depuis SENSHINIA_START_HERE.md, branche android-native. Lis la section 1.10.19 et vérifie le dernier build. Ne modifie jamais main et ne touche pas à la reconnaissance vocale. »
+
+---
+
 ## SenshinIA 1.10.19 — intégration Spotify Premium et Waze (28 décembre 2026)
 
 - **Source de vérité :** dépôt `casertalino83-sketch/Senshin-ia-`, branche `android-native` uniquement. Ne jamais modifier `main`. Lire ce fichier avant toute intervention ; consigner les décisions, commits, versions, builds et tests ici.
