@@ -7,7 +7,11 @@
 - **Retour GPS :** la réponse passe par `speakMusicReply` et le mécanisme existant `finishAfterWakeCommand`. Après la réponse vocale, SenshinIA ferme son activité et rend la main à l'application précédente (Waze lorsqu'il était utilisé). Les commandes suivantes/précédentes gardent le contrôle par sessions média Android.
 - **Limite :** aucune fenêtre flottante/Picture-in-Picture n'est ajoutée dans cette version ; SenshinIA peut recouvrir brièvement Waze pendant l'écoute. L'écran d'autorisation initial Spotify App Remote peut apparaître tant que le consentement n'a pas été donné.
 - **Préservation :** le pont Spotify App Remote 1.10.22, la bibliothèque privée, OAuth PKCE, cache chiffré, réveil, reconnaissance et alertes de ronde sont conservés.
-- **Validation :** CI en attente de déclenchement ; les commandes audio et le retour Waze doivent ensuite être testés sur POCO X7 Pro/HyperOS. La CI seule ne valide pas le comportement matériel.
+- **Validation CI :** GitHub Actions #588 (run ID `52243726774`), commit source `232bf30a6bee455f29d9e6fe6f872482dc6616bc`, conclusion **success** ; compilation `assembleDebug` et téléversement de l'artefact réussis.
+- **Artefact Preview :** ID `18030040637`, ZIP 26 831 005 octets ; SHA-256 ZIP `8965e1d50def5cbc9dd250901d7c8ee6bf7d737a8a9c045e079f7fdba9fd1601`.
+- **APK :** 54 266 502 octets ; SHA-256 `908f7bbb5f9d81d716a08a58a8c4a24677b751fd858d3c46427e4aba676b0156`. Archive et APK validées par `unzip -t`, sans erreur ; fichier reconnu comme APK Android.
+- **Release signée :** ignorée car les secrets privés de signature de production ne sont pas configurés.
+- **Validation matérielle restante :** tester les commandes audio et le retour Waze sur POCO X7 Pro/HyperOS ; la CI ne valide pas le comportement sur téléphone.
 - **Release signée :** non produite faute de secrets privés de signature ; cette livraison vise l'APK Preview/debug.
 
 ---

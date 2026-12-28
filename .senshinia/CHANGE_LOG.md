@@ -5,7 +5,10 @@
 - Réglage limité à `AudioManager.STREAM_MUSIC`, indicateur natif Android ; les volumes appel/sonnerie/notifications restent séparés.
 - La réponse est traitée comme commande média ponctuelle via `speakMusicReply` pour laisser `finishAfterWakeCommand` restaurer l'application précédente (Waze typiquement).
 - Les commandes next/previous gardent le MediaSessionManager existant ; aucune navigation vers l'application Spotify n'est demandée quand une session Spotify active existe.
-- Version source 1.10.23 / versionCode 91. Compilation CI et APK à vérifier ; essais physiques requis sur POCO X7 Pro/HyperOS. La vraie fenêtre flottante/PiP n'est pas incluse dans cette version.
+- Version source 1.10.23 / versionCode 91. Build GitHub Actions #588 (run `52243726774`) **success** sur le commit `232bf30a6bee455f29d9e6fe6f872482dc6616bc` ; compilation `assembleDebug` et upload artifact réussis.
+- Artefact Preview ID `18030040637`, ZIP 26 831 005 octets, SHA-256 `8965e1d50def5cbc9dd250901d7c8ee6bf7d737a8a9c045e079f7fdba9fd1601`.
+- APK extraite 54 266 502 octets, SHA-256 `908f7bbb5f9d81d716a08a58a8c4a24677b751fd858d3c46427e4aba676b0156` ; ZIP et APK passent `unzip -t`. Release signée ignorée faute de secrets privés.
+- Essais POCO X7 Pro/HyperOS encore nécessaires. La vraie fenêtre flottante/PiP n'est pas incluse dans cette version.
 
 ---
 

@@ -3,6 +3,8 @@
 - [x] Reconnaître la hausse et la baisse du volume musical en trois intensités avec plusieurs formulations naturelles.
 - [x] Modifier uniquement le flux `STREAM_MUSIC` et afficher l'indicateur natif Android.
 - [x] Faire suivre la réponse média par le retour automatique à l'application précédente après TTS, via le mécanisme de réveil à usage unique déjà présent.
+- **Build validé :** GitHub Actions #588 / run `52243726774`, conclusion **success**, commit source `232bf30a6bee455f29d9e6fe6f872482dc6616bc`.
+- **APK Preview :** artifact ID `18030040637`, ZIP SHA-256 `8965e1d50def5cbc9dd250901d7c8ee6bf7d737a8a9c045e079f7fdba9fd1601`, APK SHA-256 `908f7bbb5f9d81d716a08a58a8c4a24677b751fd858d3c46427e4aba676b0156`. Les archives passent `unzip -t`.
 - [ ] Tester sur POCO X7 Pro/HyperOS : niveau léger/moyen/fort à la hausse et à la baisse, bornes minimum/maximum, volume sur haut-parleur et Bluetooth.
 - [ ] Tester depuis Waze : réveil Senshin, commande volume, « morceau suivant », lancement d'une playlist, puis retour effectif à Waze sans manipulation.
 - [ ] Continuer séparément l'étude d'une vraie fenêtre flottante/Picture-in-Picture ; elle n'est pas livrée dans 1.10.23. Le premier consentement Spotify App Remote peut afficher l'écran Spotify si l'autorisation n'a pas encore été donnée.

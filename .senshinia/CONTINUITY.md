@@ -6,7 +6,10 @@
 - Le retour à l'application précédente après TTS est déjà géré par `speakMusicReply` / `finishAfterWakeCommand`. Vérifier Waze en conditions réelles ; la version n'ajoute pas encore de fenêtre flottante/PiP. L'activité SenshinIA peut recouvrir Waze durant la commande.
 - Les contrôles piste suivante/précédente continuent à utiliser les sessions média Android. Ne pas remplacer le correctif Spotify App Remote 1.10.22 ; si l'écran de consentement Spotify n'a pas encore été accepté, l'autorisation peut s'afficher.
 - Préserver intégralement le wake word, la reconnaissance vocale, les sons d'alerte, OAuth PKCE, cache chiffré et bibliothèque Spotify.
-- État au commit source : code et documentation préparés ; CI et APK à vérifier ; tests matériels POCO X7 Pro/HyperOS requis ensuite.
+- **Build vérifié :** GitHub Actions #588 / run `52243726774`, commit source `232bf30a6bee455f29d9e6fe6f872482dc6616bc`, conclusion **success** ; `assembleDebug` et upload artifact terminés.
+- **Artefact :** ID `18030040637`, ZIP 26 831 005 octets, SHA-256 `8965e1d50def5cbc9dd250901d7c8ee6bf7d737a8a9c045e079f7fdba9fd1601`.
+- **APK Preview :** 54 266 502 octets, SHA-256 `908f7bbb5f9d81d716a08a58a8c4a24677b751fd858d3c46427e4aba676b0156`; ZIP et APK passent `unzip -t`, fichier reconnu comme APK Android.
+- **À faire sur POCO X7 Pro/HyperOS :** essai réel du volume léger/moyen/fort dans les deux sens, commandes piste, lancement playlist et retour à Waze. Ne pas déclarer ces essais matériels validés avant leur exécution.
 
 ---
 
