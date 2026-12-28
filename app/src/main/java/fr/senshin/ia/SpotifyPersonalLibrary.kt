@@ -141,14 +141,9 @@ object SpotifyPersonalLibrary {
                 .put("refresh_token", refreshToken)
                 .put("expires_at", System.currentTimeMillis() + tokenResponse.optLong("expires_in", 3600L) * 1000L)
             SecureStore.write(context, TOKEN_KEY, bundle.toString())
-            val playlists = fetchAllPlaylists(context, accessToken)
-            SecureStore.write(context, CACHE_KEY, playlists.toString())
-            context.getSharedPreferences("senshin_spotify_state", Context.MODE_PRIVATE).edit()
-                .putLong("last_sync_at", System.currentTimeMillis())
-                .putInt("playlist_count", playlists.length())
-                .putString("last_status", "Spotify connecté : ${playlists.length()} playlists personnelles synchronisées.")
-                .apply()
-            "Spotify connecté. ${playlists.length()} playlists personnelles synchronisées."
+            syncPlaylistCache(context, accessToken)
+            val count = cachedPlaylistCount(context)
+            "Spotify connecté. $count playlists personnelles synchronisées."
         } catch (error: Exception) {
             android.util.Log.e("SenshinSpotify", "Connexion ou synchronisation Spotify impossible.", error)
             context.getSharedPreferences("senshin_spotify_state", Context.MODE_PRIVATE).edit()
@@ -166,16 +161,74 @@ object SpotifyPersonalLibrary {
         context.getSharedPreferences("senshin_spotify_state", Context.MODE_PRIVATE)
             .getString("last_status", "Bibliothèque Spotify non synchronisée.").orEmpty()
 
+    /** Synchronise the authenticated user's own playlists, refreshing the OAuth token if needed. */
+    fun syncLibrary(context: Context, clientId: String): String {
+        return try {
+            val accessToken = validAccessToken(context, clientId)
+            syncPlaylistCache(context, accessToken)
+            val count = cachedPlaylistCount(context)
+            "Spotify synchronisé : $count playlists personnelles disponibles."
+        } catch (error: Exception) {
+            android.util.Log.e("SenshinSpotify", "Synchronisation manuelle impossible.", error)
+            "Synchronisation Spotify impossible : ${error.message ?: "reconnecte ton compte depuis Paramètres"}."
+        }
+    }
+
+    private fun validAccessToken(context: Context, clientId: String): String {
+        val raw = SecureStore.read(context, TOKEN_KEY)
+            ?: throw IllegalStateException("Connecte d'abord ton compte Spotify dans Paramètres.")
+        val bundle = JSONObject(raw)
+        val accessToken = bundle.optString("access_token")
+        val refreshToken = bundle.optString("refresh_token")
+        val expiresAt = bundle.optLong("expires_at", 0L)
+        if (accessToken.isBlank() || refreshToken.isBlank()) {
+            throw IllegalStateException("La session Spotify est incomplète. Reconnecte ton compte.")
+        }
+        if (expiresAt > System.currentTimeMillis() + 60_000L) return accessToken
+
+        val refreshed = postForm(
+            "https://accounts.spotify.com/api/token",
+            mapOf(
+                "client_id" to clientId,
+                "grant_type" to "refresh_token",
+                "refresh_token" to refreshToken
+            )
+        )
+        val newAccessToken = refreshed.optString("access_token")
+        if (newAccessToken.isBlank()) throw IllegalStateException("Spotify n'a pas renouvelé la session.")
+        bundle.put("access_token", newAccessToken)
+            .put("expires_at", System.currentTimeMillis() + refreshed.optLong("expires_in", 3600L) * 1000L)
+        refreshed.optString("refresh_token").takeIf { it.isNotBlank() }?.let {
+            bundle.put("refresh_token", it)
+        }
+        SecureStore.write(context, TOKEN_KEY, bundle.toString())
+        return newAccessToken
+    }
+
+    private fun syncPlaylistCache(context: Context, accessToken: String) {
+        val playlists = fetchAllPlaylists(accessToken)
+        SecureStore.write(context, CACHE_KEY, playlists.toString())
+        context.getSharedPreferences("senshin_spotify_state", Context.MODE_PRIVATE).edit()
+            .putLong("last_sync_at", System.currentTimeMillis())
+            .putInt("playlist_count", playlists.length())
+            .putString("last_status", "Spotify synchronisé : ${playlists.length()} playlists personnelles.")
+            .apply()
+    }
+
     fun parseVoiceRequest(raw: String): SpotifyVoiceRequest? {
         val command = normalize(raw)
         val prefixes = listOf(
-            "cherche une playlist ", "cherche ma playlist ", "recherche une playlist ",
-            "recherche ma playlist ", "trouve une playlist ", "trouve ma playlist "
+            "cherche une playlist ", "cherche ma playlist ", "cherche playlist ",
+            "recherche une playlist ", "recherche ma playlist ", "recherche playlist ",
+            "trouve une playlist ", "trouve ma playlist ", "trouve playlist "
         )
         val searchPrefix = prefixes.firstOrNull { command.startsWith(it) }
         if (searchPrefix != null) {
             val query = command.removePrefix(searchPrefix).trim()
-            return query.takeIf { it.isNotBlank() }?.let { SpotifyVoiceRequest(it, true) }
+            return SpotifyVoiceRequest(query, true)
+        }
+        if (command in setOf("cherche une playlist", "cherche ma playlist", "recherche une playlist", "trouve une playlist")) {
+            return SpotifyVoiceRequest("", true)
         }
 
         val launchPrefixes = listOf(
@@ -212,6 +265,9 @@ object SpotifyPersonalLibrary {
         semanticMappings.firstOrNull { command == it.first }?.let {
             return SpotifyVoiceRequest(it.second, false)
         }
+        if (command in setOf("lance ma playlist", "mets ma playlist", "joue ma playlist", "écoute ma playlist")) {
+            return SpotifyVoiceRequest("", false)
+        }
         return null
     }
 
@@ -240,9 +296,19 @@ object SpotifyPersonalLibrary {
     ) {
         Thread {
             val message = runCatching {
+                val state = context.getSharedPreferences("senshin_spotify_state", Context.MODE_PRIVATE)
+                val stale = System.currentTimeMillis() - state.getLong("last_sync_at", 0L) > 6L * 60L * 60L * 1000L
+                if (cachedPlaylistCount(context) == 0 || stale) {
+                    syncLibrary(context, clientId)
+                }
                 val matches = findMatches(context, request.query, 3)
                 when {
-                    matches.isEmpty() -> "Je n'ai pas encore ta bibliothèque Spotify. Synchronise-la dans Paramètres, section Spotify."
+                    request.query == "__favorite__" ->
+                        "Aucune playlist préférée n'est définie. Dis le nom d'une de tes playlists."
+                    request.query.isBlank() ->
+                        if (request.searchOnly) "Quel nom de playlist dois-je chercher dans ta bibliothèque ?"
+                        else "Quelle playlist de ta bibliothèque veux-tu lancer ?"
+                    matches.isEmpty() -> "Je n'ai pas encore ta bibliothèque Spotify. Connecte ton compte dans Paramètres."
                     request.searchOnly -> {
                         val useful = matches.filter { it.score >= 0.42 }
                         if (useful.isEmpty()) "Je ne trouve pas de playlist personnelle correspondant à « ${request.query} »."
@@ -258,8 +324,6 @@ object SpotifyPersonalLibrary {
                             ". Précise le titre pour éviter une erreur."
                     clientId.isBlank() ->
                         "Le Client ID Spotify manque. Renseigne-le dans Paramètres, section Spotify, puis relance la commande."
-                    request.query == "__favorite__" ->
-                        "Aucune playlist préférée n'est définie. Dis le nom d'une de tes playlists."
                     else -> ""
                 }
             }.getOrElse { "Erreur de recherche dans ta bibliothèque Spotify : ${it.message ?: "erreur inconnue"}." }
@@ -282,12 +346,14 @@ object SpotifyPersonalLibrary {
         }.start()
     }
 
-    private fun fetchAllPlaylists(context: Context, initialToken: String): JSONArray {
+    private fun fetchAllPlaylists(accessToken: String): JSONArray {
         var offset = 0
         val output = JSONArray()
-        var token = initialToken
         while (offset <= 100_000) {
-            val page = getJson("$API_PLAYLISTS?limit=50&offset=$offset", token)
+            // Build pagination from /me/playlists + offset rather than following
+            // page.next blindly; Spotify's February 2026 changelog removed the
+            // legacy /users/{id}/playlists endpoint that some next links referenced.
+            val page = getJson("$API_PLAYLISTS?limit=50&offset=$offset", accessToken)
             val items = page.optJSONArray("items") ?: JSONArray()
             for (index in 0 until items.length()) {
                 val item = items.optJSONObject(index) ?: continue
