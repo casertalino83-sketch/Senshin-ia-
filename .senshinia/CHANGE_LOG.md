@@ -1,3 +1,16 @@
+## SenshinIA 1.10.20 — APK générée et vérifiée après correctif Spotify (28 décembre 2026)
+
+- **Version :** 1.10.20 / `versionCode 88`.
+- **Commit compilé :** `3de824e7ad526530241b016cc77ee427eb877fbf`, branche `android-native`.
+- **GitHub Actions #567 :** run `52233782772`, résultat `success`; SDK Spotify téléchargé, `assembleDebug` passé et artefact publié.
+- **Artefact :** ID `18025541870`, `senshin-ia-preview-debug-apk`, SHA-256 ZIP `272f80bed9d7f696f0d105f8789d53c1c3a72be13683b31995d66fcc5f98bf9e`.
+- **APK extraite localement :** `SenshinIA-1.10.20-preview.apk`, 54 266 502 octets, paquet Android vérifié ; SHA-256 `c7bc09c001eb032fbe3d2cf1eaf4b96393725a9fc1f4af352bc1dfccb9a52461`. ZIP passé avec `unzip -t`.
+- **Correctif crash Spotify :** `SpotifyRemotePlayback.playPlaylist` transfère toute connexion SDK App Remote vers le Looper principal si elle est appelée depuis un thread de fond. Cela corrige `Can't create handler inside thread Thread-5`.
+- **À tester :** installer la préversion 1.10.20 par-dessus 1.10.19 sans désinstaller, puis réessayer la playlist. Vérifier également l'enregistrement du SHA-1 exact dans Spotify Developer si App Remote refuse la connexion.
+- **Reconnaissance vocale et sons :** inchangés.
+
+---
+
 ## SenshinIA 1.10.20 — correctif crash Spotify Android main thread (28 décembre 2026)
 
 - **Crash signalé sur POCO X7 Pro / Android API 37** : `Can't create handler inside thread Thread-5 that has not called Looper.prepare()`, dans `SpotifyAppRemote.connect` via `SpotifyRemotePlayback.playPlaylist`, appelée depuis le worker `SpotifyPersonalLibrary.searchAndPlay`.
