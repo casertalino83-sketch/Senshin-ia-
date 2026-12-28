@@ -1,3 +1,19 @@
+## SenshinIA 1.10.21 — APK compilée et vérifiée (28 décembre 2026)
+
+- **Version :** 1.10.21 / `versionCode 89`.
+- **Commit compilé :** `6a72f48475a1515ca955f05a8f4d2289e8fc192c`, branche `android-native`.
+- **GitHub Actions #579 :** run `52234730263`, job terminé avec succès ; SDK Spotify téléchargé, `assembleDebug` réussi, artefact publié.
+- **Artefact :** ID `18026071576`, ZIP `senshin-ia-preview-debug-apk`, 26 825 172 octets ; SHA-256 ZIP `e9ab9fbc6bcf3516b176f904e66cec940b84ae4dad4729a0295d80f25f986018`.
+- **APK extraite :** `SenshinIA-1.10.21-preview.apk`, 54 266 494 octets ; SHA-256 `aa37c0d13ba22a3e76c4ad6fe04e33f333c81f934f5ab92c99522cc860f7f123`. `unzip -t` de l'archive réussi ; le fichier extrait est reconnu comme APK Android.
+- **Correctifs Spotify :** vérification du thread principal conservée ; timeout de 25 secondes, retour d'erreur d'autorisation/connexion, vérification que Spotify est installé, callback unique, affichage de l'échec de synchronisation au lieu de rester sur le message de recherche.
+- **Alias playlist :** variantes « Calme Jack Anma », « Jack Han Ma », « Jack Anma » normalisées vers « Calme jack hanma ».
+- **Limite :** aucune validation réelle de la lecture sur le POCO n'a été effectuée dans cette session. Si l'APK affiche un problème précis, récupérer le texte complet avant nouvelle correction.
+- **Reconnaissance vocale / réveil / sons :** non modifiés. Le son d'alerte de ronde est inchangé.
+- **Installation :** APK preview 1.10.21, même package `fr.senshin.ia.preview` et clé preview stable ; installation par-dessus 1.10.20 prévue sans désinstallation.
+- **Source de vérité :** dépôt `casertalino83-sketch/Senshin-ia-`, branche `android-native` uniquement ; ne jamais modifier `main`.
+
+---
+
 ## SenshinIA 1.10.21 — diagnostic et fiabilisation lancement Spotify (28 décembre 2026)
 
 - **Symptôme utilisateur :** la commande « lance ma playlist Calme Jack Anma » est reconnue et l'état reste « Je retrouve ta playlist dans ta bibliothèque Spotify », mais Spotify ne s'ouvre pas et aucune lecture ne démarre.
