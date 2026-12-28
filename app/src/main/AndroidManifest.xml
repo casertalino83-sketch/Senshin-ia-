@@ -49,6 +49,18 @@
         android:roundIcon="@mipmap/ic_launcher"
         android:label="${appLabel}"
         android:theme="@android:style/Theme.Material.Light.NoActionBar">
+        <activity
+            android:name=".SpotifyAuthCallbackActivity"
+            android:exported="true"
+            android:launchMode="singleTask"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar">
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="senshinia" android:host="spotify" android:path="/callback" />
+            </intent-filter>
+        </activity>
         <activity android:name=".MainActivity" android:exported="true" android:launchMode="singleTop" android:showWhenLocked="true" android:turnScreenOn="true">
             <intent-filter>
                 <action android:name="android.intent.action.ASSIST" />
