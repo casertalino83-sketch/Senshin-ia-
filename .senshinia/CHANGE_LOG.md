@@ -1,3 +1,15 @@
+## Validation CI 1.10.19 — APK Spotify/Waze compilée (28 décembre 2026)
+
+- Commit HEAD compilé : `85d53ff9f5db17335164bd003be0fb6da6fbf102`.
+- GitHub Actions #556, run `52231330176` : conclusion `success`. SDK App Remote téléchargé ; `assembleDebug` et téléversement APK réussis.
+- Artefact `senshin-ia-preview-debug-apk`, ID `18024770800`, ZIP 26 822 393 octets ; SHA-256 ZIP `83d5ccf7c876c883049481aae28a84dbaf3391856e80212b7c96906bedf0ba81`.
+- APK extraite : 54 266 498 octets ; SHA-256 `8f0058d376ec2b6f7f19caef3ce6d81d08203e6f7bfa6432f5e231064b6e471b`. Archive intégralement vérifiée ; paquet Android reconnu.
+- Package preview `fr.senshin.ia.preview`; SHA-1 `9B:DD:9F:E5:4C:97:F8:5D:9C:E6:76:9D:B3:1D:38:14:2A:42:AA:4E`; SHA-256 `DF:05:2C:43:B4:1E:4E:30:C0:03:1B:58:16:68:75:FE:12:97:BA:E9:D9:7B:FB:0C:EC:2D:64:E8:E2:C8:51:78`.
+- Spotify reste à autoriser avec le Client ID et l'URI `senshinia://spotify/callback`. Les secrets de release sont absents ; release signée de production ignorée.
+- Reconnaissance vocale et sons inchangés.
+
+---
+
 ## Senshinia 1.10.19 — intégration Spotify Premium et routage Waze (28 décembre 2026)
 
 - Ajout de Spotify App Remote SDK officiel 0.8.0 au build CI ; démarrage direct d'une playlist par URI.
