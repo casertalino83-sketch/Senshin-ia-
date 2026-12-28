@@ -71,7 +71,7 @@ class WakeWordService : Service() {
         }
 
         fun pause(context: Context) {
-            context.getSharedPreferences("senshin_local_data", MODE_PRIVATE).edit()
+            context.getSharedPreferences("senshin_local_data", Context.MODE_PRIVATE).edit()
                 .putBoolean(PREF_WAKE_AUDIO_RELEASED, false)
                 .commit()
             dispatchForegroundCommand(
