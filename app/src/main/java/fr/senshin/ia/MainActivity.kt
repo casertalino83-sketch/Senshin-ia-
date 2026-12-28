@@ -2549,12 +2549,12 @@ private fun SenshinScreen(context: Context) {
                     val audioPrefs = context.getSharedPreferences("senshin_local_data", Context.MODE_PRIVATE)
                     val deadline = android.os.SystemClock.elapsedRealtime() + 2_500L
                     while (
-                        !audioPrefs.getBoolean(PREF_WAKE_AUDIO_RELEASED, false) &&
+                        !audioPrefs.getBoolean(MainActivity.PREF_WAKE_AUDIO_RELEASED, false) &&
                         android.os.SystemClock.elapsedRealtime() < deadline
                     ) {
                         kotlinx.coroutines.delay(40L)
                     }
-                    val released = audioPrefs.getBoolean(PREF_WAKE_AUDIO_RELEASED, false)
+                    val released = audioPrefs.getBoolean(MainActivity.PREF_WAKE_AUDIO_RELEASED, false)
                     if (!released) {
                         android.util.Log.w(
                             "SenshinSpeech",
