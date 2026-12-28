@@ -304,18 +304,20 @@ details.more summary{cursor:pointer;color:var(--muted);font-size:13px;padding:8p
   function answerCallConfirmation(input){
     if(!pendingCall)return false;
     var a=norm(input).replace(/\b(senshin ia|senshin|senchin ia|senchinia|senchin|sanchin|sensin|sen chin)\b/g,' ').replace(/\s+/g,' ').trim();
-    var yes=/^(oui|ouais|ok|okay|d accord|je confirme|confirme|vas y|c est bon|bien sur)$/.test(a);
-    var no=/^(non|nan|no|annule|annuler|je refuse|stop|laisse tomber)$/.test(a);
+    var no=/^(non|nan|no|annule|annuler|je refuse|stop|laisse tomber)(\b|$)/.test(a);
+    var yes=/^(oui|ouais|ouep|yep|ok|okay|d accord|je confirme|confirme|vas y|c est bon|bien sur)(\b|$)/.test(a);
+    if(!yes&&!no){
+      $('#heard').textContent='« '+input+' »';
+      return true;
+    }
     var target=pendingCall;
     clearCallConfirmation();
     stopRec();
     if(yes){
       reply('D’accord. J’ouvre le composeur pour '+target.label+' au '+target.number.split('').join(' ')+'.');
       autoDial(target.number);
-    }else if(no){
-      reply('D’accord, appel annulé.');
     }else{
-      reply('Je n’ai pas compris ta réponse. L’appel n’a pas été lancé.');
+      reply('D’accord, appel annulé.');
     }
     return true;
   }
@@ -325,7 +327,7 @@ details.more summary{cursor:pointer;color:var(--muted);font-size:13px;padding:8p
   function askCallConfirmation(label,number){
     clearCallConfirmation();
     pendingCall={label:label,number:number};
-    var prompt='Je t’écoute. Dis oui pour appeler '+label+' au '+number.split('').join(' ')+', ou non pour annuler.';
+    var prompt='Tu confirmes l’appel vers '+label+' au '+number.split('').join(' ')+' ? Réponds simplement oui ou non.';
     reply(prompt,[],null,function(){
       if(!pendingCall)return;
       if(!SR){
@@ -341,7 +343,7 @@ details.more summary{cursor:pointer;color:var(--muted);font-size:13px;padding:8p
         clearCallConfirmation();
         stopRec();
         reply('Je n’ai pas entendu ta réponse. L’appel n’a pas été lancé.');
-      },10000);
+      },20000);
     });
   }
 
@@ -456,8 +458,9 @@ details.more summary{cursor:pointer;color:var(--muted);font-size:13px;padding:8p
   function releaseWake(){try{if(wl)wl.release()}catch(e){}wl=null}
   document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'&&mode==='always')keepAwake()});
   function handle(t){
-    if(!t||Date.now()<SPK)return;
+    if(!t)return;
     if(pendingCall){answerCallConfirmation(t);return}
+    if(Date.now()<SPK)return
     if(mode==='once'){run(t);return}
     var m=WAKE.exec(t);
     if(m){
@@ -491,7 +494,10 @@ details.more summary{cursor:pointer;color:var(--muted);font-size:13px;padding:8p
     r.onend=function(){
       if(rec!==r)return;
       if(mode==='always'){setTimeout(function(){if(rec===r&&mode==='always'){try{r.start()}catch(x){}}},300)}
-      else{mode='off';rec=null;setListening(false)}
+      else if(pendingCall){
+        mode='off';rec=null;setListening(false);setAlways();
+        setTimeout(function(){if(pendingCall&&mode==='off')startRec('once')},350);
+      }else{mode='off';rec=null;setListening(false)}
     };
     if(m==='always')keepAwake();
     try{r.start()}catch(e){hint('Le micro ne démarre pas. Réessaie.')}
