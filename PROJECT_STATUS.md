@@ -1,3 +1,17 @@
+## Validation CI 1.10.7 — APK preview compilée et vérifiée (28 décembre 2026)
+
+- Commit source compilé : `c483eb47c7f3688c4c58122f9b41f8cac6ebb2c0`.
+- GitHub Actions #479, run `52202125065` : conclusion `success`; `assembleDebug` et téléversement de l'artefact réussis.
+- Artefact `senshin-ia-preview-debug-apk`, ID `18013720333`, archive `senshinia-1.10.7-preview.zip`, 26 647 850 octets.
+- APK : 54 086 006 octets ; SHA-256 `dae5ad9d4c62083644bc610303e362a4e2c5a64d8dff8dfea86c478917663d27`.
+- Archive ZIP SHA-256 : `7312cba5e2cd7c7738351a8dc57d852605a259d409b50510736be1fd1d0057c1`.
+- Contrôle APK : `unzip -t` réussi, aucune erreur d'intégrité.
+- Version 1.10.7 / code 75. Release signée ignorée (secrets privés non configurés).
+- Limite : compilation vérifiée ; réveil réel depuis écran noir, interaction écran verrouillé et qualité de reconnaissance conversationnelle restent à confirmer sur le POCO X7 Pro/HyperOS. Le SpeechRecognizer Android reste un moteur par segments ; l'application relance maintenant la capture après les erreurs de silence.
+- Main vérifiée inchangée : `f3597ed4daebb8866c05679fe4790ec7d1055314`.
+
+---
+
 ## Senshinia 1.10.7 — réveil écran éteint et écoute conversationnelle plus persistante (28 décembre 2026)
 
 - **Réveil écran noir :** déclaration `android:showWhenLocked="true"` et `android:turnScreenOn="true"` directement sur `MainActivity`, afin qu'Android connaisse ces propriétés avant le premier `onCreate`. Les appels runtime `setShowWhenLocked` / `setTurnScreenOn` restent en complément. Le téléphone doit pouvoir allumer l'écran et afficher Senshinia au-dessus du verrou sans déverrouiller ni contourner son code.
