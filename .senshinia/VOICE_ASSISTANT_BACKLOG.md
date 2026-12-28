@@ -1,3 +1,13 @@
+## Correctif demandé — lancement playlist Spotify par App Remote (28 décembre 2026)
+
+- Retour utilisateur sur SenshinIA 1.10.21 : synchronisation OK (27 playlists), lecture toujours bloquée au timeout App Remote de 25 secondes.
+- Cause trouvée : perte du contexte Activity au profit de `applicationContext` au moment de `SpotifyAppRemote.connect`, ce qui peut faire échouer le lancement de l'écran d'autorisation interne sur Android récent.
+- Correctif 1.10.22 : conserver l'Activity réelle, exiger son état RESUMED avant l'appel SDK, appeler App Remote depuis le Looper principal et garder `showAuthView(true)` pour le consentement `app-remote-control`.
+- Test physique obligatoire restant : lancer « Calme, lance ma playlist » sur POCO X7 Pro ; observer qu'un écran d'autorisation Spotify apparaît si nécessaire, puis que la lecture démarre. Ne pas déclarer la lecture validée sur la seule compilation.
+- Reconnaissance vocale, mot de réveil et sons hors périmètre, inchangés.
+
+---
+
 ## Validation CI 1.10.14 — APK preview compilée et vérifiée (28 décembre 2026)
 
 - Commit source : `10df6d6cfa6cbbcba59c4d8fb0136b3ea0b3e24a`.

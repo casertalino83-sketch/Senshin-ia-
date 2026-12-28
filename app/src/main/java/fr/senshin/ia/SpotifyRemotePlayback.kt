@@ -1,21 +1,28 @@
+// PROJECT CONTINUITY — before modifying this file, read SENSHINIA_START_HERE.md.
+// Record each change/test in .senshinia/CHANGE_LOG.md and update PROJECT_STATUS.md
+// plus .senshinia/CONTINUITY.md. This bridge must receive a foreground Activity.
 package fr.senshin.ia
 
+import android.app.Activity
 import android.content.Context
+import android.content.ContextWrapper
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
+import androidx.lifecycle.Lifecycle
 import com.spotify.android.appremote.api.ConnectionParams
 import com.spotify.android.appremote.api.Connector
 import com.spotify.android.appremote.api.SpotifyAppRemote
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Spotify's official App Remote bridge.
+ * Spotify App Remote bridge for explicit, foreground voice requests.
  *
- * SpotifyAppRemote.connect creates Android Handlers internally and must be called
- * from the main Looper. The whole connection path is marshalled to the UI thread.
- * A bounded timeout and a single-delivery guard prevent a voice request from
- * remaining forever in the "Je retrouve ta playlist" state.
+ * Spotify's built-in authorization view can be blocked by Android when the
+ * Spotify client attempts to start it from the background. Keep the real
+ * foreground Activity all the way to SpotifyAppRemote.connect(); never replace
+ * it with applicationContext. Search itself may run on a worker, so this class
+ * switches back to the main Looper before touching the SDK.
  */
 object SpotifyRemotePlayback {
     private const val TAG = "SenshinSpotifyRemote"
@@ -27,10 +34,25 @@ object SpotifyRemotePlayback {
         playlistUri: String,
         callback: (Boolean, String) -> Unit
     ) {
+        val activity = context.findActivity()
+        if (activity == null) {
+            deliverOnMain(callback, false,
+                "Je ne peux pas ouvrir l'autorisation Spotify depuis ce contexte. Ouvre SenshinIA puis redis ta commande.")
+            return
+        }
+
         if (Looper.myLooper() != Looper.getMainLooper()) {
             Handler(Looper.getMainLooper()).post {
-                playPlaylist(context.applicationContext, clientId, playlistUri, callback)
+                playPlaylist(activity, clientId, playlistUri, callback)
             }
+            return
+        }
+
+        if (activity.isFinishing || activity.isDestroyed ||
+            !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+        ) {
+            callback(false,
+                "SenshinIA doit être affichée au premier plan pour autoriser Spotify. Rouvre SenshinIA puis redis ta commande.")
             return
         }
 
@@ -40,10 +62,12 @@ object SpotifyRemotePlayback {
             return
         }
 
-        if (context.packageManager.getLaunchIntentForPackage("com.spotify.music") == null) {
+        if (activity.packageManager.getLaunchIntentForPackage("com.spotify.music") == null) {
             callback(false, "Spotify n'est pas installé sur ce téléphone. Installe Spotify puis réessaie.")
             return
         }
+
+        Log.i(TAG, "Connexion App Remote depuis ${activity.javaClass.simpleName}; état=${activity.lifecycle.currentState}; application=${activity.packageName}")
 
         val mainHandler = Handler(Looper.getMainLooper())
         val delivered = AtomicBoolean(false)
@@ -53,7 +77,11 @@ object SpotifyRemotePlayback {
         fun finish(success: Boolean, message: String) {
             if (!delivered.compareAndSet(false, true)) return
             timeout?.let(mainHandler::removeCallbacks)
-            connectedRemote?.let { SpotifyAppRemote.disconnect(it) }
+            connectedRemote?.let {
+                runCatching { SpotifyAppRemote.disconnect(it) }
+                    .onFailure { error -> Log.w(TAG, "Déconnexion App Remote impossible.", error) }
+            }
+            Log.i(TAG, "Résultat App Remote: success=$success; message=$message")
             callback(success, message)
         }
 
@@ -61,7 +89,7 @@ object SpotifyRemotePlayback {
             Log.e(TAG, "Timeout pendant la connexion/la commande Spotify.")
             finish(
                 false,
-                "Spotify n'a pas répondu après 25 secondes. Vérifie que l'application Spotify est ouverte, que ton compte est connecté et que SenshinIA est autorisée dans Spotify Developer."
+                "La connexion Spotify App Remote n'a pas répondu après 25 secondes. Ouvre Spotify une fois, vérifie que ton compte est connecté, reviens dans SenshinIA et réessaie."
             )
         }
         mainHandler.postDelayed(timeout!!, CONNECTION_TIMEOUT_MS)
@@ -72,13 +100,17 @@ object SpotifyRemotePlayback {
             .build()
 
         try {
-            SpotifyAppRemote.connect(context.applicationContext, params, object : Connector.ConnectionListener {
+            // Important: pass the resumed Activity, not applicationContext.
+            // Spotify's built-in app-remote-control consent flow is launched
+            // by the SDK and needs the visible Activity as its caller context.
+            SpotifyAppRemote.connect(activity, params, object : Connector.ConnectionListener {
                 override fun onConnected(appRemote: SpotifyAppRemote) {
                     if (delivered.get()) {
                         SpotifyAppRemote.disconnect(appRemote)
                         return
                     }
                     connectedRemote = appRemote
+                    Log.i(TAG, "Connexion App Remote établie; envoi de l'URI playlist.")
                     try {
                         appRemote.playerApi.play(playlistUri)
                             .setResultCallback {
@@ -107,9 +139,9 @@ object SpotifyRemotePlayback {
                         error.javaClass.simpleName.contains("UserNotAuthorized", ignoreCase = true) ||
                         detail.contains("not authorized", ignoreCase = true)
                     ) {
-                        "Spotify n'a pas encore autorisé SenshinIA à contrôler la lecture. Ouvre Spotify, connecte ton compte, puis accepte l'autorisation demandée par SenshinIA."
+                        "Spotify n'a pas encore autorisé SenshinIA à contrôler la lecture. Accepte l'autorisation Spotify si elle apparaît, puis réessaie."
                     } else {
-                        "Connexion à Spotify impossible : $detail. Vérifie le Client ID, le package Android, le SHA-1 et le Redirect URI dans Spotify for Developers."
+                        "Connexion à Spotify impossible : $detail."
                     }
                     finish(false, message)
                 }
@@ -121,5 +153,25 @@ object SpotifyRemotePlayback {
                 "Impossible d'ouvrir la connexion Spotify : ${error.message ?: "erreur inconnue"}."
             )
         }
+    }
+
+    private fun Context.findActivity(): Activity? {
+        var current: Context = this
+        while (true) {
+            if (current is Activity) return current
+            if (current !is ContextWrapper) return null
+            val next = current.baseContext
+            if (next === current) return null
+            current = next
+        }
+    }
+
+    private fun deliverOnMain(
+        callback: (Boolean, String) -> Unit,
+        success: Boolean,
+        message: String
+    ) {
+        if (Looper.myLooper() == Looper.getMainLooper()) callback(success, message)
+        else Handler(Looper.getMainLooper()).post { callback(success, message) }
     }
 }

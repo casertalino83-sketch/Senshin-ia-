@@ -1,3 +1,16 @@
+## SenshinIA 1.10.22 — correction du lancement Spotify App Remote (28 décembre 2026)
+
+- **Version source :** 1.10.22 / `versionCode 90`, branche `android-native` uniquement.
+- **Retour POCO X7 Pro sur 1.10.21 :** la bibliothèque Spotify était connectée et 27 playlists étaient synchronisées, mais chaque lancement de playlist expirait après 25 secondes.
+- **Cause isolée dans le code :** `MainActivity` transmettait bien son contexte à `SpotifyPersonalLibrary.searchAndPlay`, mais `SpotifyRemotePlayback` remplaçait ensuite le contexte par `applicationContext` avant l'appel à `SpotifyAppRemote.connect`. Le SDK officiel montre le raccordement avec le contexte de l'Activity. Le flux d'autorisation intégré `showAuthView(true)` peut également être bloqué par Android lorsque Spotify tente de lancer son écran d'autorisation depuis l'arrière-plan.
+- **Correctif :** le pont conserve et transmet l'Activity réelle, revient au Looper principal sans la dégrader en contexte application, vérifie que l'Activity est au premier plan (`RESUMED`) avant de lancer App Remote, journalise chaque étape utile sans exposer de jeton/identifiant sensible et retourne un message clair si l'activité n'est pas visible.
+- **Lecture :** le contrôle de callback unique, le timeout de 25 secondes et les erreurs distinctes sont conservés. Le SDK appelle maintenant `SpotifyAppRemote.connect(activity, ...)`.
+- **Intégrité fonctionnelle :** OAuth PKCE de la bibliothèque, cache chiffré, playlists, alias vocaux, reconnaissance, mot de réveil, sons et alertes de ronde non modifiés.
+- **Validation :** code poussé ; CI GitHub Actions et APK preview à vérifier. La réussite de compilation ne prouve pas encore le lancement réel sur le POCO X7 Pro.
+- **Installation prévue :** même package Preview `fr.senshin.ia.preview` et même certificat de test stable ; mise à jour par-dessus la Preview existante, sans désinstallation.
+
+---
+
 ## SenshinIA 1.10.21 — APK compilée et vérifiée (28 décembre 2026)
 
 - **Version :** 1.10.21 / `versionCode 89`.
