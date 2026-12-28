@@ -2422,7 +2422,7 @@ private fun SenshinScreen(context: Context) {
                         status = "Micro prêt. Dis oui pour confirmer ou non pour annuler."
                         aiScope.launch {
                             kotlinx.coroutines.delay(350L)
-                            if (voiceSessionActive && !isListening && pendingCall != null) listenNow()
+                            if (voiceSessionActive && !isListening && pendingCall != null) retrySpeechCapture?.invoke()
                         }
                         return
                     }
@@ -2520,7 +2520,7 @@ private fun SenshinScreen(context: Context) {
                     status = "Je n'ai pas reconnu ta réponse. Le micro reste ouvert ; dis oui ou non."
                     aiScope.launch {
                         kotlinx.coroutines.delay(350L)
-                        if (voiceSessionActive && !isListening && pendingCall != null) listenNow()
+                        if (voiceSessionActive && !isListening && pendingCall != null) retrySpeechCapture?.invoke()
                     }
                     return
                 }
