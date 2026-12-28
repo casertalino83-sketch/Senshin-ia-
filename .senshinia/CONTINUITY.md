@@ -1,3 +1,13 @@
+## Senshinia 1.10.8 — transfert micro synchronisé et couche Assistant visible (28 décembre 2026)
+
+- **Passage Vosk → conversation :** ajout d'un indicateur persistant `wake_audio_released`. Le service écrit `false` avant la fermeture du `AudioRecord`, ferme le flux et ses effets audio synchroniquement, puis confirme `true`. `MainActivity.startListening()` attend ce signal (maximum 2,5 s) avant d'ouvrir SpeechRecognizer. Un délai fixe de 400 ms n'est plus utilisé comme seule garantie de libération.
+- **Pause manuelle :** la même confirmation de libération s'applique lorsqu'on ouvre la conversation manuellement alors que le réveil tourne.
+- **Recréation de service :** si WakeWordService est recréé pendant un transfert déjà remis à MainActivity, il restaure le délai de secours sans renvoyer une deuxième session Assistant au-dessus du microphone conversationnel.
+- **Écran éteint :** VoiceInteractionSession n'appelle plus `setUiEnabled(false)`. Une petite surface système visible « Senshinia — ouverture en cours » reste affichée au-dessus de l'écran verrouillé jusqu'à ce que MainActivity confirme le focus réel. Les attributs Activity `showWhenLocked` / `turnScreenOn` et le `setKeepAwake(true)` de session sont conservés. Le code de verrouillage n'est pas désactivé ni contourné.
+- **Version 1.10.8 / versionCode 76**, branche `android-native`. Compilation et vérification CI à venir. Aucun essai physique POCO X7 Pro/HyperOS n'est revendiqué à ce stade.
+
+---
+
 ## Validation CI 1.10.7 — APK preview compilée et vérifiée (28 décembre 2026)
 
 - Commit source compilé : `c483eb47c7f3688c4c58122f9b41f8cac6ebb2c0`.

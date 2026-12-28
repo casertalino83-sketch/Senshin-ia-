@@ -115,6 +115,7 @@ class MainActivity : ComponentActivity() {
         const val EXTRA_WAKE_REQUEST_ID = "fr.senshin.ia.WAKE_REQUEST_ID"
         const val ACTION_HEADSET_VOICE = "fr.senshin.ia.action.HEADSET_VOICE"
         const val ACTION_WAKE_WORD = "fr.senshin.ia.action.WAKE_WORD"
+        const val PREF_WAKE_AUDIO_RELEASED = "wake_audio_released"
         @Volatile private var lastHandledWakeRequestId = 0L
         @Volatile private var foregroundActivity: MainActivity? = null
 
@@ -2541,10 +2542,31 @@ private fun SenshinScreen(context: Context) {
         if (wakeWordEnabled && !wakeHandoffPending) WakeWordService.pause(context)
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
             if (wakeWordEnabled) {
-                // Give Android's audio server a short, deterministic gap after the
-                // wake AudioRecord has been released before opening the conversation mic.
+                // The hotword recognizer and SpeechRecognizer must never compete for
+                // the same microphone. Wait until WakeWordService has synchronously
+                // closed AudioRecord and published that ownership has been released.
                 aiScope.launch {
-                    kotlinx.coroutines.delay(if (wakeHandoffPending) 400L else 300L)
+                    val audioPrefs = context.getSharedPreferences("senshin_local_data", Context.MODE_PRIVATE)
+                    val deadline = android.os.SystemClock.elapsedRealtime() + 2_500L
+                    while (
+                        !audioPrefs.getBoolean(PREF_WAKE_AUDIO_RELEASED, false) &&
+                        android.os.SystemClock.elapsedRealtime() < deadline
+                    ) {
+                        kotlinx.coroutines.delay(40L)
+                    }
+                    val released = audioPrefs.getBoolean(PREF_WAKE_AUDIO_RELEASED, false)
+                    if (!released) {
+                        android.util.Log.w(
+                            "SenshinSpeech",
+                            "Le délai d'attente du microphone Vosk a expiré ; tentative de reprise de SpeechRecognizer."
+                        )
+                    } else {
+                        android.util.Log.i(
+                            "SenshinSpeech",
+                            "Microphone de réveil confirmé libéré ; transfert à SpeechRecognizer."
+                        )
+                    }
+                    kotlinx.coroutines.delay(120L)
                     if (voiceSessionActive && !isListening) listenNow()
                 }
             } else {

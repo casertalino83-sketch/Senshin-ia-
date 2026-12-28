@@ -4,10 +4,17 @@
 package fr.senshin.ia
 
 import android.content.Intent
+import android.graphics.Color
+import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
-import android.util.Log
 import android.service.voice.VoiceInteractionSession
+import android.util.TypedValue
+import android.view.Gravity
+import android.view.View
+import android.widget.LinearLayout
+import android.widget.TextView
 import android.service.voice.VoiceInteractionSessionService
 
 class SenshinVoiceInteractionSessionService : VoiceInteractionSessionService() {
@@ -54,12 +61,52 @@ class SenshinVoiceInteractionSession(context: android.content.Context) : VoiceIn
     private var activityLaunchRetry: Runnable? = null
     @Volatile private var activityLaunchConfirmed = false
     private var pendingWakeRequestId = 0L
+    private var sessionStatusView: TextView? = null
+
+    override fun onCreateContentView(): View {
+        val density = context.resources.displayMetrics.density
+        val panel = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            setPadding(
+                (24f * density).toInt(),
+                (18f * density).toInt(),
+                (24f * density).toInt(),
+                (18f * density).toInt()
+            )
+            background = GradientDrawable().apply {
+                setColor(Color.rgb(15, 23, 34))
+                cornerRadius = 22f * density
+                setStroke((1.2f * density).toInt(), Color.rgb(232, 83, 104))
+            }
+        }
+        val title = TextView(context).apply {
+            text = "SENSHINIA"
+            setTextColor(Color.WHITE)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 17f)
+            typeface = Typeface.create("sans-serif-medium", Typeface.NORMAL)
+            gravity = Gravity.CENTER
+        }
+        val status = TextView(context).apply {
+            text = "Réveil détecté • ouverture en cours…"
+            setTextColor(Color.rgb(204, 215, 229))
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, 13f)
+            gravity = Gravity.CENTER
+            setPadding(0, (6f * density).toInt(), 0, 0)
+        }
+        sessionStatusView = status
+        panel.addView(title)
+        panel.addView(status)
+        Log.i("SenshiniaWake", "Interface système de la session Assistant créée.")
+        return panel
+    }
 
     override fun onPrepareShow(args: android.os.Bundle?, showFlags: Int) {
         super.onPrepareShow(args, showFlags)
-        // The app Activity is the visual surface; disable only the empty assistant plate.
-        setUiEnabled(false)
-        Log.i("SenshiniaWake", "Session Assistant préparée.")
+        // Keep the system-owned Assistant surface visible during keyguard wake-up.
+        // MainActivity replaces it once its own window has actually gained focus.
+        setUiEnabled(true)
+        Log.i("SenshiniaWake", "Session Assistant préparée avec interface visible.")
     }
 
     override fun onShow(args: android.os.Bundle?, showFlags: Int) {
@@ -67,6 +114,7 @@ class SenshinVoiceInteractionSession(context: android.content.Context) : VoiceIn
         val wakeRequestId = args?.getLong("fr.senshin.ia.WAKE_REQUEST_ID", 0L) ?: 0L
         pendingWakeRequestId = wakeRequestId
         activityLaunchConfirmed = false
+        sessionStatusView?.text = "Écran verrouillé • Senshinia s'ouvre…"
         val launch = Intent(context, MainActivity::class.java).apply {
             action = if (wakeRequestId > 0L) MainActivity.ACTION_WAKE_WORD else MainActivity.ACTION_HEADSET_VOICE
             // startAssistantActivity adds NEW_TASK itself; keep only the
@@ -143,6 +191,7 @@ class SenshinVoiceInteractionSession(context: android.content.Context) : VoiceIn
             pendingWakeRequestId = 0L
             Log.i("SenshiniaWake", "MainActivity a confirmé son lancement ; fermeture propre de la session Assistant.")
             setKeepAwake(false)
+            sessionStatusView?.text = "Senshinia ouverte."
             SenshinVoiceInteractionSessionService.detachSession(this)
             hide()
         }
@@ -154,6 +203,7 @@ class SenshinVoiceInteractionSession(context: android.content.Context) : VoiceIn
         hideWatchdog?.let(sessionHandler::removeCallbacks)
         hideWatchdog = null
         setKeepAwake(false)
+        sessionStatusView = null
         SenshinVoiceInteractionSessionService.detachSession(this)
         super.onDestroy()
     }

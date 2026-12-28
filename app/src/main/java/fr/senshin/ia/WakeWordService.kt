@@ -54,6 +54,7 @@ class WakeWordService : Service() {
         private const val PREF_WAKE_HANDOFF_PENDING = "wake_handoff_pending"
         private const val PREF_WAKE_HANDOFF_STARTED_AT = "wake_handoff_started_at"
         private const val PREF_WAKE_HANDOFF_REQUEST_ID = "wake_handoff_request_id"
+        private const val PREF_WAKE_AUDIO_RELEASED = "wake_audio_released"
 
         private const val CHANNEL_ID = "senshinia_wake_word"
         private const val NOTIFICATION_ID = 2708
@@ -70,6 +71,9 @@ class WakeWordService : Service() {
         }
 
         fun pause(context: Context) {
+            context.getSharedPreferences("senshin_local_data", MODE_PRIVATE).edit()
+                .putBoolean(PREF_WAKE_AUDIO_RELEASED, false)
+                .commit()
             dispatchForegroundCommand(
                 context,
                 Intent(context, WakeWordService::class.java).setAction(ACTION_PAUSE),
@@ -232,7 +236,10 @@ class WakeWordService : Service() {
         }
     }
 
-    private fun restorePendingWakeHandoff(prefs: android.content.SharedPreferences): Boolean {
+    private fun restorePendingWakeHandoff(
+        prefs: android.content.SharedPreferences,
+        retryAssistant: Boolean = true
+    ): Boolean {
         if (!prefs.getBoolean(PREF_WAKE_HANDOFF_PENDING, false)) {
             wakeHandoffPending = false
             return false
@@ -252,18 +259,24 @@ class WakeWordService : Service() {
 
         wakeHandoffPending = true
         paused = true
+        // This service instance has no live AudioRecord from the previous process.
+        // The conversation recognizer can safely claim the microphone after this point.
+        prefs.edit().putBoolean(PREF_WAKE_AUDIO_RELEASED, true).commit()
         val elapsed = (System.currentTimeMillis() - startedAt).coerceAtLeast(0L)
         val remaining = (WAKE_HANDOFF_TIMEOUT_MS - elapsed).coerceAtLeast(0L)
         mainHandler.removeCallbacks(wakeHandoffTimeout)
         mainHandler.postDelayed(wakeHandoffTimeout, remaining)
 
-        // If Android killed the service between recognition and opening the Activity,
-        // retry the same request ID. MainActivity de-duplicates the delivery.
-        mainHandler.postDelayed({
-            if (!serviceDestroyed && wakeHandoffPending) {
-                SenshinVoiceInteractionService.showWakeSession(this, requestId)
-            }
-        }, 850L)
+        // If Android killed the service before the Activity was delivered, retry the
+        // same request. If the Activity already reported its launch, do not show a
+        // second Assistant session over the conversation microphone.
+        if (retryAssistant) {
+            mainHandler.postDelayed({
+                if (!serviceDestroyed && wakeHandoffPending) {
+                    SenshinVoiceInteractionService.showWakeSession(this, requestId)
+                }
+            }, 850L)
+        }
         return true
     }
 
@@ -389,8 +402,11 @@ class WakeWordService : Service() {
                     Log.w("SenshiniaWake", "Ancienne confirmation d'ouverture ignorée.")
                     return START_STICKY
                 }
-                prefs.edit().putBoolean("wake_service_paused_for_task", true).apply()
-                if (!wakeHandoffPending) restorePendingWakeHandoff(prefs)
+                prefs.edit()
+                    .putBoolean("wake_service_paused_for_task", true)
+                    .putBoolean(PREF_WAKE_AUDIO_RELEASED, true)
+                    .commit()
+                if (!wakeHandoffPending) restorePendingWakeHandoff(prefs, retryAssistant = false)
                 paused = true
                 updateNotification("Écran Senshin ouvert — démarrage du microphone de conversation…")
                 releaseCpuWakeLock()
@@ -431,6 +447,7 @@ class WakeWordService : Service() {
                 prefs.edit()
                     .putBoolean(PREF_WAKE_HANDOFF_PENDING, false)
                     .putBoolean("wake_service_paused_for_task", false)
+                    .putBoolean(PREF_WAKE_AUDIO_RELEASED, true)
                     .remove(PREF_WAKE_HANDOFF_STARTED_AT)
                     .remove(PREF_WAKE_HANDOFF_REQUEST_ID)
                     .apply()
@@ -458,8 +475,9 @@ class WakeWordService : Service() {
                     .apply()
                 paused = true
                 releaseRecorder()
+                prefs.edit().putBoolean(PREF_WAKE_AUDIO_RELEASED, true).commit()
                 releaseCpuWakeLock()
-                updateNotification("Micro de veille en pause pendant la commande.")
+                updateNotification("Micro de veille libéré. Activation du micro de conversation…")
                 return START_STICKY
             }
 
@@ -962,10 +980,18 @@ class WakeWordService : Service() {
         getSharedPreferences("senshin_local_data", MODE_PRIVATE).edit()
             .putBoolean("wake_service_paused_for_task", true)
             .putBoolean(PREF_WAKE_HANDOFF_PENDING, true)
+            .putBoolean(PREF_WAKE_AUDIO_RELEASED, false)
             .putLong(PREF_WAKE_HANDOFF_STARTED_AT, System.currentTimeMillis())
             .putLong(PREF_WAKE_HANDOFF_REQUEST_ID, requestId)
-            .apply()
+            .commit()
+        // Close AudioRecord and its effects before the system Assistant is asked to
+        // start SpeechRecognizer. MainActivity waits on PREF_WAKE_AUDIO_RELEASED,
+        // rather than guessing that a fixed 400 ms delay is enough.
         releaseRecorder()
+        getSharedPreferences("senshin_local_data", MODE_PRIVATE).edit()
+            .putBoolean(PREF_WAKE_AUDIO_RELEASED, true)
+            .commit()
+        Log.i("SenshiniaWake", "AudioRecord de réveil et effets audio libérés avant le transfert du micro.")
         wakeHandoffPending = true
         mainHandler.removeCallbacks(wakeHandoffTimeout)
         mainHandler.postDelayed(wakeHandoffTimeout, WAKE_HANDOFF_TIMEOUT_MS)
