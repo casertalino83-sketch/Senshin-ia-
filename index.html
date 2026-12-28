@@ -223,7 +223,6 @@ details.more summary{cursor:pointer;color:var(--muted);font-size:13px;padding:8p
 
 <div class="toast" id="toast" role="status"></div>
 
-<script src="native-speech.js"></script>
 <script>
 (function(){
   var KEY='senshin.v1';
@@ -327,12 +326,11 @@ details.more summary{cursor:pointer;color:var(--muted);font-size:13px;padding:8p
   }
   function askCallConfirmation(label,number){
     clearCallConfirmation();
-    stopRec();
     pendingCall={label:label,number:number};
     var prompt='Tu confirmes l’appel vers '+label+' au '+number.split('').join(' ')+' ? Réponds simplement oui ou non.';
     reply(prompt,[],null,function(){
       if(!pendingCall)return;
-      if(!SR&&!nativeSpeechEnabled()){
+      if(!SR){
         reply('Le micro est indisponible. L’appel n’a pas été lancé. Tu peux confirmer avec le bouton.',[
           {label:'Oui, appeler',kind:'primary',go:function(){answerCallConfirmation('oui')}},
           {label:'Non, annuler',go:function(){answerCallConfirmation('non')}}
@@ -447,11 +445,7 @@ details.more summary{cursor:pointer;color:var(--muted);font-size:13px;padding:8p
   }
 
   /* ---------- voice in (Web Speech API, Chrome) ---------- */
-  var SR=window.SpeechRecognition||window.webkitSpeechRecognition;
-  var nativeSpeech=window.SenshinNativeSpeech||null,rec=null,mode='off',armedUntil=0,wl=null,nativeRecToken=0;
-  function nativeSpeechEnabled(){
-    return !!(nativeSpeech&&window.Capacitor&&typeof window.Capacitor.isNativePlatform==='function'&&window.Capacitor.isNativePlatform());
-  }
+  var SR=window.SpeechRecognition||window.webkitSpeechRecognition,rec=null,mode='off',armedUntil=0,wl=null;
   var WAKE=/\b(senshin ia|senshin|senchin|sanchin|sensin|senchinia|senshinia|sen chin)\b/i;
   function hint(m){$('#hint').textContent=m}
   function setAlways(){$('#alwaysBtn').textContent='Écoute continue : '+(mode==='always'?'oui':'non')}
@@ -475,51 +469,11 @@ details.more summary{cursor:pointer;color:var(--muted);font-size:13px;padding:8p
     }else if(Date.now()<armedUntil){armedUntil=0;run(t)}
   }
   function stopRec(){
-    nativeRecToken++;
     mode='off';var r=rec;rec=null;
     try{if(r)r.abort()}catch(e){}
-    if(nativeSpeechEnabled()){try{nativeSpeech.stop().catch(function(){})}catch(e){}}
     setListening(false);setAlways();releaseWake();
   }
-  async function startNativeRec(m){
-    stopRec();mode=m;setAlways();
-    var token=++nativeRecToken;
-    async function listen(){
-      if(token!==nativeRecToken||mode!==m)return;
-      try{
-        var permission=await nativeSpeech.checkPermissions();
-        if(!permission||permission.speechRecognition!=='granted'){
-          permission=await nativeSpeech.requestPermissions();
-        }
-        if(!permission||permission.speechRecognition!=='granted'){
-          hint('Autorise le micro pour Senshin IA.');
-          if(token===nativeRecToken){mode='off';setListening(false);setAlways();releaseWake()}
-          return;
-        }
-        setListening(true);
-        var result=await nativeSpeech.start({language:'fr-FR',maxResults:1,partialResults:false,popup:false});
-        if(token!==nativeRecToken||mode!==m)return;
-        var transcript=result&&result.matches&&result.matches[0]?String(result.matches[0]).trim():'';
-        if(transcript){
-          $('#heard').textContent='« '+transcript+' »';
-          handle(transcript);
-        }
-      }catch(e){
-        if(token!==nativeRecToken||mode!==m)return;
-        hint('La reconnaissance vocale a été interrompue. Réessaie.');
-      }
-      if(token!==nativeRecToken||mode!==m)return;
-      if(mode==='always'||pendingCall){
-        setTimeout(function(){if(token===nativeRecToken&&mode===m)listen()},350);
-      }else{
-        mode='off';setListening(false);setAlways();releaseWake();
-      }
-    }
-    if(m==='always')keepAwake();
-    listen();
-  }
   function startRec(m){
-    if(nativeSpeechEnabled()){startNativeRec(m);return}
     stopRec();mode=m;setAlways();
     var r=new SR();rec=r;
     r.lang='fr-FR';r.interimResults=true;r.continuous=(m==='always');r.maxAlternatives=1;
@@ -549,16 +503,16 @@ details.more summary{cursor:pointer;color:var(--muted);font-size:13px;padding:8p
     try{r.start()}catch(e){hint('Le micro ne démarre pas. Réessaie.')}
   }
   $('#mic').onclick=function(){
-    if(!SR&&!nativeSpeechEnabled()){hint('Reconnaissance vocale indisponible. Ouvre l’appli dans Chrome.');$('#cmd').focus();return}
+    if(!SR){hint('Reconnaissance vocale indisponible. Ouvre l’appli dans Chrome.');$('#cmd').focus();return}
     if(mode!=='off'){stopRec();return}
     startRec('once');
   };
   $('#alwaysBtn').onclick=function(){
-    if(!SR&&!nativeSpeechEnabled()){hint('Reconnaissance vocale indisponible. Ouvre l’appli dans Chrome.');return}
+    if(!SR){hint('Reconnaissance vocale indisponible. Ouvre l’appli dans Chrome.');return}
     if(mode==='always'){stopRec();return}
     startRec('always');
   };
-  if(!SR&&!nativeSpeechEnabled())hint('Reconnaissance vocale indisponible ici. Ouvre l’appli dans Chrome.');
+  if(!SR)hint('Reconnaissance vocale indisponible ici. Ouvre l’appli dans Chrome.');
 
   /* ---------- text input + chips ---------- */
   $('#cmdform').onsubmit=function(e){e.preventDefault();var v=$('#cmd').value;$('#cmd').value='';run(v)};
