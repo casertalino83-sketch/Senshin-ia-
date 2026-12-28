@@ -113,6 +113,7 @@ class SenshinVoiceInteractionSession(context: android.content.Context) : VoiceIn
     override fun onShow(args: android.os.Bundle?, showFlags: Int) {
         super.onShow(args, showFlags)
         val wakeRequestId = args?.getLong("fr.senshin.ia.WAKE_REQUEST_ID", 0L) ?: 0L
+        val wakeCommand = args?.getString(MainActivity.EXTRA_WAKE_COMMAND).orEmpty()
         pendingWakeRequestId = wakeRequestId
         activityLaunchConfirmed = false
         sessionStatusView?.text = "Écran verrouillé • Senshinia s'ouvre…"
@@ -123,6 +124,7 @@ class SenshinVoiceInteractionSession(context: android.content.Context) : VoiceIn
             addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
             putExtra(MainActivity.EXTRA_START_VOICE, true)
             if (wakeRequestId > 0L) putExtra(MainActivity.EXTRA_WAKE_REQUEST_ID, wakeRequestId)
+            if (wakeCommand.isNotBlank()) putExtra(MainActivity.EXTRA_WAKE_COMMAND, wakeCommand)
         }
 
         // This system lock keeps the CPU awake while Android brings the Activity

@@ -55,6 +55,8 @@ class WakeWordService : Service() {
         private const val PREF_WAKE_HANDOFF_STARTED_AT = "wake_handoff_started_at"
         private const val PREF_WAKE_HANDOFF_REQUEST_ID = "wake_handoff_request_id"
         private const val PREF_WAKE_AUDIO_RELEASED = "wake_audio_released"
+        private const val PREF_WAKE_HANDOFF_COMMAND = "wake_handoff_command"
+        private const val FIRST_COMMAND_WINDOW_MS = 10_000L
 
         private const val CHANNEL_ID = "senshinia_wake_word"
         private const val NOTIFICATION_ID = 2708
@@ -223,6 +225,7 @@ class WakeWordService : Service() {
             .putBoolean("wake_service_paused_for_task", false)
             .remove(PREF_WAKE_HANDOFF_STARTED_AT)
             .remove(PREF_WAKE_HANDOFF_REQUEST_ID)
+                    .remove(PREF_WAKE_HANDOFF_COMMAND)
             .apply()
 
         if (enabled && !muted) {
@@ -246,12 +249,14 @@ class WakeWordService : Service() {
         }
         val startedAt = prefs.getLong(PREF_WAKE_HANDOFF_STARTED_AT, 0L)
         val requestId = prefs.getLong(PREF_WAKE_HANDOFF_REQUEST_ID, 0L)
+        val command = prefs.getString(PREF_WAKE_HANDOFF_COMMAND, "").orEmpty()
         if (startedAt <= 0L || requestId <= 0L) {
             prefs.edit()
                 .putBoolean(PREF_WAKE_HANDOFF_PENDING, false)
                 .putBoolean("wake_service_paused_for_task", false)
                 .remove(PREF_WAKE_HANDOFF_STARTED_AT)
                 .remove(PREF_WAKE_HANDOFF_REQUEST_ID)
+                    .remove(PREF_WAKE_HANDOFF_COMMAND)
                 .apply()
             wakeHandoffPending = false
             return false
@@ -273,7 +278,7 @@ class WakeWordService : Service() {
         if (retryAssistant) {
             mainHandler.postDelayed({
                 if (!serviceDestroyed && wakeHandoffPending) {
-                    SenshinVoiceInteractionService.showWakeSession(this, requestId)
+                    SenshinVoiceInteractionService.showWakeSession(this, requestId, command)
                 }
             }, 850L)
         }
@@ -319,6 +324,7 @@ class WakeWordService : Service() {
                 .putBoolean(PREF_WAKE_HANDOFF_PENDING, false)
                 .remove(PREF_WAKE_HANDOFF_STARTED_AT)
                 .remove(PREF_WAKE_HANDOFF_REQUEST_ID)
+                    .remove(PREF_WAKE_HANDOFF_COMMAND)
                 .apply()
             mainHandler.removeCallbacks(notificationGuardian)
             mainHandler.removeCallbacks(wakeHandoffTimeout)
@@ -427,6 +433,7 @@ class WakeWordService : Service() {
                     .putBoolean("wake_service_paused_for_task", true)
                     .remove(PREF_WAKE_HANDOFF_STARTED_AT)
                     .remove(PREF_WAKE_HANDOFF_REQUEST_ID)
+                    .remove(PREF_WAKE_HANDOFF_COMMAND)
                     .apply()
                 paused = true
                 releaseRecorder()
@@ -450,6 +457,7 @@ class WakeWordService : Service() {
                     .putBoolean(PREF_WAKE_AUDIO_RELEASED, true)
                     .remove(PREF_WAKE_HANDOFF_STARTED_AT)
                     .remove(PREF_WAKE_HANDOFF_REQUEST_ID)
+                    .remove(PREF_WAKE_HANDOFF_COMMAND)
                     .apply()
                 val detail = intent.getStringExtra(EXTRA_WAKE_FAILURE_DETAIL).orEmpty()
                 paused = false
@@ -472,6 +480,7 @@ class WakeWordService : Service() {
                     .putBoolean("wake_service_paused_for_task", true)
                     .remove(PREF_WAKE_HANDOFF_STARTED_AT)
                     .remove(PREF_WAKE_HANDOFF_REQUEST_ID)
+                    .remove(PREF_WAKE_HANDOFF_COMMAND)
                     .apply()
                 paused = true
                 releaseRecorder()
@@ -489,6 +498,7 @@ class WakeWordService : Service() {
                     .putBoolean("wake_service_paused_for_task", false)
                     .remove(PREF_WAKE_HANDOFF_STARTED_AT)
                     .remove(PREF_WAKE_HANDOFF_REQUEST_ID)
+                    .remove(PREF_WAKE_HANDOFF_COMMAND)
                     .apply()
                 paused = false
                 updateNotification("Micro actif. Dis simplement « Senshin ».")
@@ -508,6 +518,7 @@ class WakeWordService : Service() {
                 .putBoolean("wake_service_paused_for_task", false)
                 .remove(PREF_WAKE_HANDOFF_STARTED_AT)
                 .remove(PREF_WAKE_HANDOFF_REQUEST_ID)
+                    .remove(PREF_WAKE_HANDOFF_COMMAND)
                 .apply()
             paused = false
             updateNotification("Initialisation de la veille vocale française…")
@@ -581,13 +592,26 @@ class WakeWordService : Service() {
             var previousPartialWakeText = ""
             var stablePartialWakeReads = 0
             var recorderWakeHeardAtMs = 0L
+            var partialWakeDetected = false
+            var wakeAwaitingCommandUntilMs = 0L
+            var wakeAwaitingNotified = false
             while (running.get()) {
                 if (paused) {
                     utteranceAudioBytes = 0L
                     previousPartialWakeText = ""
                     stablePartialWakeReads = 0
+                    partialWakeDetected = false
+                    wakeAwaitingCommandUntilMs = 0L
+                    wakeAwaitingNotified = false
                     Thread.sleep(100)
                     continue
+                }
+                val loopNow = android.os.SystemClock.elapsedRealtime()
+                if (wakeAwaitingCommandUntilMs > 0L && loopNow >= wakeAwaitingCommandUntilMs) {
+                    partialWakeDetected = false
+                    wakeAwaitingCommandUntilMs = 0L
+                    wakeAwaitingNotified = false
+                    updateNotification("Aucune commande reçue. Le mot de réveil reste en veille.")
                 }
 
                 val recorder = audioRecord ?: createRecorder(recorderBufferSize).also { audioRecord = it }
@@ -657,6 +681,9 @@ class WakeWordService : Service() {
                     val isFastExactPartial = normalizedPartial in fastPartialWakeAliases &&
                         normalizedPartial in setOf("senshin", "senshine", "senshinia", "shenzhen", "hey senshin", "hey senshine")
                     val requiredStableReads = if (isFastExactPartial) 1 else 2
+                    if (wakeAwaitingCommandUntilMs > android.os.SystemClock.elapsedRealtime() && normalizedPartial.isNotBlank()) {
+                        wakeAwaitingCommandUntilMs = android.os.SystemClock.elapsedRealtime() + FIRST_COMMAND_WINDOW_MS
+                    }
                     if (stablePartialWakeReads >= requiredStableReads &&
                         isWakePhrase(partial, null, partialDurationMs, true, true)
                     ) {
@@ -666,8 +693,15 @@ class WakeWordService : Service() {
                             // During an OEM recording session, keep listening locally instead
                             // of opening Senshinia over the Dictaphone and stealing the mic.
                             recorderWakeHeardAtMs = android.os.SystemClock.elapsedRealtime()
-                        } else if (requestWakeConversation(SpeechCandidate(partial, null), partialDurationMs)) {
-                            break
+                        } else {
+                            // A partial hypothesis only arms wake mode; it must not release AudioRecord.
+                            // Vosk keeps listening so the first command is captured without a mic gap.
+                            partialWakeDetected = true
+                            wakeAwaitingCommandUntilMs = android.os.SystemClock.elapsedRealtime() + FIRST_COMMAND_WINDOW_MS
+                            if (!wakeAwaitingNotified) {
+                                wakeAwaitingNotified = true
+                                updateNotification("Mot de réveil détecté. Continue à parler ; je capture ta commande…")
+                            }
                         }
                     }
                     continue
@@ -703,6 +737,8 @@ class WakeWordService : Service() {
                 val wakeMatch = candidates.withIndex().firstOrNull { (index, candidate) ->
                     isWakePhrase(candidate.text, candidate.confidence, utteranceDurationMs, index == 0, false)
                 }?.value
+                val partialWakeMatched = partialWakeDetected
+                partialWakeDetected = false
                 val recorderActive = getSharedPreferences("senshin_local_data", MODE_PRIVATE)
                     .getBoolean("recorder_active", false)
                 if (recorderActive) {
@@ -741,7 +777,43 @@ class WakeWordService : Service() {
                     // Do not open the normal assistant while the OEM Dictaphone is recording.
                     continue
                 }
-                if (wakeMatch != null && requestWakeConversation(wakeMatch, utteranceDurationMs)) break
+                val awaitingCommand = wakeAwaitingCommandUntilMs > android.os.SystemClock.elapsedRealtime()
+                val candidateWithWakeAndCommand = candidates.firstOrNull { candidate ->
+                    isWakePhrase(candidate.text, candidate.confidence, utteranceDurationMs, candidates.firstOrNull() == candidate, false) &&
+                        extractCommandAfterWake(candidate.text).isNotBlank()
+                }
+                val wakeWasDetected = wakeMatch != null || partialWakeMatched || awaitingCommand
+                if (wakeWasDetected) {
+                    val sourceText = candidateWithWakeAndCommand?.text ?: run {
+                        val primary = spoken
+                        if ((wakeMatch != null || partialWakeMatched) && extractCommandAfterWake(primary) == primary) {
+                            wakeMatch?.text ?: primary
+                        } else {
+                            primary
+                        }
+                    }
+                    val command = if (wakeMatch != null || partialWakeMatched || candidateWithWakeAndCommand != null) {
+                        extractCommandAfterWake(sourceText)
+                    } else {
+                        sourceText.trim()
+                    }
+                    if (command.isBlank()) {
+                        wakeAwaitingCommandUntilMs = android.os.SystemClock.elapsedRealtime() + FIRST_COMMAND_WINDOW_MS
+                        if (!wakeAwaitingNotified) {
+                            wakeAwaitingNotified = true
+                            updateNotification("Senshin entendu. J’écoute ta commande pendant 10 secondes…")
+                        } else {
+                            updateNotification("Senshin entendu. Dis ta commande maintenant…")
+                        }
+                    } else {
+                        wakeAwaitingCommandUntilMs = 0L
+                        wakeAwaitingNotified = false
+                        val acceptedMatch = wakeMatch ?: candidateWithWakeAndCommand ?: SpeechCandidate("senshin $sourceText", null)
+                        if (requestWakeConversation(acceptedMatch, utteranceDurationMs, command)) break
+                        wakeAwaitingCommandUntilMs = android.os.SystemClock.elapsedRealtime() + FIRST_COMMAND_WINDOW_MS
+                        wakeAwaitingNotified = true
+                    }
+                }
             }
         } catch (error: Exception) {
             val wakeEnabled = getSharedPreferences("senshin_local_data", MODE_PRIVATE)
@@ -915,6 +987,14 @@ class WakeWordService : Service() {
             .trim()
     }
 
+    /** Removes the spoken wake word while preserving the original French command text. */
+    private fun extractCommandAfterWake(value: String): String {
+        val prefix = Regex(
+            """(?i)^\s*(?:(?:hey|hé)\s+)?(?:(?:senshin(?:\s+ia|ia|e)?)|shenzhen|sen\s+shin|san\s+shin|sain\s+shin|sein\s+shin|sin\s+shin|sun\s+shin|une\s+chine|une\s+scene|sunshine|sun\s+shine|la\s+sunshine|scene\s+chine|la\s+scene\s+chine)\b[\s,;:!?.,\-–—]*"""
+        )
+        return value.replaceFirst(prefix, "").trim()
+    }
+
     private fun isWakePhrase(
         value: String,
         confidence: Float?,
@@ -965,7 +1045,7 @@ class WakeWordService : Service() {
         return mentionsRecorder || normalized.split(" ").size <= 2
     }
 
-    private fun requestWakeConversation(match: SpeechCandidate, durationMs: Int): Boolean {
+    private fun requestWakeConversation(match: SpeechCandidate, durationMs: Int, firstCommand: String): Boolean {
         val now = System.currentTimeMillis()
         if (now - lastWakeAt <= 3_000L) return false
         lastWakeAt = now
@@ -983,6 +1063,7 @@ class WakeWordService : Service() {
             .putBoolean(PREF_WAKE_AUDIO_RELEASED, false)
             .putLong(PREF_WAKE_HANDOFF_STARTED_AT, System.currentTimeMillis())
             .putLong(PREF_WAKE_HANDOFF_REQUEST_ID, requestId)
+            .putString(PREF_WAKE_HANDOFF_COMMAND, firstCommand.trim())
             .commit()
         // Close AudioRecord and its effects before the system Assistant is asked to
         // start SpeechRecognizer. MainActivity waits on PREF_WAKE_AUDIO_RELEASED,
@@ -997,7 +1078,7 @@ class WakeWordService : Service() {
         mainHandler.postDelayed(wakeHandoffTimeout, WAKE_HANDOFF_TIMEOUT_MS)
         updateNotification("« Senshin » reconnu. Ouverture de la conversation et transfert du microphone…")
         mainHandler.post {
-            val requested = SenshinVoiceInteractionService.showWakeSession(this, requestId)
+            val requested = SenshinVoiceInteractionService.showWakeSession(this, requestId, firstCommand.trim())
             if (!requested) {
                 wakeHandoffPending = false
                 mainHandler.removeCallbacks(wakeHandoffTimeout)
@@ -1006,6 +1087,7 @@ class WakeWordService : Service() {
                     .putBoolean("wake_service_paused_for_task", false)
                     .remove(PREF_WAKE_HANDOFF_STARTED_AT)
                     .remove(PREF_WAKE_HANDOFF_REQUEST_ID)
+                    .remove(PREF_WAKE_HANDOFF_COMMAND)
                     .apply()
                 Log.w("SenshiniaWake", "Session Assistant non demandée : la veille vocale reprend.")
                 updateNotification("Ouverture de Senshinia impossible. La veille vocale reprend ; redis « Senshin ».")

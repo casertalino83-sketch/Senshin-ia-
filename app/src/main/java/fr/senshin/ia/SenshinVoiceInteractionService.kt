@@ -32,20 +32,21 @@ class SenshinVoiceInteractionService : VoiceInteractionService() {
          */
         fun showWakeSession(
             context: Context,
-            requestId: Long = SystemClock.elapsedRealtimeNanos().coerceAtLeast(1L)
+            requestId: Long = SystemClock.elapsedRealtimeNanos().coerceAtLeast(1L),
+            command: String? = null
         ): Boolean {
 
             // If Senshinia is already visible, deliver the wake directly to its
             // existing Activity. Only use VoiceInteractionSession for a background
             // launch where Android must bring the assistant UI to the foreground.
-            if (MainActivity.dispatchWakeRequestToForeground(requestId)) {
+            if (MainActivity.dispatchWakeRequestToForeground(requestId, command)) {
                 Log.i("SenshiniaWake", "Réveil transmis à l'activité Senshinia déjà au premier plan.")
                 return true
             }
 
             val readyService = activeInstance
             if (readyService?.systemReady == true) {
-                return readyService.requestWakeSession(requestId)
+                return readyService.requestWakeSession(requestId, command)
             }
 
             val appContext = context.applicationContext
@@ -54,7 +55,7 @@ class SenshinVoiceInteractionService : VoiceInteractionService() {
                 override fun run() {
                     val service = activeInstance
                     if (service?.systemReady == true) {
-                        if (!service.requestWakeSession(requestId)) {
+                        if (!service.requestWakeSession(requestId, command)) {
                             WakeWordService.reportWakeActivityFailed(
                                 appContext,
                                 "Android a refusé la demande d'ouverture de la session Assistant.",
@@ -113,12 +114,13 @@ class SenshinVoiceInteractionService : VoiceInteractionService() {
     @Volatile private var pendingWakeRequestId = 0L
     private var failureTimeoutRunnable: Runnable? = null
 
-    private fun requestWakeSession(requestId: Long): Boolean {
+    private fun requestWakeSession(requestId: Long, command: String? = null): Boolean {
         if (!systemReady) return false
         pendingWakeRequestId = requestId
         val args = Bundle().apply {
             putBoolean(WAKE_SESSION_ARG, true)
             putLong(WAKE_REQUEST_ID, requestId)
+            if (!command.isNullOrBlank()) putString(MainActivity.EXTRA_WAKE_COMMAND, command.trim())
         }
 
         WakeWordService.reportWakeSessionRequested(this, requestId)

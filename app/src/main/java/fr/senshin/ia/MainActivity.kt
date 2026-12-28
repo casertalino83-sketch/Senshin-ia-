@@ -113,6 +113,7 @@ class MainActivity : ComponentActivity() {
     companion object {
         const val EXTRA_START_VOICE = "fr.senshin.ia.START_VOICE"
         const val EXTRA_WAKE_REQUEST_ID = "fr.senshin.ia.WAKE_REQUEST_ID"
+        const val EXTRA_WAKE_COMMAND = "fr.senshin.ia.WAKE_COMMAND"
         const val ACTION_HEADSET_VOICE = "fr.senshin.ia.action.HEADSET_VOICE"
         const val ACTION_WAKE_WORD = "fr.senshin.ia.action.WAKE_WORD"
         const val PREF_WAKE_AUDIO_RELEASED = "wake_audio_released"
@@ -124,7 +125,7 @@ class MainActivity : ComponentActivity() {
          * This avoids asking Android to create a second VoiceInteraction task just to
          * bring an already-visible screen forward.
          */
-        fun dispatchWakeRequestToForeground(requestId: Long): Boolean {
+        fun dispatchWakeRequestToForeground(requestId: Long, command: String? = null): Boolean {
             if (requestId <= 0L) return false
             val activity = foregroundActivity ?: return false
 
@@ -150,13 +151,21 @@ class MainActivity : ComponentActivity() {
                 android.util.Log.w("SenshiniaWake", "Transfert direct refusé hors du thread principal.")
                 return false
             }
-            return activity.handleForegroundWakeRequest(requestId)
+            return activity.handleForegroundWakeRequest(requestId, command)
         }
     }
     var forceVoiceStartRequest by mutableStateOf(false)
         private set
     var pendingWakeRequestId by mutableStateOf(0L)
         private set
+    var pendingWakeCommand by mutableStateOf("")
+        private set
+
+    fun consumePendingWakeCommand(): String {
+        val command = pendingWakeCommand
+        pendingWakeCommand = ""
+        return command
+    }
 
     fun consumeForceVoiceStartRequest(): Boolean {
         val shouldStart = forceVoiceStartRequest
@@ -164,7 +173,7 @@ class MainActivity : ComponentActivity() {
         return shouldStart
     }
 
-    private fun handleForegroundWakeRequest(requestId: Long): Boolean {
+    private fun handleForegroundWakeRequest(requestId: Long, command: String? = null): Boolean {
         if (foregroundActivity !== this || requestId <= 0L || !hasWindowFocus()) return false
         if (lastHandledWakeRequestId == requestId) {
             if (pendingWakeRequestId == requestId) scheduleWakeActivityVisibleAcknowledgement(requestId)
@@ -172,6 +181,7 @@ class MainActivity : ComponentActivity() {
         }
         lastHandledWakeRequestId = requestId
         pendingWakeRequestId = requestId
+        pendingWakeCommand = command?.trim().orEmpty()
         forceVoiceStartRequest = true
         showVoiceOnLockScreen()
         voiceRequestToken++
@@ -271,6 +281,7 @@ class MainActivity : ComponentActivity() {
         incoming ?: return
         val wakeRequestId = incoming.getLongExtra(EXTRA_WAKE_REQUEST_ID, 0L)
         val isWakeWordRequest = wakeRequestId > 0L
+        val wakeCommand = incoming.getStringExtra(EXTRA_WAKE_COMMAND)?.trim().orEmpty()
 
         if (isWakeWordRequest) {
             incoming.removeExtra(EXTRA_WAKE_REQUEST_ID)
@@ -281,10 +292,12 @@ class MainActivity : ComponentActivity() {
                     scheduleWakeActivityVisibleAcknowledgement(wakeRequestId)
                 }
                 incoming.removeExtra(EXTRA_START_VOICE)
+                incoming.removeExtra(EXTRA_WAKE_COMMAND)
                 return
             }
             lastHandledWakeRequestId = wakeRequestId
             pendingWakeRequestId = wakeRequestId
+            pendingWakeCommand = wakeCommand
             forceVoiceStartRequest = true
             // Do not acknowledge or hide the system Assistant session here.
             // onCreate/onNewIntent only means the Activity was constructed; wait
@@ -292,6 +305,7 @@ class MainActivity : ComponentActivity() {
             scheduleWakeActivityVisibleAcknowledgement(wakeRequestId)
         }
 
+        incoming.removeExtra(EXTRA_WAKE_COMMAND)
         val shouldStartVoice = incoming.action == Intent.ACTION_ASSIST ||
             incoming.action == Intent.ACTION_VOICE_COMMAND ||
             incoming.action == ACTION_HEADSET_VOICE ||
@@ -412,6 +426,7 @@ private fun SenshinScreen(context: Context) {
     val tasks = remember { mutableStateListOf<QuickTask>().apply { addAll(loadTasks(context)) } }
     var pendingMicrophoneMode by remember { mutableStateOf("command") }
     var voiceSessionActive by remember { mutableStateOf(false) }
+    var finishAfterWakeCommand by remember { mutableStateOf(false) }
     var voiceRecognitionFailures by remember { mutableIntStateOf(0) }
     var deferredActionAfterSpeech by remember { mutableStateOf<(() -> Unit)?>(null) }
     var afterTtsCallback by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -2608,7 +2623,25 @@ private fun SenshinScreen(context: Context) {
             val deferred = deferredActionAfterSpeech
             deferredActionAfterSpeech = null
             deferred?.invoke()
-            if (voiceSessionActive) {
+            val canReturnToPreviousApp = finishAfterWakeCommand &&
+                pendingCall == null && confirmedCall == null &&
+                calendarFlowStep == CalendarFlowStep.NONE && pendingCalendarDraft == null &&
+                pendingContactCommand.isBlank() && pendingEmergencyTestRecipientCommand.isBlank()
+            if (canReturnToPreviousApp) {
+                finishAfterWakeCommand = false
+                voiceSessionActive = false
+                if (wakeWordEnabled && !microphoneManuallyDisabled && !isPhoneCallActive(context) &&
+                    !context.getSharedPreferences("senshin_local_data", Context.MODE_PRIVATE)
+                        .getBoolean("recorder_active", false)
+                ) {
+                    WakeWordService.resume(context)
+                }
+                (context as? MainActivity)?.let { activity ->
+                    activity.window.decorView.postDelayed({
+                        if (!activity.isFinishing) activity.finish()
+                    }, 180L)
+                }
+            } else if (voiceSessionActive) {
                 aiScope.launch {
                     kotlinx.coroutines.delay(450)
                     if (voiceSessionActive && !isListening) listenNow()
@@ -2655,11 +2688,26 @@ private fun SenshinScreen(context: Context) {
     LaunchedEffect(voiceRequestToken) {
         if (voiceRequestToken > 0) {
             selectedTab = SenshinTab.HOME
-            val forceStart = (context as? MainActivity)?.consumeForceVoiceStartRequest() == true
+            val activity = context as? MainActivity
+            val forceStart = activity?.consumeForceVoiceStartRequest() == true
+            val firstWakeCommand = activity?.consumePendingWakeCommand().orEmpty()
             if (forceStart) {
-                // A Vosk wake word is a START command, never a toggle.
-                // Do not stop a conversation that is already active.
-                if (!voiceSessionActive && !isListening) startListening("command")
+                // Vosk already captured the first command while it owned the mic.
+                // Do not restart SpeechRecognizer and lose the phrase at the handoff.
+                if (firstWakeCommand.isNotBlank()) {
+                    finishAfterWakeCommand = true
+                    activity?.acknowledgePendingWakeConversation()
+                    latestProcessMessage(firstWakeCommand, true, emptyList(), null)
+                    val requiresFollowUp = pendingCall != null || confirmedCall != null ||
+                        calendarFlowStep != CalendarFlowStep.NONE || pendingCalendarDraft != null ||
+                        pendingContactCommand.isNotBlank() || pendingEmergencyTestRecipientCommand.isNotBlank()
+                    if (requiresFollowUp) {
+                        finishAfterWakeCommand = false
+                        voiceSessionActive = true
+                    }
+                } else if (!voiceSessionActive && !isListening) {
+                    startListening("command")
+                }
             } else if (voiceSessionActive || isListening) {
                 // Physical double tap keeps its existing toggle-to-stop behavior.
                 stopVoiceSession()
