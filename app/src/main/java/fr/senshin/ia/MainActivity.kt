@@ -489,6 +489,43 @@ private fun SenshinScreen(context: Context) {
             pendingContactCommand.isNotBlank() ||
             pendingEmergencyTestRecipientCommand.isNotBlank()
 
+    fun normalizeCallConfirmation(value: String): String {
+        return java.text.Normalizer.normalize(
+            value.lowercase(Locale.FRANCE).replace("’", "'"),
+            java.text.Normalizer.Form.NFD
+        )
+            .replace(Regex("\\p{Mn}+"), "")
+            .replace(Regex("[^a-z0-9']"), " ")
+            .replace("'", " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+    }
+
+    fun isAffirmativeCallConfirmation(value: String): Boolean {
+        val phrase = normalizeCallConfirmation(value)
+        val firstWord = phrase.substringBefore(' ')
+        return firstWord in setOf("oui", "ouais", "ouep", "yep", "ok", "okay", "yes") ||
+            phrase.startsWith("je confirme") ||
+            phrase.startsWith("confirme") ||
+            phrase.startsWith("vas y") ||
+            phrase.startsWith("d accord") ||
+            phrase.startsWith("bien sur") ||
+            phrase.startsWith("tu peux appeler") ||
+            phrase.startsWith("je veux bien")
+    }
+
+    fun isNegativeCallConfirmation(value: String): Boolean {
+        val phrase = normalizeCallConfirmation(value)
+        val firstWord = phrase.substringBefore(' ')
+        return firstWord in setOf("non", "nan", "no", "stop") ||
+            phrase.startsWith("annule") ||
+            phrase.startsWith("annuler") ||
+            phrase.startsWith("laisse tomber") ||
+            phrase.startsWith("je refuse") ||
+            phrase.startsWith("je ne veux pas") ||
+            phrase.startsWith("je veux pas")
+    }
+
     fun isWakeWordOnlyRecognition(value: String): Boolean {
         val normalized = java.text.Normalizer.normalize(
             value.lowercase(Locale.FRENCH).replace("’", "'"),
@@ -1466,22 +1503,21 @@ private fun SenshinScreen(context: Context) {
             return
         }
         if (pendingCall != null) {
-            val affirmative = setOf("oui", "ouais", "oui je confirme", "je confirme", "confirme", "vas-y confirme", "vas y confirme")
-            val negative = setOf("non", "non annule", "annule", "annuler", "stop", "ne lance pas", "laisse tomber")
             when {
-                command in negative || command.startsWith("non ") -> {
+                isNegativeCallConfirmation(command) -> {
                     pendingCall = null
+                    voiceSessionActive = false
                     status = "Appel annulé. Aucun numéro n'a été composé."
                     chat.add(ChatMessage(false, status))
                     speak(status)
                 }
-                // A clear affirmative is the confirmation. Do not reject "oui"
-                // because Android's confidence score is low or alternatives disagree.
-                command in affirmative -> confirmPendingCall()
+                isAffirmativeCallConfirmation(command) -> confirmPendingCall()
                 else -> {
-                    status = "Réponds simplement « oui » pour appeler, ou « non » pour annuler."
+                    // A recognition fragment that is not a clear yes/no must not
+                    // cancel the pending call. The voice listener will quietly retry.
+                    status = "Je n'ai pas reconnu ta réponse. Dis oui pour appeler ou non pour annuler."
                     chat.add(ChatMessage(false, status))
-                    speak(status)
+                    if (!fromVoice) speak(status)
                 }
             }
             return
@@ -1491,7 +1527,12 @@ private fun SenshinScreen(context: Context) {
                 .replace(Regex("""^(?:moi |mon |ma |mes |le |la |les )"""), "")
                 .replace(Regex("""\s+(?:s'il te plait|s il te plait|stp|svp)$"""), "")
         } else ""
-        val namedPhoneBookContact = if (command.startsWith("appelle ")) {
+        val explicitForcesDeLOrdreRequest = command.startsWith("appelle ") && (
+            command.contains("forces de l'ordre") || command.contains("force de l'ordre") ||
+                command.contains("police nationale") || command.contains("gendarmerie") ||
+                command.contains("gendarmes")
+        )
+        val namedPhoneBookContact = if (command.startsWith("appelle ") && !explicitForcesDeLOrdreRequest) {
             phoneBookContacts.firstOrNull { contactNameMatches(requestedContactName, it.name) }
                 ?: if (normalizeContactName(requestedContactName) in setOf(
                     "scene chinoise", "la scene chinoise", "une scene chinoise"
@@ -2328,6 +2369,9 @@ private fun SenshinScreen(context: Context) {
                 wakeMicStartRetries = 0
                 voiceRecognitionFailures = 0
                 status = "MICRO ACTIF — PARLE MAINTENANT"
+                // The existing short acknowledgement tone signals each silent follow-up capture.
+                // Keep its original sound, duration and volume unchanged.
+                if (hasPendingVoiceFollowUp() && !readyPromptPending) playVoiceReadyTone()
                 (context as? MainActivity)?.acknowledgePendingWakeConversation()
             }
             override fun onBeginningOfSpeech() {
@@ -2370,6 +2414,18 @@ private fun SenshinScreen(context: Context) {
                 if (error == SpeechRecognizer.ERROR_NO_MATCH ||
                     error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
                 ) {
+                    if (pendingCall != null) {
+                        // Silence/no-match is normal while the user is answering a call
+                        // confirmation. Keep listening; never speak another readiness prompt
+                        // and never expire the pending call because of ASR silence.
+                        voiceSessionActive = true
+                        status = "Micro prêt. Dis oui pour confirmer ou non pour annuler."
+                        aiScope.launch {
+                            kotlinx.coroutines.delay(350L)
+                            if (voiceSessionActive && !isListening && pendingCall != null) listenNow()
+                        }
+                        return
+                    }
                     if (!hasPendingVoiceFollowUp()) {
                         voiceSessionActive = false
                         status = "Aucune demande entendue. Micro de commande arrêté."
@@ -2451,16 +2507,23 @@ private fun SenshinScreen(context: Context) {
                 if (!voiceSessionActive) return
                 voiceRecognitionFailures = 0
                 val candidates = results?.getStringArrayList(SpeechRecognizer.RESULTS_RECOGNITION)?.toList().orEmpty()
-                val confirmationWords = setOf(
-                    "oui", "ouais", "ok", "d'accord", "d accord", "je confirme", "oui je confirme",
-                    "non", "non annule", "annule", "annuler", "stop"
-                )
                 val selectedCandidate = if (latestPendingCall != null) {
                     candidates.firstOrNull { candidate ->
-                        candidate.lowercase(Locale.FRANCE).replace(Regex("[’]"), "'")
-                            .trim().trimEnd('.', '!', '?', ',') in confirmationWords
+                        isAffirmativeCallConfirmation(candidate) || isNegativeCallConfirmation(candidate)
                     }
                 } else null
+                if (latestPendingCall != null && selectedCandidate == null) {
+                    // Do not feed an unclear recognition result to the command parser.
+                    // Keep the pending call alive and silently listen for a clear yes/no.
+                    voiceSessionActive = true
+                    voiceRecognitionFailures = 0
+                    status = "Je n'ai pas reconnu ta réponse. Le micro reste ouvert ; dis oui ou non."
+                    aiScope.launch {
+                        kotlinx.coroutines.delay(350L)
+                        if (voiceSessionActive && !isListening && pendingCall != null) listenNow()
+                    }
+                    return
+                }
                 val confidenceScores = results?.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES)
                 val spoken = (selectedCandidate ?: chooseBestVoiceCandidate(candidates, confidenceScores)).trim()
                 val selectedIndex = candidates.indexOf(spoken).takeIf { it >= 0 } ?: 0
@@ -2735,7 +2798,9 @@ private fun SenshinScreen(context: Context) {
         }
     }
 
-    retrySpeechCapture = { if (voiceSessionActive && !isListening) announceReadyPromptThenListen() }
+    // The initial session already received its spoken "Je t'écoute".
+    // Every retry or multi-step answer now reopens the microphone silently.
+    retrySpeechCapture = { if (voiceSessionActive && !isListening) listenNow() }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) announceReadyPromptThenListen()
         else {
@@ -2907,12 +2972,12 @@ private fun SenshinScreen(context: Context) {
             } else if (canReturnToPreviousApp) {
                 finishWakeActivityIfRequested()
             } else if (needsAnotherAnswer || voiceSessionActive) {
-                // Continue only for a real multi-step flow. Announce readiness before
-                // every new capture so the user never has to watch the display.
+                // One spoken readiness cue starts the conversation. Follow-up turns
+                // reopen the microphone silently; the existing ready beep confirms capture.
                 voiceSessionActive = true
                 aiScope.launch {
                     kotlinx.coroutines.delay(300L)
-                    if (voiceSessionActive && !isListening) announceReadyPromptThenListen()
+                    if (voiceSessionActive && !isListening) listenNow()
                 }
             } else {
                 voiceSessionActive = false
@@ -2981,16 +3046,8 @@ private fun SenshinScreen(context: Context) {
             }
         }
     }
-    LaunchedEffect(pendingCall?.number, pendingCall?.label) {
-        val waitingFor = pendingCall ?: return@LaunchedEffect
-        kotlinx.coroutines.delay(20_000)
-        if (pendingCall?.number == waitingFor.number && pendingCall?.label == waitingFor.label) {
-            pendingCall = null
-            status = "Confirmation expirée. Aucun appel n'a été lancé."
-            chat.add(ChatMessage(false, status))
-            speak(status)
-        }
-    }
+    // A pending call is cleared only by a clear spoken "oui", "non", or
+    // an explicit user stop. ASR silence/timeouts must not expire the confirmation.
     val locationLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestMultiplePermissions()) { grants ->
         if (grants.values.any { it }) sharePosition(context) { status = it }
         else status = "Autorisation de localisation refusée."
