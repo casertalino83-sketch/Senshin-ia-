@@ -10,6 +10,7 @@ import android.graphics.drawable.GradientDrawable
 import android.os.Handler
 import android.os.Looper
 import android.service.voice.VoiceInteractionSession
+import android.util.Log
 import android.util.TypedValue
 import android.view.Gravity
 import android.view.View
