@@ -1770,16 +1770,21 @@ private fun SenshinScreen(context: Context) {
             "lance le gps a ", "lance gps a ",
             "ouvre le gps pour aller a ", "ouvre gps pour aller a ",
             "ouvre le gps pour ", "ouvre gps pour ", "ouvre le gps vers ", "ouvre gps vers ",
+            "ouvre le gps a ", "ouvre gps a ", "mets le trajet vers ",
             "gps pour aller a ", "gps pour ", "gps vers ", "gps jusqu a ", "gps a ",
             "lance un gps pour ", "lance un gps vers ", "mets un gps pour ",
-            "lance l itineraire vers ", "lance un itineraire vers ",
-            "mets l itineraire vers ", "mets un itineraire vers ",
+            "lance l itineraire vers ", "lance l itineraire a ", "lance un itineraire vers ",
+            "mets l itineraire vers ", "mets l itineraire a ", "mets un itineraire vers ",
+            "calcule l itineraire vers ", "calcule un itineraire vers ",
+            "mets le trajet vers ", "lance le trajet vers ",
+            "ouvre la navigation vers ", "lance la navigation vers ",
             "itineraire google maps pour ", "itineraire google maps vers ",
             "itineraire waze pour ", "itineraire waze vers ",
             "itineraire pour ", "itineraire vers ", "itineraire jusqu a ",
             "navigue sur google maps vers ", "navigue sur waze vers ",
             "navigue vers ", "navigue a ",
-            "emmene moi a ", "emmene moi chez ",
+            "emmene moi a ", "emmene moi chez ", "emmene moi jusqu a ",
+            "amene moi a ", "amene moi chez ", "ramene moi a ", "ramene moi chez ",
             "conduis moi a ", "conduis moi chez ",
             "va vers ", "va a ", "va chez ", "va au ", "va aux ",
             "guide moi vers ",
@@ -1792,7 +1797,7 @@ private fun SenshinScreen(context: Context) {
         val navigationPrefix = navigationPrefixes.firstOrNull { normalizedQuestion.startsWith(it) }
         val openGpsOnly = normalizedQuestion in setOf(
             "ouvre le gps", "ouvre gps", "lance le gps", "lance gps",
-            "ouvre la navigation", "lance la navigation",
+            "mets le gps", "mets gps", "ouvre la navigation", "lance la navigation",
             "ouvre waze", "lance waze"
         )
         if (navigationPrefix != null || openGpsOnly) {
@@ -1806,8 +1811,12 @@ private fun SenshinScreen(context: Context) {
             destination = when (destination) {
                 "la maison", "ma maison", "chez moi", "mon domicile", "domicile" -> "maison"
                 "mon travail", "au travail", "mon bureau", "au bureau", "bureau" -> "travail"
-                "avenue 83", "l avenue 83", "a l avenue 83" -> "Avenue 83, La Valette-du-Var, France"
-                else -> destination
+                "avenue 83", "l avenue 83", "a l avenue 83",
+                "centre commercial avenue 83", "centre commercial l avenue 83" ->
+                    "Avenue 83, La Valette-du-Var, France"
+                else -> if (destination.contains("avenue 83")) {
+                    "Avenue 83, La Valette-du-Var, France"
+                } else destination
             }
             val preferWaze = !googleMapsRequest
             val destinationLabel = destination.ifBlank { "la carte" }
