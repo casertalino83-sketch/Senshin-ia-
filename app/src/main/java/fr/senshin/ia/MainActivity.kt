@@ -1800,8 +1800,8 @@ private fun SenshinScreen(context: Context) {
                 normalizedQuestion.removePrefix(it).trim()
             }.orEmpty()
             destination = destination
-                .replace(Regex("""\\s+(?:s il te plait|stp|svp)$"""), "")
-                .replace(Regex("""\\s+(?:avec|sur|dans)\\s+(?:waze|google maps)$"""), "")
+                .replace(Regex("""\s+(?:s il te plait|stp|svp)$"""), "")
+                .replace(Regex("""\s+(?:avec|sur|dans)\s+(?:waze|google maps)$"""), "")
                 .trim()
             destination = when (destination) {
                 "la maison", "ma maison", "chez moi", "mon domicile", "domicile" -> "maison"
@@ -1831,7 +1831,7 @@ private fun SenshinScreen(context: Context) {
         }
 
         val explicitPlaylistUri = Regex(
-            """^(?:lance|ouvre|joue)\\s+(spotify:playlist:[A-Za-z0-9]+|https?://open\\.spotify\\.com/playlist/[A-Za-z0-9]+.*)$"""
+            """^(?:lance|ouvre|joue)\s+(spotify:playlist:[A-Za-z0-9]+|https?://open\.spotify\.com/playlist/[A-Za-z0-9]+.*)$"""
         ).find(command)?.groupValues?.get(1)
         val personalPlaylistRequest = SpotifyPersonalLibrary.parseVoiceRequest(command)
         if (!explicitPlaylistUri.isNullOrBlank()) {
@@ -3132,6 +3132,22 @@ private fun SenshinScreen(context: Context) {
                         status = message
                         chat.add(ChatMessage(false, message))
                         speak(status)
+                    },
+                    onSyncSpotify = {
+                        val clientId = spotifyClientId.trim()
+                        if (clientId.isBlank()) {
+                            spotifySyncStatus = "Renseigne ton Client ID Spotify avant de synchroniser."
+                        } else {
+                            spotifySyncStatus = "Synchronisation Spotify en cours…"
+                            Thread {
+                                val result = SpotifyPersonalLibrary.syncLibrary(context, clientId)
+                                (context as? MainActivity)?.runOnUiThread {
+                                    spotifySyncStatus = result
+                                    spotifyPlaylistCount = SpotifyPersonalLibrary.cachedPlaylistCount(context)
+                                    status = result
+                                }
+                            }.start()
+                        }
                     }
                 )
             }
@@ -3573,6 +3589,7 @@ private fun ToolsPage(
     onSpotifyClientIdChange: (String) -> Unit,
     onSaveSpotifyClientId: () -> Unit,
     onConnectSpotify: () -> Unit,
+    onSyncSpotify: () -> Unit,
     onOpenMediaAccessSettings: () -> Unit,
     onShareLocation: () -> Unit,
     onSetAssistant: () -> Unit,
@@ -3712,7 +3729,12 @@ private fun ToolsPage(
                     onClick = onConnectSpotify,
                     enabled = spotifyClientId.isNotBlank(),
                     modifier = Modifier.fillMaxWidth()
-                ) { Text("Connecter et synchroniser mes playlists") }
+                ) { Text("Connecter Spotify pour la première fois") }
+                OutlinedButton(
+                    onClick = onSyncSpotify,
+                    enabled = spotifyClientId.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Synchroniser mes playlists") }
                 Text(
                     "À faire une seule fois : créer une application dans Spotify for Developers, ajouter l'URI de redirection ci-dessus, puis saisir son Client ID ici. Spotify demandera ensuite l'accès à la bibliothèque privée et l'autorisation de contrôle de lecture.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
