@@ -265,7 +265,7 @@ object SpotifyPersonalLibrary {
         semanticMappings.firstOrNull { command == it.first }?.let {
             return SpotifyVoiceRequest(it.second, false)
         }
-        if (command in setOf("lance ma playlist", "mets ma playlist", "joue ma playlist", "écoute ma playlist")) {
+        if (command in setOf("lance ma playlist", "mets ma playlist", "joue ma playlist", "ecoute ma playlist")) {
             return SpotifyVoiceRequest("", false)
         }
         return null
