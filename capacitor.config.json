@@ -1,0 +1,6 @@
+{
+  "appId": "fr.caserta.senshinia",
+  "appName": "Senshin IA",
+  "webDir": "www",
+  "bundledWebRuntime": false
+}
