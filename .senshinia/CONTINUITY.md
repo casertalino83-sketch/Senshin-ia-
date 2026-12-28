@@ -5,7 +5,7 @@
 - **Mot seul :** si l'utilisateur dit uniquement « Senshin », Vosk garde le microphone ouvert pendant 10 secondes pour attendre la commande suivante. Aucun écran Senshinia ne s'ouvre tant qu'aucune commande n'a été entendue. La fenêtre se prolonge pendant qu'une phrase est en cours.
 - **Phrase continue :** « Senshin, [commande] » est extraite et transmise directement. Le cas avec une courte pause — « Senshin » puis « [commande] » — est également pris en charge.
 - **Transfert :** la première commande est persistée avec l'identifiant de réveil, puis acheminée à travers `VoiceInteractionService` et la session Assistant jusqu'à `MainActivity`. La reconnaissance conversationnelle ne redémarre donc pas pour tenter de rattraper une phrase déjà perdue.
-- **Retour au téléphone :** après une commande sans confirmation ni dialogue en plusieurs étapes, Senshinia termine son écran après sa réponse et rend la main à l'application précédente. Les interactions nécessitant une réponse (confirmation d'appel, autorisation ou étape d'agenda) gardent la conversation active.
+- **Retour au téléphone :** après un réveil depuis une autre application ou l’écran verrouillé, une commande simple ferme l’écran Senshinia après sa réponse et rend la main à l’application précédente. Si Senshinia était déjà au premier plan, elle reste ouverte. Les interactions nécessitant une réponse (confirmation d’appel, autorisation ou étape d’agenda) gardent la conversation active.
 - **Écran verrouillé :** le chemin officiel `VoiceInteractionService` reste utilisé ; aucun code de verrouillage n'est contourné.
 - **Version 1.10.9 / versionCode 77**, branche `android-native`. Build CI à vérifier après commit ; test matériel POCO X7 Pro/HyperOS non réalisé dans cet environnement.
 

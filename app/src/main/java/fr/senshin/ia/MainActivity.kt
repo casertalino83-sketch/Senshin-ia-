@@ -160,6 +160,14 @@ class MainActivity : ComponentActivity() {
         private set
     var pendingWakeCommand by mutableStateOf("")
         private set
+    var pendingWakeCommandShouldReturn by mutableStateOf(false)
+        private set
+
+    fun consumePendingWakeCommandShouldReturn(): Boolean {
+        val shouldReturn = pendingWakeCommandShouldReturn
+        pendingWakeCommandShouldReturn = false
+        return shouldReturn
+    }
 
     fun consumePendingWakeCommand(): String {
         val command = pendingWakeCommand
@@ -182,6 +190,7 @@ class MainActivity : ComponentActivity() {
         lastHandledWakeRequestId = requestId
         pendingWakeRequestId = requestId
         pendingWakeCommand = command?.trim().orEmpty()
+        pendingWakeCommandShouldReturn = false
         forceVoiceStartRequest = true
         showVoiceOnLockScreen()
         voiceRequestToken++
@@ -298,6 +307,7 @@ class MainActivity : ComponentActivity() {
             lastHandledWakeRequestId = wakeRequestId
             pendingWakeRequestId = wakeRequestId
             pendingWakeCommand = wakeCommand
+            pendingWakeCommandShouldReturn = true
             forceVoiceStartRequest = true
             // Do not acknowledge or hide the system Assistant session here.
             // onCreate/onNewIntent only means the Activity was constructed; wait
@@ -2690,12 +2700,13 @@ private fun SenshinScreen(context: Context) {
             selectedTab = SenshinTab.HOME
             val activity = context as? MainActivity
             val forceStart = activity?.consumeForceVoiceStartRequest() == true
+            val returnToPreviousApp = if (forceStart) activity?.consumePendingWakeCommandShouldReturn() == true else false
             val firstWakeCommand = activity?.consumePendingWakeCommand().orEmpty()
             if (forceStart) {
                 // Vosk already captured the first command while it owned the mic.
                 // Do not restart SpeechRecognizer and lose the phrase at the handoff.
                 if (firstWakeCommand.isNotBlank()) {
-                    finishAfterWakeCommand = true
+                    finishAfterWakeCommand = returnToPreviousApp
                     activity?.acknowledgePendingWakeConversation()
                     latestProcessMessage(firstWakeCommand, true, emptyList(), null)
                     val requiresFollowUp = pendingCall != null || confirmedCall != null ||
