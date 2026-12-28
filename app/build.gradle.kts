@@ -11,8 +11,8 @@ android {
         applicationId = "fr.senshin.ia"
         minSdk = 26
         targetSdk = 35
-        versionCode = 86
-        versionName = "1.10.18"
+        versionCode = 87
+        versionName = "1.10.19"
         manifestPlaceholders["appLabel"] = "Senshinia"
     }
     signingConfigs {
@@ -59,5 +59,7 @@ dependencies {
     implementation("net.java.dev.jna:jna:5.18.1@aar")
     implementation("com.alphacephei:vosk-android:0.3.75@aar")
     implementation("com.google.mlkit:genai-prompt:1.0.0")
+    implementation(files("libs/spotify-app-remote-release-0.8.0.aar"))
+    implementation("com.google.code.gson:gson:2.10.1")
 }
 
