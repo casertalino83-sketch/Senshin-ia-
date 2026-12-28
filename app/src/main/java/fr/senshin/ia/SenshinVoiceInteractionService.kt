@@ -121,6 +121,7 @@ class SenshinVoiceInteractionService : VoiceInteractionService() {
             putLong(WAKE_REQUEST_ID, requestId)
         }
 
+        WakeWordService.reportWakeSessionRequested(this, requestId)
         try {
             showSession(args, 0)
             Log.i("SenshiniaWake", "Session Assistant demandée pour la requête " + requestId + ".")

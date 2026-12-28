@@ -45,6 +45,7 @@ class WakeWordService : Service() {
         const val ACTION_STOP = "fr.senshin.ia.wake.STOP"
         const val ACTION_PAUSE = "fr.senshin.ia.wake.PAUSE"
         const val ACTION_RESUME = "fr.senshin.ia.wake.RESUME"
+        const val ACTION_WAKE_SESSION_REQUESTED = "fr.senshin.ia.wake.SESSION_REQUESTED"
         const val ACTION_WAKE_ACTIVITY_LAUNCHED = "fr.senshin.ia.wake.ACTIVITY_LAUNCHED"
         const val ACTION_WAKE_ACTIVITY_OPENED = "fr.senshin.ia.wake.ACTIVITY_OPENED"
         const val ACTION_WAKE_ACTIVITY_FAILED = "fr.senshin.ia.wake.ACTIVITY_FAILED"
@@ -100,6 +101,16 @@ class WakeWordService : Service() {
             } catch (error: Exception) {
                 Log.e("SenshiniaWake", "Impossible d'envoyer la commande de $label au service de veille.", error)
             }
+        }
+
+        fun reportWakeSessionRequested(context: Context, requestId: Long) {
+            dispatchForegroundCommand(
+                context,
+                Intent(context, WakeWordService::class.java)
+                    .setAction(ACTION_WAKE_SESSION_REQUESTED)
+                    .putExtra(EXTRA_WAKE_REQUEST_ID, requestId),
+                "demande de session Assistant"
+            )
         }
 
         fun reportWakeActivityLaunched(context: Context, requestId: Long) {
@@ -361,6 +372,16 @@ class WakeWordService : Service() {
         val action = intent?.action
 
         when (action) {
+            ACTION_WAKE_SESSION_REQUESTED -> {
+                val receivedId = intent?.getLongExtra(EXTRA_WAKE_REQUEST_ID, 0L) ?: 0L
+                val storedId = prefs.getLong(PREF_WAKE_HANDOFF_REQUEST_ID, 0L)
+                if (receivedId > 0L && storedId > 0L && receivedId != storedId) {
+                    Log.w("SenshiniaWake", "Ancienne demande Assistant ignorée.")
+                    return START_STICKY
+                }
+                updateNotification("Mot reconnu. Android est sollicité pour ouvrir Senshinia…")
+                return START_STICKY
+            }
             ACTION_WAKE_ACTIVITY_LAUNCHED -> {
                 val receivedId = intent?.getLongExtra(EXTRA_WAKE_REQUEST_ID, 0L) ?: 0L
                 val storedId = prefs.getLong(PREF_WAKE_HANDOFF_REQUEST_ID, 0L)

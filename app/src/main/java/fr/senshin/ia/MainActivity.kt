@@ -126,13 +126,30 @@ class MainActivity : ComponentActivity() {
         fun dispatchWakeRequestToForeground(requestId: Long): Boolean {
             if (requestId <= 0L) return false
             val activity = foregroundActivity ?: return false
-            if (android.os.Looper.myLooper() == android.os.Looper.getMainLooper()) {
-                return activity.handleForegroundWakeRequest(requestId)
+
+            // RESUMED is not enough: Android may keep an Activity resumed behind
+            // keyguard or with the display off. In that case the hidden Activity
+            // cannot bring itself back; let the system VoiceInteraction session do it.
+            val powerManager = activity.getSystemService(android.os.PowerManager::class.java)
+            val keyguardManager = activity.getSystemService(android.app.KeyguardManager::class.java)
+            if (powerManager?.isInteractive != true ||
+                keyguardManager?.isKeyguardLocked == true ||
+                !activity.hasWindowFocus()
+            ) {
+                android.util.Log.i(
+                    "SenshiniaWake",
+                    "Activité existante ignorée : écran éteint/verrouillé ou fenêtre sans focus ; transfert Assistant système requis."
+                )
+                return false
             }
-            activity.runOnUiThread {
-                activity.handleForegroundWakeRequest(requestId)
+
+            // This method is always called from the service's main-thread handler.
+            // Never report a successful handoff for a UI callback that has only been queued.
+            if (android.os.Looper.myLooper() != android.os.Looper.getMainLooper()) {
+                android.util.Log.w("SenshiniaWake", "Transfert direct refusé hors du thread principal.")
+                return false
             }
-            return true
+            return activity.handleForegroundWakeRequest(requestId)
         }
     }
     var forceVoiceStartRequest by mutableStateOf(false)
@@ -147,16 +164,42 @@ class MainActivity : ComponentActivity() {
     }
 
     private fun handleForegroundWakeRequest(requestId: Long): Boolean {
-        if (foregroundActivity !== this || requestId <= 0L) return false
-        if (lastHandledWakeRequestId == requestId) return true
+        if (foregroundActivity !== this || requestId <= 0L || !hasWindowFocus()) return false
+        if (lastHandledWakeRequestId == requestId) {
+            if (pendingWakeRequestId == requestId) scheduleWakeActivityVisibleAcknowledgement(requestId)
+            return true
+        }
         lastHandledWakeRequestId = requestId
         pendingWakeRequestId = requestId
         forceVoiceStartRequest = true
         showVoiceOnLockScreen()
-        SenshinVoiceInteractionService.acknowledgeWakeActivityLaunched(this, requestId)
         voiceRequestToken++
-        android.util.Log.i("SenshiniaWake", "Mot de réveil transmis directement à MainActivity déjà au premier plan : " + requestId)
+        scheduleWakeActivityVisibleAcknowledgement(requestId)
+        android.util.Log.i("SenshiniaWake", "Mot de réveil transmis directement à MainActivity visible et déverrouillée : " + requestId)
         return true
+    }
+
+    private fun scheduleWakeActivityVisibleAcknowledgement(requestId: Long) {
+        window.decorView.postDelayed({
+            if (pendingWakeRequestId != requestId || isFinishing || !hasWindowFocus()) return@postDelayed
+            android.util.Log.i(
+                "SenshiniaWake",
+                "MainActivity possède réellement le focus de fenêtre ; confirmation du transfert " + requestId + "."
+            )
+            SenshinVoiceInteractionService.acknowledgeWakeActivityLaunched(this, requestId)
+            // Hiding the VoiceInteraction layer from onCreate was too early: the
+            // Activity had not necessarily been brought on screen yet. Dismiss only
+            // after Android reports that MainActivity really owns window focus.
+            SenshinVoiceInteractionSessionService.dismissAfterActivityLaunched()
+        }, 350L)
+    }
+
+    override fun onWindowFocusChanged(hasFocus: Boolean) {
+        super.onWindowFocusChanged(hasFocus)
+        if (hasFocus) {
+            val requestId = pendingWakeRequestId
+            if (requestId > 0L) scheduleWakeActivityVisibleAcknowledgement(requestId)
+        }
     }
 
     fun acknowledgePendingWakeConversation() {
@@ -229,20 +272,23 @@ class MainActivity : ComponentActivity() {
         val isWakeWordRequest = wakeRequestId > 0L
 
         if (isWakeWordRequest) {
-            // This confirms activity delivery only. The request remains pending until
-            // SpeechRecognizer.onReadyForSpeech confirms the conversation microphone.
-            SenshinVoiceInteractionService.acknowledgeWakeActivityLaunched(this, wakeRequestId)
-            // Confirm Activity delivery before dismissing the system-owned assistant
-            // session. Never tear down the launch layer on an arbitrary short timer.
-            SenshinVoiceInteractionSessionService.dismissAfterActivityLaunched()
             incoming.removeExtra(EXTRA_WAKE_REQUEST_ID)
             if (lastHandledWakeRequestId == wakeRequestId) {
+                // A duplicate Assistant launch must not restart an already running
+                // conversation, but it may still confirm visibility if it is pending.
+                if (pendingWakeRequestId == wakeRequestId) {
+                    scheduleWakeActivityVisibleAcknowledgement(wakeRequestId)
+                }
                 incoming.removeExtra(EXTRA_START_VOICE)
                 return
             }
             lastHandledWakeRequestId = wakeRequestId
             pendingWakeRequestId = wakeRequestId
             forceVoiceStartRequest = true
+            // Do not acknowledge or hide the system Assistant session here.
+            // onCreate/onNewIntent only means the Activity was constructed; wait
+            // until its window is actually in front of the user.
+            scheduleWakeActivityVisibleAcknowledgement(wakeRequestId)
         }
 
         val shouldStartVoice = incoming.action == Intent.ACTION_ASSIST ||

@@ -1,3 +1,13 @@
+## Senshinia 1.10.5 — correction du transfert écran verrouillé (28 décembre 2026)
+
+- **Cause logicielle ciblée :** le raccourci direct était choisi dès que MainActivity avait reçu `onResume`, sans vérifier que l'écran était interactif, que Keyguard était déverrouillé et que la fenêtre possédait le focus. Une Activity restée derrière le verrou pouvait donc consommer le réveil sans être visible.
+- **Routage corrigé :** le chemin direct n'est utilisé que lorsque MainActivity est réellement visible, déverrouillée et focalisée. Écran éteint ou verrouillé, le réveil passe obligatoirement par la session système `VoiceInteractionService` / `startAssistantActivity`.
+- **Fermeture de session corrigée :** le code ne masque plus la session Assistant depuis `onCreate`/ `onNewIntent`. L'accusé de réception et la fermeture du pont Assistant sont différés jusqu'à ce que `MainActivity` confirme le focus réel de sa fenêtre. Le watchdog reste actif jusqu'à cette confirmation.
+- **Diagnostic :** la notification passe à l'état « Android est sollicité pour ouvrir Senshinia… » avant `showSession()`, puis à « écran Senshin ouvert » uniquement après le focus fenêtre. Cela évite de confondre détection du mot, demande Assistant et ouverture effective.
+- **Version 1.10.5 / versionCode 73**, branche `android-native`. Compilation et vérification CI à venir. Aucun test physique POCO X7 Pro/HyperOS n'est revendiqué à ce stade.
+
+---
+
 ## Validation CI 1.10.4 — APK preview compilée (27 décembre 2026)
 
 - Commit source compilé : `128448133d65a4dfb0567b7903a6fc8e6a56e7a7`.
