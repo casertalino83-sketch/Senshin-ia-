@@ -440,6 +440,7 @@ private fun SenshinScreen(context: Context) {
     var voiceSessionActive by remember { mutableStateOf(false) }
     var finishAfterWakeCommand by remember { mutableStateOf(false) }
     var voiceRecognitionFailures by remember { mutableIntStateOf(0) }
+    var wakeOnlyRecognitionRetries by remember { mutableIntStateOf(0) }
     var deferredActionAfterSpeech by remember { mutableStateOf<(() -> Unit)?>(null) }
     var afterTtsCallback by remember { mutableStateOf<(() -> Unit)?>(null) }
     var pendingCall by remember { mutableStateOf<PendingCall?>(null) }
@@ -468,18 +469,15 @@ private fun SenshinScreen(context: Context) {
     var activeUtteranceId by remember { mutableStateOf("") }
     val aiScope = rememberCoroutineScope()
     val voiceReadyTone = remember {
-        runCatching { ToneGenerator(AudioManager.STREAM_NOTIFICATION, 65) }.getOrNull()
+        runCatching { ToneGenerator(AudioManager.STREAM_SYSTEM, 70) }.getOrNull()
     }
     DisposableEffect(voiceReadyTone) {
         onDispose { runCatching { voiceReadyTone?.release() } }
     }
     fun playVoiceReadyTone() {
         val tone = voiceReadyTone ?: return
-        runCatching { tone.startTone(ToneGenerator.TONE_PROP_BEEP, 80) }
-        aiScope.launch {
-            kotlinx.coroutines.delay(150L)
-            runCatching { tone.startTone(ToneGenerator.TONE_PROP_BEEP, 80) }
-        }
+        // One short system beep, like normal voice dictation. No artificial double beep.
+        runCatching { tone.startTone(ToneGenerator.TONE_PROP_BEEP, 110) }
     }
     fun hasPendingVoiceFollowUp(): Boolean =
         pendingCall != null ||
@@ -488,6 +486,25 @@ private fun SenshinScreen(context: Context) {
             awaitingEmergencyTestRecipient ||
             pendingContactCommand.isNotBlank() ||
             pendingEmergencyTestRecipientCommand.isNotBlank()
+
+    fun isWakeWordOnlyRecognition(value: String): Boolean {
+        val normalized = java.text.Normalizer.normalize(
+            value.lowercase(Locale.FRENCH).replace("’", "'"),
+            java.text.Normalizer.Form.NFD
+        )
+            .replace(Regex("\\p{Mn}+"), "")
+            .replace(Regex("[^a-z0-9']"), " ")
+            .replace("'", " ")
+            .replace(Regex("\\s+"), " ")
+            .trim()
+        return normalized in setOf(
+            "senshin", "senshine", "senshinia", "shenzhen",
+            "sen shin", "san shin", "sain shin", "sein shin", "sin shin", "sun shin",
+            "une chine", "une scene", "scene chine", "la scene chine",
+            "scene chinoise", "la scene chinoise", "une scene chinoise",
+            "sunshine", "sun shine", "la sunshine", "la sun shine"
+        )
+    }
     fun finishWakeActivityIfRequested() {
         if (!finishAfterWakeCommand) return
         finishAfterWakeCommand = false
@@ -2367,6 +2384,34 @@ private fun SenshinScreen(context: Context) {
                 val selectedIndex = candidates.indexOf(spoken).takeIf { it >= 0 } ?: 0
                 val confidence = confidenceScores?.getOrNull(selectedIndex)
                 if (spoken.isNotBlank()) {
+                    // SpeechRecognizer can hear the tail of the wake word again after
+                    // Vosk hands off the microphone. Never send that word to the AI as a question.
+                    if (isWakeWordOnlyRecognition(spoken)) {
+                        wakeOnlyRecognitionRetries += 1
+                        if (wakeOnlyRecognitionRetries <= 2) {
+                            voiceSessionActive = true
+                            status = "Mot de réveil reconnu. Micro prêt : parle maintenant."
+                            aiScope.launch {
+                                kotlinx.coroutines.delay(280L)
+                                if (voiceSessionActive && !isListening) retrySpeechCapture?.invoke()
+                            }
+                        } else {
+                            wakeOnlyRecognitionRetries = 0
+                            voiceSessionActive = false
+                            status = "J'ai entendu « Senshin ». Dis ta demande après le signal micro."
+                            if (finishAfterWakeCommand) {
+                                finishWakeActivityIfRequested()
+                            } else if (wakeWordEnabled && !microphoneManuallyDisabled &&
+                                !isPhoneCallActive(context) &&
+                                !context.getSharedPreferences("senshin_local_data", Context.MODE_PRIVATE)
+                                    .getBoolean("recorder_active", false)
+                            ) {
+                                WakeWordService.resume(context)
+                            }
+                        }
+                        return
+                    }
+                    wakeOnlyRecognitionRetries = 0
                     // A normal request is one-shot. Flows that need an answer re-arm below.
                     voiceSessionActive = false
                     if (latestPendingCall != null) latestProcessMessage(spoken, true, candidates, confidence)
@@ -2624,6 +2669,7 @@ private fun SenshinScreen(context: Context) {
         }
     }
     fun startListening(mode: String = "command") {
+        wakeOnlyRecognitionRetries = 0
         // Opening the assistant only transfers microphone ownership to SpeechRecognizer.
         // Normal speech detection never sends media pause commands.
         microphoneManuallyDisabled = false
