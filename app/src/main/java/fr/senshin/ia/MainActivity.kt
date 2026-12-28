@@ -1586,7 +1586,7 @@ private fun SenshinScreen(context: Context) {
         }
 
         val asksEmergencyServices = command.startsWith("appelle ") && (
-            forcesDeLOrdreRequest ||
+            explicitForcesDeLOrdreRequest ||
                 normalizedQuestion.contains("police nationale") ||
                 normalizedQuestion.contains("police") ||
                 normalizedQuestion.contains("flics") ||
