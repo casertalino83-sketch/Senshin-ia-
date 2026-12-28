@@ -1,3 +1,14 @@
+## Validation CI 1.10.9 — APK preview compilée et téléversée (28 décembre 2026)
+
+- Commit source : `66ecae83a2cd25f9ae76eb830f85dad204583482`.
+- GitHub Actions #487, run `52207649371` : conclusion `success`; `assembleDebug` et téléversement de l'artefact réussis.
+- Artefact `senshin-ia-preview-debug-apk`, ID `18015605318`, taille 26 656 828 octets.
+- SHA-256 de l'archive ZIP de l'artefact : `407e34dd32faf6966c4339434eb667e4e725096e7d7392c7d5f31003ad7bf31d`.
+- Préversion debug signée avec la clé de test stable du dépôt ; build release signé ignoré car les secrets privés de signature ne sont pas configurés.
+- Limite : compilation vérifiée ; séquence Vosk → Assistant, écran éteint/verrouillé et microphone en arrière-plan doivent encore être validés physiquement sur POCO X7 Pro/HyperOS. Aucun test matériel n'est revendiqué.
+
+---
+
 ## Senshinia 1.10.9 — capture de la première commande avant le transfert Android (28 décembre 2026)
 
 - **Cause racine corrigée :** le détecteur Vosk interrompait `AudioRecord` dès une hypothèse partielle de « Senshin ». La commande prononcée juste après tombait dans la fenêtre entre la libération du micro et le démarrage de `SpeechRecognizer`.
@@ -7,7 +18,7 @@
 - **Transfert :** la première commande est persistée avec l'identifiant de réveil, puis acheminée à travers `VoiceInteractionService` et la session Assistant jusqu'à `MainActivity`. La reconnaissance conversationnelle ne redémarre donc pas pour tenter de rattraper une phrase déjà perdue.
 - **Retour au téléphone :** après un réveil depuis une autre application ou l’écran verrouillé, une commande simple ferme l’écran Senshinia après sa réponse et rend la main à l’application précédente. Si Senshinia était déjà au premier plan, elle reste ouverte. Les interactions nécessitant une réponse (confirmation d’appel, autorisation ou étape d’agenda) gardent la conversation active.
 - **Écran verrouillé :** le chemin officiel `VoiceInteractionService` reste utilisé ; aucun code de verrouillage n'est contourné.
-- **Version 1.10.9 / versionCode 77**, branche `android-native`. Build CI à vérifier après commit ; test matériel POCO X7 Pro/HyperOS non réalisé dans cet environnement.
+- **Version 1.10.9 / versionCode 77**, branche `android-native`. Build de prévisualisation validé par GitHub Actions #487 ; essais matériels POCO X7 Pro/HyperOS encore à réaliser.
 
 ---
 
