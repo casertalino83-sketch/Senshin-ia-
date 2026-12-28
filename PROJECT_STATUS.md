@@ -1,3 +1,14 @@
+## Validation CI 1.10.18 — APK preview compilée et vérifiée (28 décembre 2026)
+
+- **Commit compilé :** `eea49954123beadb64dcc7cf843a7998b181046f`, branche `android-native`.
+- **GitHub Actions #529 :** run `52225504762`, conclusion `success`; `assembleDebug` et téléversement de l'artefact réussis.
+- **Artefact :** `senshin-ia-preview-debug-apk`, ID `18021797591`, ZIP de 26 657 407 octets ; SHA-256 ZIP `e5e7a24449ce3939664b3cd4f93746f733aaaba8e163d0c7e2b6dce9ce6621f2`.
+- **APK extraite :** 54 102 390 octets ; SHA-256 APK `aef7490abf0c0284538f3e4897e7e09458a9ff8b65b637f4726da87ad8c13e8d`. Contrôle `unzip -t` réussi ; fichier reconnu comme paquet Android et manifeste présent.
+- **Signature :** preview/debug `fr.senshin.ia.preview`, signée avec la clé de test stable du projet. Les secrets privés de production ne sont pas configurés ; release signée de production ignorée.
+- **Limite :** compilation et intégrité vérifiées ; aucun essai réel du micro, du réveil et du routage d'appel sur POCO X7 Pro/HyperOS n'est revendiqué.
+
+---
+
 ## Senshinia 1.10.18 — réveil sans annonce, sans bip ajouté et routage direct du 17 (28 décembre 2026)
 
 - **Version :** 1.10.18 / `versionCode 86`, branche native `android-native` uniquement. Ne pas modifier `main`.
