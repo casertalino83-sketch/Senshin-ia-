@@ -1,3 +1,20 @@
+## Senshinia 1.10.15 — confirmation vocale et APK preview (28 décembre 2026)
+
+- **Version :** 1.10.15 / `versionCode 83`, branche exclusive `android-native`.
+- **Confirmation d'appel :** après la phrase de demande, le micro redémarre silencieusement. La phrase « Je t'écoute » n'est dite qu'au début de la conversation ; les tours suivants et les reprises après silence/échec ASR rouvrent le micro sans TTS.
+- **Signal micro :** le signal court existant est réutilisé à l'ouverture confirmée du micro pour les réponses attendues. `ToneGenerator.TONE_PROP_ACK`, durée, flux et volume inchangés. Aucun fichier audio, notamment `round_alert.wav`, n'a été modifié.
+- **Réponses :** reconnaissance des confirmations naturelles commençant par « oui », « ouais », « ok », « je confirme », « vas-y », « d'accord », « bien sûr » ou « tu peux appeler » ; « non », « annule », « stop » et équivalents annulent. Une phrase non reconnue ne déclenche pas l'appel et garde l'écoute active.
+- **Expiration :** la confirmation d'appel n'est plus annulée par le délai de 20 secondes ni par trois échecs/no-match du moteur vocal. Elle se termine sur un oui, un non ou l'arrêt explicite de la session.
+- **Routage :** « appelle les forces de l'ordre » passe directement au 17, sans être capté par un alias de contact ; « police municipale » continue à rechercher le contact enregistré.
+- **CI GitHub Actions #500 :** run `52221046133`, conclusion `success`; `assembleDebug` et téléversement de l'artefact réussis.
+- **Artefact :** `senshin-ia-preview-debug-apk`, ID `18020063143`, archive ZIP de 26 657 932 octets.
+- **APK preview extraite :** 54 102 386 octets ; SHA-256 `ee02b6f8842b78d3a7af13d56c3d8d16bfde4359575276813877d53aa3018ff9`. Contrôle `unzip -t` réussi ; fichier reconnu comme paquet Android.
+- **Signature :** preview/debug `fr.senshin.ia.preview`, signée avec la clé de test stable du projet. Les secrets privés de production ne sont pas configurés ; aucune release signée de production n'a été produite.
+- **Validation matérielle restante :** essayer sur POCO X7 Pro/HyperOS le parcours « Senshin » → première annonce → demande d'appel → bip micro → « oui appelle »/« non ». La CI ne remplace pas ce test physique.
+- **Fichier de reprise canonique :** conserver `SENSHINIA_START_HERE.md` à ce chemin. Ne pas modifier `main`.
+
+---
+
 ## Validation CI 1.10.14 — APK preview compilée et vérifiée (28 décembre 2026)
 
 - Commit source : `10df6d6cfa6cbbcba59c4d8fb0136b3ea0b3e24a`.
