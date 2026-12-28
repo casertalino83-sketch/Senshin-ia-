@@ -164,7 +164,7 @@ class WakeWordService : Service() {
         "shene", "chen", "chene", "shien", "chinne", "shinn", "sinn", "shing"
     )
     private val fastPartialWakeAliases = setOf(
-        "senshin", "senshine", "senshinia", "shenzhen",
+        "senshin", "senshine", "senshinia",
         "sen shin", "san shin", "sain shin", "sein shin", "sin shin", "sun shin",
         "hey senshin", "hey senshine"
     )
@@ -665,7 +665,7 @@ class WakeWordService : Service() {
                     // Exact "Senshin" hypotheses need one stable read; phonetic aliases
                     // need two stable reads to limit false activations.
                     val isFastExactPartial = normalizedPartial in fastPartialWakeAliases &&
-                        normalizedPartial in setOf("senshin", "senshine", "senshinia", "shenzhen", "hey senshin", "hey senshine")
+                        normalizedPartial in setOf("senshin", "senshine", "senshinia", "hey senshin", "hey senshine")
                     val requiredStableReads = if (isFastExactPartial) 1 else 2
                     if (stablePartialWakeReads >= requiredStableReads &&
                         isWakePhrase(partial, null, partialDurationMs, true, true)
@@ -677,10 +677,9 @@ class WakeWordService : Service() {
                             // of opening Senshinia over the Dictaphone and stealing the mic.
                             recorderWakeHeardAtMs = android.os.SystemClock.elapsedRealtime()
                         } else {
-                            // Vosk is a wake-word detector only. Never send its transcript to the AI.
-                            // Release its microphone and open a fresh command capture only after
-                            // Senshinia has audibly announced "Je t'écoute".
-                            updateNotification("Mot de réveil détecté. Préparation de la commande vocale…")
+                            // Vosk detects only "Senshin". Release its microphone, then hand
+                            // control directly to Android SpeechRecognizer without TTS or beep.
+                            updateNotification("« Senshin » détecté. Transfert direct du microphone…")
                             if (requestWakeConversation(
                                     SpeechCandidate(partial, null),
                                     partialDurationMs,
@@ -753,7 +752,7 @@ class WakeWordService : Service() {
                         isWakePhrase(candidate.text, candidate.confidence, utteranceDurationMs, index == 0, false)
                     }?.value
                     if (finalWakeMatch != null) {
-                        updateNotification("Mot de réveil reconnu. Préparation de la commande vocale…")
+                        updateNotification("« Senshin » détecté. Transfert direct du microphone…")
                         if (requestWakeConversation(finalWakeMatch, utteranceDurationMs, "")) break
                     }
                 }
@@ -933,7 +932,7 @@ class WakeWordService : Service() {
     /** Removes the spoken wake word while preserving the original French command text. */
     private fun extractCommandAfterWake(value: String): String {
         val prefix = Regex(
-            """(?i)^\s*(?:(?:hey|hé)\s+)?(?:(?:senshin(?:\s+ia|ia|e)?)|shenzhen|sen\s+shin|san\s+shin|sain\s+shin|sein\s+shin|sin\s+shin|sun\s+shin|une\s+chine|une\s+scene|sunshine|sun\s+shine|la\s+sunshine|scene\s+chine|la\s+scene\s+chine)\b[\s,;:!?.,\-–—]*"""
+            """(?i)^\s*(?:(?:hey|hé)\s+)?(?:(?:senshin(?:\s+ia|ia|e)?)|sen\s+shin|san\s+shin|sain\s+shin|sein\s+shin|sin\s+shin|sun\s+shin|une\s+scene|sunshine|sun\s+shine|la\s+sunshine)\b[\s,;:!?.,\-–—]*"""
         )
         return value.replaceFirst(prefix, "").trim()
     }
@@ -952,12 +951,12 @@ class WakeWordService : Service() {
         val durationOkay = if (partial) durationMs in 220..5_500 else durationMs in 180..12_000
         if (!durationOkay) return false
 
-        val directNames = setOf("senshin", "senshine", "senshinia", "shenzhen")
+        val directNames = setOf("senshin", "senshine", "senshinia")
         // The user may say "hey Senshin" or continue with a command in the same
         // sentence. Do not reject a valid wake word simply because more than four
         // words follow it.
         val directNameIndex = tokens.indexOfFirst { it in directNames }
-        if (directNameIndex in 0..1 || normalized.startsWith("shen zhen")) {
+        if (directNameIndex in 0..1) {
             return isPrimaryHypothesis || (confidence != null && confidence >= 0.24f)
         }
         if (partial && normalized in fastPartialWakeAliases && tokens.size <= 2) {
@@ -966,9 +965,8 @@ class WakeWordService : Service() {
 
         if (tokens.size > 4) return false
         val observedMisrecognitions = setOf(
-            "une chine", "une scene", "sunshine", "la sunshine",
-            "sun shine", "la sun shine", "scene chine", "la scene chine",
-            "une scene chine"
+            "une scene", "sunshine", "la sunshine",
+            "sun shine", "la sun shine"
         )
         if (normalized in observedMisrecognitions) {
             return isPrimaryHypothesis || (confidence != null && confidence >= 0.30f)
