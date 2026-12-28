@@ -61,7 +61,7 @@ jobs:
               '    <uses-permission android:name="android.permission.RECORD_AUDIO" />',
               '    <uses-permission android:name="android.permission.MODIFY_AUDIO_SETTINGS" />',
           ]
-          block = "\\n".join(lines) + "\\n"
+          block = "\n".join(lines) + "\n"
           if "android.permission.RECORD_AUDIO" not in s:
               s = s.replace("<application", block + "    <application", 1)
           p.write_text(s)
