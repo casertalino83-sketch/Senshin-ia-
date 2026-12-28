@@ -255,14 +255,19 @@ details.more summary{cursor:pointer;color:var(--muted);font-size:13px;padding:8p
 
   var SPK=0;
   /* ---------- voice out ---------- */
-  function speak(t){
-    if(!S.voice||!('speechSynthesis' in window))return;
+  function speak(t,onDone){
+    var finished=false;
+    function done(){
+      SPK=Date.now()+900;
+      if(!finished&&typeof onDone==='function'){finished=true;onDone()}
+    }
+    if(!S.voice||!('speechSynthesis' in window)){done();return}
     try{
       speechSynthesis.cancel();
       var u=new SpeechSynthesisUtterance(t);u.lang='fr-FR';u.rate=1.05;
       var v=speechSynthesis.getVoices().filter(function(v){return v.lang&&v.lang.toLowerCase().indexOf('fr')===0})[0];
-      if(v)u.voice=v;u.onend=u.onerror=function(){SPK=Date.now()+900};SPK=Date.now()+30000;speechSynthesis.speak(u);
-    }catch(e){}
+      if(v)u.voice=v;u.onend=u.onerror=done;SPK=Date.now()+30000;speechSynthesis.speak(u);
+    }catch(e){done()}
   }
   function setVoiceBtn(){$('#voiceBtn').textContent='Voix : '+(S.voice?'oui':'non')}
   $('#voiceBtn').onclick=function(){S.voice=!S.voice;save();setVoiceBtn();if(!S.voice&&window.speechSynthesis)speechSynthesis.cancel()};
@@ -280,16 +285,64 @@ details.more summary{cursor:pointer;color:var(--muted);font-size:13px;padding:8p
     }
     return n;
   }
-  function reply(text,acts,draft){
+  function reply(text,acts,draft,onSpoken){
     $('#replyText').textContent=text;
     var box=$('#acts');box.replaceChildren();
     (acts||[]).forEach(function(a){box.append(act(a))});
     var d=$('#draft');if(draft){d.hidden=false;d.textContent=draft}else{d.hidden=true;d.textContent=''}
-    speak(text);
+    speak(text,onSpoken);
   }
   function tel(c){return 'tel:'+c.number.replace(/[^\d+]/g,'')}
   function callActs(label,number){
     return [{label:'Appeler '+label+' ('+number+')',href:'tel:'+number.replace(/[^\d+]/g,''),kind:'primary'},{label:'Copier '+number,copy:number}];
+  }
+  var pendingCall=null,callConfirmTimer=null;
+  function clearCallConfirmation(){
+    if(callConfirmTimer){clearTimeout(callConfirmTimer);callConfirmTimer=null}
+    pendingCall=null;
+  }
+  function answerCallConfirmation(input){
+    if(!pendingCall)return false;
+    var a=norm(input).replace(/\b(senshin ia|senshin|senchin ia|senchinia|senchin|sanchin|sensin|sen chin)\b/g,' ').replace(/\s+/g,' ').trim();
+    var yes=/^(oui|ouais|ok|okay|d accord|je confirme|confirme|vas y|c est bon|bien sur)$/.test(a);
+    var no=/^(non|nan|no|annule|annuler|je refuse|stop|laisse tomber)$/.test(a);
+    var target=pendingCall;
+    clearCallConfirmation();
+    stopRec();
+    if(yes){
+      reply('D’accord. J’ouvre le composeur pour '+target.label+' au '+target.number.split('').join(' ')+'.');
+      autoDial(target.number);
+    }else if(no){
+      reply('D’accord, appel annulé.');
+    }else{
+      reply('Je n’ai pas compris ta réponse. L’appel n’a pas été lancé.');
+    }
+    return true;
+  }
+  function autoDial(number){
+    setTimeout(function(){try{location.href='tel:'+number.replace(/[^\d+]/g,'')}catch(e){}},1200);
+  }
+  function askCallConfirmation(label,number){
+    clearCallConfirmation();
+    pendingCall={label:label,number:number};
+    var prompt='Je t’écoute. Dis oui pour appeler '+label+' au '+number.split('').join(' ')+', ou non pour annuler.';
+    reply(prompt,[],null,function(){
+      if(!pendingCall)return;
+      if(!SR){
+        reply('Le micro est indisponible. L’appel n’a pas été lancé. Tu peux confirmer avec le bouton.',[
+          {label:'Oui, appeler',kind:'primary',go:function(){answerCallConfirmation('oui')}},
+          {label:'Non, annuler',go:function(){answerCallConfirmation('non')}}
+        ]);
+        return;
+      }
+      startRec('once');
+      callConfirmTimer=setTimeout(function(){
+        if(!pendingCall)return;
+        clearCallConfirmation();
+        stopRec();
+        reply('Je n’ai pas entendu ta réponse. L’appel n’a pas été lancé.');
+      },10000);
+    });
   }
 
   /* ---------- commands ---------- */
@@ -302,13 +355,13 @@ details.more summary{cursor:pointer;color:var(--muted);font-size:13px;padding:8p
     }
     return null;
   }
-  function autoDial(n){setTimeout(function(){try{location.href='tel:'+n.replace(/[^\d+]/g,'')}catch(e){}},1800)}
   function run(input){
     var raw=(input||'').trim();if(!raw)return;
     $('#heard').textContent='« '+raw+' »';
     var n=norm(raw);
     var w=/^\s*((ok|hey|eh|dis|salut|bonjour)\s+)?(senshin ia|senshin|senchin ia|senchinia|senchin|sanchin|sensin)\b[ ,.:;!\-]*/.exec(n);
     if(w){raw=raw.slice(w[0].length);n=n.slice(w[0].length)}
+    if(pendingCall&&answerCallConfirmation(raw))return;
     if(!n.trim()){reply('Je t’écoute. Que puis-je faire pour toi ?');return}
     function tail(re){var m=re.exec(n);return m?raw.slice(m.index+m[0].length).replace(/^[\s,:;.\-]+/,'').trim():''}
     var m;
@@ -319,14 +372,19 @@ details.more summary{cursor:pointer;color:var(--muted);font-size:13px;padding:8p
       reply('Dernières mains courantes. '+last.map(function(x){return x.t+' : '+x.text}).join('. '),[{label:'Ouvrir les notes',go:function(){tab('notes')}}]);return;
     }
 
+    if(/\b(appelle|appeler|telephone|telephoner|contacte|contacter|passe moi)\b/.test(n)&&/\bforces? de l ordre\b/.test(n)){
+      askCallConfirmation('les forces de l’ordre','17');
+      return;
+    }
+
     if(/\b(appelle|appeler|telephone|telephoner|contacte|contacter|passe moi)\b/.test(n)){
       var c=findContact(n);
       if(c){
         if(!c.number){reply('Je n’ai pas de numéro pour '+c.name+'. Ajoute-le dans Contacts.',[{label:'Ouvrir Contacts',go:function(){tab('contacts')}}]);return}
-        reply('Appel vers '+c.name+', le '+c.number.split('').join(' ')+'. Appuie sur le bouton pour lancer l’appel.',callActs(c.name,c.number));autoDial(c.number);return;
+        askCallConfirmation(c.name,c.number);return;
       }
       var d=/(\+?\d[\d ]{1,14}\d)/.exec(raw);
-      if(d){reply('Appel vers le '+d[1]+'. Appuie sur le bouton pour lancer l’appel.',callActs(d[1],d[1]));autoDial(d[1]);return}
+      if(d){askCallConfirmation(d[1],d[1]);return}
       reply('Je ne connais pas ce contact. Ajoute-le dans Contacts, puis redemande.',[{label:'Ouvrir Contacts',go:function(){tab('contacts')}}]);return;
     }
 
@@ -399,6 +457,7 @@ details.more summary{cursor:pointer;color:var(--muted);font-size:13px;padding:8p
   document.addEventListener('visibilitychange',function(){if(document.visibilityState==='visible'&&mode==='always')keepAwake()});
   function handle(t){
     if(!t||Date.now()<SPK)return;
+    if(pendingCall){answerCallConfirmation(t);return}
     if(mode==='once'){run(t);return}
     var m=WAKE.exec(t);
     if(m){
