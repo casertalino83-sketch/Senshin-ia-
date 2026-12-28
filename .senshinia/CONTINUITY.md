@@ -1,3 +1,15 @@
+## SenshinIA 1.10.23 — continuité volume et priorité GPS (28 décembre 2026)
+
+- Source : branche `android-native`, version 1.10.23 / code 91.
+- `MainActivity.processMessage` reconnaît les demandes de hausse/baisse du volume musical et les variantes naturelles légères, moyennes et fortes.
+- `SenshinDeviceActions.adjustMusicVolume` agit uniquement sur `AudioManager.STREAM_MUSIC`, avec paliers relatifs à la plage du téléphone (7 %, 20 %, 35 %, au moins un cran) et l'indicateur de volume Android.
+- Le retour à l'application précédente après TTS est déjà géré par `speakMusicReply` / `finishAfterWakeCommand`. Vérifier Waze en conditions réelles ; la version n'ajoute pas encore de fenêtre flottante/PiP. L'activité SenshinIA peut recouvrir Waze durant la commande.
+- Les contrôles piste suivante/précédente continuent à utiliser les sessions média Android. Ne pas remplacer le correctif Spotify App Remote 1.10.22 ; si l'écran de consentement Spotify n'a pas encore été accepté, l'autorisation peut s'afficher.
+- Préserver intégralement le wake word, la reconnaissance vocale, les sons d'alerte, OAuth PKCE, cache chiffré et bibliothèque Spotify.
+- État au commit source : code et documentation préparés ; CI et APK à vérifier ; tests matériels POCO X7 Pro/HyperOS requis ensuite.
+
+---
+
 ## SenshinIA 1.10.22 — APK Preview compilée et vérifiée (28 décembre 2026)
 
 - **Version :** 1.10.22 / `versionCode 90`, package `fr.senshin.ia.preview`.

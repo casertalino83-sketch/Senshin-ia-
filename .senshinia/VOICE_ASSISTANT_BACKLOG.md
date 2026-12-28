@@ -1,3 +1,14 @@
+## 1.10.23 — contrôle vocal du volume et GPS
+
+- [x] Reconnaître la hausse et la baisse du volume musical en trois intensités avec plusieurs formulations naturelles.
+- [x] Modifier uniquement le flux `STREAM_MUSIC` et afficher l'indicateur natif Android.
+- [x] Faire suivre la réponse média par le retour automatique à l'application précédente après TTS, via le mécanisme de réveil à usage unique déjà présent.
+- [ ] Tester sur POCO X7 Pro/HyperOS : niveau léger/moyen/fort à la hausse et à la baisse, bornes minimum/maximum, volume sur haut-parleur et Bluetooth.
+- [ ] Tester depuis Waze : réveil Senshin, commande volume, « morceau suivant », lancement d'une playlist, puis retour effectif à Waze sans manipulation.
+- [ ] Continuer séparément l'étude d'une vraie fenêtre flottante/Picture-in-Picture ; elle n'est pas livrée dans 1.10.23. Le premier consentement Spotify App Remote peut afficher l'écran Spotify si l'autorisation n'a pas encore été donnée.
+
+---
+
 ## SenshinIA 1.10.22 — APK Preview compilée et vérifiée (28 décembre 2026)
 
 - **Version :** 1.10.22 / `versionCode 90`, package `fr.senshin.ia.preview`.

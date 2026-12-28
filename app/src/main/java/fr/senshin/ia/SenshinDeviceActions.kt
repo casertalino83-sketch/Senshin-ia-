@@ -243,6 +243,58 @@ object SenshinDeviceActions {
         return context.getSystemService(AudioManager::class.java)?.isMusicActive == true
     }
 
+    /**
+     * Adjust only the music playback stream in three predictable relative steps.
+     * Each tier scales with the device's configured media-volume range, so the
+     * command feels consistent across phones and Bluetooth media outputs.
+     */
+    fun adjustMusicVolume(context: Context, increase: Boolean, intensity: Int): String {
+        val audioManager = context.getSystemService(AudioManager::class.java)
+            ?: return "Le contrôle du volume musical n'est pas disponible."
+        if (audioManager.isVolumeFixed) {
+            return "Le volume est contrôlé par le système audio connecté."
+        }
+
+        val stream = AudioManager.STREAM_MUSIC
+        return try {
+            val maximum = audioManager.getStreamMaxVolume(stream)
+            val current = audioManager.getStreamVolume(stream)
+            if (maximum <= 0) return "Le volume musical n'est pas réglable sur cette sortie audio."
+
+            val ratio = when (intensity.coerceIn(1, 3)) {
+                1 -> 0.07
+                2 -> 0.20
+                else -> 0.35
+            }
+            val steps = kotlin.math.ceil(maximum * ratio).toInt().coerceAtLeast(1)
+            val target = (if (increase) current + steps else current - steps).coerceIn(0, maximum)
+            if (target == current) {
+                return if (increase) {
+                    "Le volume de la musique est déjà au maximum."
+                } else {
+                    "Le volume de la musique est déjà au minimum."
+                }
+            }
+
+            // FLAG_SHOW_UI displays Android's own media-volume indicator; no other
+            // stream (ringtone, calls, notifications, navigation) is changed here.
+            audioManager.setStreamVolume(stream, target, AudioManager.FLAG_SHOW_UI)
+            val amount = when (intensity.coerceIn(1, 3)) {
+                1 -> "légèrement"
+                2 -> "modérément"
+                else -> "fortement"
+            }
+            if (increase) "J'augmente $amount le volume de la musique."
+            else "Je baisse $amount le volume de la musique."
+        } catch (error: SecurityException) {
+            android.util.Log.e("SenshinMedia", "Autorisation de réglage du volume refusée.", error)
+            "Android ne m'autorise pas à régler le volume de la musique."
+        } catch (error: Exception) {
+            android.util.Log.e("SenshinMedia", "Réglage du volume musical impossible.", error)
+            "Je n'arrive pas à régler le volume de la musique."
+        }
+    }
+
     fun controlSpotify(context: Context, command: SenshinMediaCommand): String {
         if (!hasMediaAccess(context)) {
             if (command == SenshinMediaCommand.NOW) {

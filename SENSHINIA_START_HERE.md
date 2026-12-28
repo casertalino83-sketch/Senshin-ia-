@@ -1,3 +1,17 @@
+## SenshinIA 1.10.23 — volume vocal à trois niveaux et priorité GPS (28 décembre 2026)
+
+- **Version source :** 1.10.23 / `versionCode 91`, package Preview `fr.senshin.ia.preview`, branche `android-native` uniquement.
+- **Commandes volume :** formulations naturelles pour augmenter ou diminuer le volume musical, avec trois intensités : léger (environ 7 % de l'échelle de volume), moyen (20 %) et fort (35 %), chaque palier appliquant au moins un cran.
+- **Variantes acceptées :** « monte/baisse un peu le son », « augmente/diminue légèrement le volume », « monte/baisse le son », « augmente/diminue le volume », « monte/baisse beaucoup le son », « augmente/diminue énormément le volume », « plus fort » et « moins fort ». Les formulations équivalentes sans nom de lecteur sont aussi reconnues.
+- **Flux audio :** seul `AudioManager.STREAM_MUSIC` est réglé. Les volumes de sonnerie, notification et appel ne sont pas modifiés. Android affiche son indicateur natif de volume.
+- **Retour GPS :** les commandes de volume réutilisent le chemin vocal média à un tour (`speakMusicReply`) et le mécanisme existant `finishAfterWakeCommand` : après la réponse TTS, l'activité Senshinia se ferme et rend la main à l'application qui était dessous (par exemple Waze), sans appui supplémentaire. Les commandes piste suivante/précédente utilisent toujours les sessions média Android et ne lancent pas Spotify lorsqu'une session Spotify active est disponible.
+- **Limite interface :** cette version restaure Waze après la commande mais ne met pas encore SenshinIA dans une véritable fenêtre flottante/Picture-in-Picture pendant l'écoute. L'activité vocale peut donc recouvrir brièvement Waze. Le consentement initial App Remote Spotify peut également afficher son écran d'autorisation si Spotify ne l'a pas encore accordé.
+- **Préservation :** le pont Spotify App Remote 1.10.22, OAuth PKCE, cache chiffré, bibliothèque/playlists, wake word, reconnaissance vocale, sons et alertes de ronde restent conservés.
+- **Validation :** CI de compilation Preview à exécuter après ce commit. Après livraison, tester les trois niveaux dans les deux sens, « morceau suivant », lancement d'une playlist, puis vérifier le retour automatique sur Waze sur le POCO X7 Pro/HyperOS. Aucun test matériel n'est revendiqué par la compilation.
+- **Release signée :** non disponible tant que les secrets privés de signature de production ne sont pas configurés ; l'APK CI est une Preview/debug stable, mise à jour par-dessus la Preview existante sans la désinstaller.
+
+---
+
 ## SenshinIA 1.10.22 — APK Preview compilée et vérifiée (28 décembre 2026)
 
 - **Version :** 1.10.22 / `versionCode 90`, package `fr.senshin.ia.preview`.

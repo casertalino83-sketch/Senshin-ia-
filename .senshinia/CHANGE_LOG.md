@@ -1,3 +1,14 @@
+## 1.10.23 — volume vocal de la musique et retour Waze (28 décembre 2026)
+
+- Ajout des commandes de hausse/baisse du volume musical en trois niveaux (léger 7 %, moyen 20 %, fort 35 % de la plage de volume, au moins un cran).
+- Variantes de langage : « monte/baisse un peu », « augmente/diminue légèrement », « monte/baisse le son », « augmente/diminue le volume », « beaucoup », « énormément », « plus fort », « moins fort ».
+- Réglage limité à `AudioManager.STREAM_MUSIC`, indicateur natif Android ; les volumes appel/sonnerie/notifications restent séparés.
+- La réponse est traitée comme commande média ponctuelle via `speakMusicReply` pour laisser `finishAfterWakeCommand` restaurer l'application précédente (Waze typiquement).
+- Les commandes next/previous gardent le MediaSessionManager existant ; aucune navigation vers l'application Spotify n'est demandée quand une session Spotify active existe.
+- Version source 1.10.23 / versionCode 91. Compilation CI et APK à vérifier ; essais physiques requis sur POCO X7 Pro/HyperOS. La vraie fenêtre flottante/PiP n'est pas incluse dans cette version.
+
+---
+
 ## SenshinIA 1.10.22 — APK Preview compilée et vérifiée (28 décembre 2026)
 
 - **Version :** 1.10.22 / `versionCode 90`, package `fr.senshin.ia.preview`.

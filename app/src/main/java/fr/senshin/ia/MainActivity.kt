@@ -1880,6 +1880,41 @@ private fun SenshinScreen(context: Context) {
             return
         }
 
+        // Volume voice commands target only the music stream, not calls or ringtone.
+        val normalizedVolumeCommand = normalizedQuestion
+        val mentionsMusicVolume = Regex("""\b(?:volume|son|musique|spotify|audio|lecteur)\b""")
+            .containsMatchIn(normalizedVolumeCommand) ||
+            normalizedVolumeCommand.contains("plus fort") ||
+            normalizedVolumeCommand.contains("moins fort")
+        val standaloneVolumePhrase = Regex(
+            """^(?:(?:monte|monter|augmente|augmenter|hausse|baisse|baisser|diminue|diminuer|reduis|reduire)(?: un peu| legerement| beaucoup| enormement| fortement)?)$"""
+        ).matches(normalizedVolumeCommand)
+        val requestsVolumeUp = (mentionsMusicVolume || standaloneVolumePhrase) &&
+            Regex("""\b(?:monte|monter|augmente|augmenter|hausse|plus fort)\b""")
+                .containsMatchIn(normalizedVolumeCommand)
+        val requestsVolumeDown = (mentionsMusicVolume || standaloneVolumePhrase) &&
+            Regex("""\b(?:baisse|baisser|diminue|diminuer|reduis|reduire|descends|descendre|moins fort)\b""")
+                .containsMatchIn(normalizedVolumeCommand)
+        if (requestsVolumeUp.xor(requestsVolumeDown)) {
+            val volumeIntensity = when {
+                listOf("beaucoup", "enormement", "tres fort", "a fond", "au maximum", "maximum", "au max", "fortement")
+                    .any { normalizedVolumeCommand.contains(it) } -> 3
+                listOf("un peu", "petit peu", "tout petit peu", "legerement", "leger")
+                    .any { normalizedVolumeCommand.contains(it) } -> 1
+                else -> 2
+            }
+            status = SenshinDeviceActions.adjustMusicVolume(
+                context,
+                increase = requestsVolumeUp,
+                intensity = volumeIntensity
+            )
+            chat.add(ChatMessage(false, status))
+            // The one-shot media reply closes Senshinia after TTS and restores the
+            // previously visible navigation app (for example Waze) automatically.
+            speakMusicReply(status)
+            return
+        }
+
         val isMusicNow = command.contains("quel morceau") || command.contains("quelle musique") ||
             command.contains("qu'est-ce qui joue") || command.contains("qu est ce qui joue") ||
             command.contains("c'est quoi la musique") || command.contains("c est quoi la musique")

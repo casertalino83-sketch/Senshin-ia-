@@ -1,3 +1,17 @@
+## SenshinIA 1.10.23 — volume vocal à trois niveaux et priorité GPS (28 décembre 2026)
+
+- **Version source :** 1.10.23 / `versionCode 91`, package Preview `fr.senshin.ia.preview`, branche `android-native` uniquement.
+- **Commandes volume :** formulations naturelles pour augmenter ou diminuer le volume musical, avec trois intensités : léger (environ 7 % de l'échelle de volume), moyen (20 %) et fort (35 %), chaque palier appliquant au moins un cran.
+- **Flux audio :** seul `AudioManager.STREAM_MUSIC` est réglé ; sonnerie, notification et appels restent inchangés. L'indicateur natif Android s'affiche.
+- **Variantes :** « monte/baisse un peu le son », « augmente/diminue légèrement le volume », « monte/baisse le son », « augmente/diminue le volume », « monte/baisse beaucoup le son », « augmente/diminue énormément le volume », « plus fort », « moins fort » et équivalents sans nom de lecteur.
+- **Retour GPS :** la réponse passe par `speakMusicReply` et le mécanisme existant `finishAfterWakeCommand`. Après la réponse vocale, SenshinIA ferme son activité et rend la main à l'application précédente (Waze lorsqu'il était utilisé). Les commandes suivantes/précédentes gardent le contrôle par sessions média Android.
+- **Limite :** aucune fenêtre flottante/Picture-in-Picture n'est ajoutée dans cette version ; SenshinIA peut recouvrir brièvement Waze pendant l'écoute. L'écran d'autorisation initial Spotify App Remote peut apparaître tant que le consentement n'a pas été donné.
+- **Préservation :** le pont Spotify App Remote 1.10.22, la bibliothèque privée, OAuth PKCE, cache chiffré, réveil, reconnaissance et alertes de ronde sont conservés.
+- **Validation :** CI en attente de déclenchement ; les commandes audio et le retour Waze doivent ensuite être testés sur POCO X7 Pro/HyperOS. La CI seule ne valide pas le comportement matériel.
+- **Release signée :** non produite faute de secrets privés de signature ; cette livraison vise l'APK Preview/debug.
+
+---
+
 ## SenshinIA 1.10.22 — APK Preview compilée et vérifiée (28 décembre 2026)
 
 - **Version :** 1.10.22 / `versionCode 90`, package `fr.senshin.ia.preview`.
