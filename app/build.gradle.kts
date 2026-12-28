@@ -6,6 +6,7 @@ plugins {
 android {
     namespace = "fr.senshin.ia"
     compileSdk = 35
+    // Voice UX guard for 1.10.18: wake handoff stays silent (no readiness TTS or custom tone).
     defaultConfig {
         applicationId = "fr.senshin.ia"
         minSdk = 26
