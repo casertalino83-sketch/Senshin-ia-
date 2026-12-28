@@ -1,3 +1,19 @@
+## Senshinia 1.10.16 — écoute persistante après le réveil (28 décembre 2026)
+
+- **Version :** 1.10.16 / `versionCode 84`, branche native `android-native` uniquement.
+- **Incident observé sur POCO X7 Pro :** après le mot de réveil et l'annonce « Je t'écoute », l'écran affichait immédiatement « Aucune demande entendue. Micro de commande arrêté. » avant que l'utilisateur ait le temps de parler.
+- **Cause dans le code :** un seul retour Android `ERROR_SPEECH_TIMEOUT`, `ERROR_NO_MATCH` ou un tableau de résultats final vide fermait la session vocale normale. De plus, la reconnaissance du seul mot de réveil était abandonnée après deux reprises.
+- **Correction :** ces événements sont désormais considérés comme des échecs transitoires. Senshinia garde la session ouverte et redémarre `SpeechRecognizer` en silence, sans répéter « Je t'écoute ». Le mot de réveil seul est ignoré et la capture attend la vraie commande.
+- **Tolérance aux pauses :** durée de silence de fin de phrase portée de 5,5 à 7 secondes ; durée de silence possible portée de 4 à 5 secondes.
+- **Confirmations d'appel :** les réponses oui/non continuent d'être écoutées en silence ; les no-match n'annulent pas la demande. Le routage explicite « forces de l'ordre » vers le 17 et la recherche du contact « police municipale » sont conservés.
+- **Son :** aucun fichier audio ou son d'alerte n'a été modifié. Le bip existant garde son flux, sa durée et son volume.
+- **Comportement attendu :** après « Je t'écoute », le micro reste ouvert jusqu'à une vraie phrase ou à l'arrêt manuel par l'œil. Les reprises n'annoncent pas une deuxième fois « Je t'écoute ».
+- **Vérification obligatoire :** test sur POCO X7 Pro/HyperOS : réveil, attendre quelques secondes, parler naturellement ; recommencer avec une courte pause au milieu d'une phrase ; vérifier une confirmation d'appel « oui appelle » puis « non ». La CI ne remplace pas ces tests physiques.
+- **Compilation :** GitHub Actions #506, run `52223694689`, déclenchée pour le commit de version `c98a6f2fd6dbb5993c22e785c0e84c6674fef60f`. État au moment de cette note : compilation en cours, aucun APK 1.10.16 vérifié à ce stade.
+- **Reprise des conversations :** ce fichier, `SENSHINIA_START_HERE.md`, est le seul point de reprise canonique. Pour continuer dans un nouveau chat, demander : « Reprends Senshinia depuis SENSHINIA_START_HERE.md, branche android-native. Lis le dernier incident et le prochain test avant de modifier le code. » Ne pas repartir de l'ancienne branche web et ne pas modifier `main`.
+
+---
+
 ## Senshinia 1.10.15 — confirmation vocale et APK preview (28 décembre 2026)
 
 - **Version :** 1.10.15 / `versionCode 83`, branche exclusive `android-native`.
