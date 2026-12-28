@@ -1,3 +1,17 @@
+## Validation CI 1.10.5 — APK preview compilée (28 décembre 2026)
+
+- Commit source : `9dd2f4fadf17ab3b529f404883697cc0b9dd1770`.
+- GitHub Actions #475, run `52193314880` : conclusion `success`; `assembleDebug` et téléversement de l'artefact réussis.
+- Artefact `senshin-ia-preview-debug-apk`, ID `18010150005`, archive `senshinia-1.10.5-preview.zip`, 26 645 197 octets.
+- APK : 54 085 962 octets ; SHA-256 `d45938e4ae48c9aae20a3ed73a443ff5af9ce1c0d8e88c6d3ab4606c86a52386`.
+- Archive ZIP SHA-256 : `4cfe6d0745a218a40f9b1c22942d21a0f4dad15040dae7f5ffbacaa01d2bd54e`.
+- APK et ZIP testés : aucune erreur d'intégrité.
+- Release signée ignorée (secrets privés de signature non configurés).
+- Limite : la compilation est confirmée, mais aucun essai physique POCO X7 Pro/HyperOS n'est revendiqué. La priorité de test est l'ouverture automatique écran éteint/verrouillé.
+- Main vérifiée inchangée : `f3597ed4daebb8866c05679fe4790ec7d1055314`.
+
+---
+
 ## Senshinia 1.10.5 — correction du transfert écran verrouillé (28 décembre 2026)
 
 - **Cause logicielle ciblée :** le raccourci direct était choisi dès que MainActivity avait reçu `onResume`, sans vérifier que l'écran était interactif, que Keyguard était déverrouillé et que la fenêtre possédait le focus. Une Activity restée derrière le verrou pouvait donc consommer le réveil sans être visible.
