@@ -1,3 +1,16 @@
+## Intégration 1.10.19 — statut du code
+
+- Client Spotify Premium confirmé.
+- Code natif : OAuth Authorization Code + PKCE pour synchroniser la bibliothèque personnelle via `GET /v1/me/playlists`, scopes playlist-read-private et playlist-read-collaborative.
+- Jetons et cache chiffrés avec Android Keystore AES-GCM ; renouvellement automatique de l'access token et synchronisation manuelle sont disponibles.
+- App Remote SDK officiel 0.8.0 : lecture directe de la playlist choisie par son URI.
+- Recherche personnelle et lancement séparés ; correspondance phonétique pour les formes « Jack and Ma/Me ».
+- Aucune association ID/titre inventée : les titres exacts seront récupérés après l'autorisation OAuth.
+- Pour activer : Client ID Spotify dans Paramètres > Spotify, Redirect URI `senshinia://spotify/callback`, package `fr.senshin.ia.preview` et fingerprint de préversion affiché par la CI.
+- À tester après build : login/PKCE, synchronisation des neuf URI, « cherche ma playlist », « lance ma playlist Calme jack hanma », lecture directe App Remote et renouvellement du jeton.
+
+---
+
 # SenshinIA — catalogue Spotify personnel
 
 Dernière mise à jour : 28 décembre 2026  
@@ -44,7 +57,8 @@ Les titres exacts de chaque URI doivent être confirmés en interrogeant la bibl
 
 ## État du chantier
 
-- Aucune modification du code Android Spotify n'a été effectuée dans cette session.
+- Intégration native initiale ajoutée en 1.10.19 sur `android-native` : App Remote, bibliothèque personnelle PKCE, cache protégé, rafraîchissement du jeton, rapprochement phonétique et commandes distinctes chercher/lancer.
+- Aucune synchronisation réelle du compte utilisateur n'est possible avant saisie du Client ID et autorisation OAuth dans l'APK.
 - La reconnaissance vocale reste gelée : ne pas la modifier.
-- Prochaine étape : examiner le code actuel Spotify dans `MainActivity.kt` et les dépendances Android, concevoir l'intégration Spotify officielle et le catalogue phonétique, puis implémenter et tester sur la branche `android-native`.
+- Prochaine étape : vérifier la compilation et effectuer le premier login OAuth sur le POCO, puis associer les identifiants aux titres exacts renvoyés par Spotify.
 - Ne jamais modifier `main`.
