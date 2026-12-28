@@ -522,13 +522,13 @@ private fun SenshinScreen(context: Context) {
             .replace(Regex("\\s+"), " ")
             .trim()
         // Only discard the actual wake word if it leaks into a fresh command capture.
-        // Do not blacklist ordinary French phrases or the contact name "Shenzhen".
+        // Only the assistant's wake-word variants are ignored here.
+        // Shenzhen is a normal contact name, never a wake word.
         return normalized in setOf(
-            "senshin", "senshine", "senshinia", "shenzhen", "shen zhen",
+            "senshin", "senshine", "senshinia",
             "sen shin", "san shin", "sain shin", "sein shin", "sin shin", "sun shin",
             "hey senshin", "hey senshine",
-            "une chine", "une scene", "sunshine", "sun shine", "la sunshine",
-            "la sun shine", "scene chine", "la scene chine", "une scene chine"
+            "une scene", "sunshine", "sun shine", "la sunshine", "la sun shine"
         )
     }
     fun finishWakeActivityIfRequested() {
