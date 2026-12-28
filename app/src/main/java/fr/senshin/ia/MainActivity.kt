@@ -1010,7 +1010,7 @@ private fun SenshinScreen(context: Context) {
 
         fun isExplicitForcesDeLOrdreTarget(candidate: String): Boolean {
             val normalized = normalizeContactName(candidate)
-                .replace(Regex("^(?:hey )?senshin(?: ia)? "), "")
+                .replace(Regex("^(?:(?:hey )?senshin(?: ia)?|shenzhen|shen zhen) "), "")
                 .trim()
             val prefixes = listOf(
                 "je veux surtout appeler ", "je veux juste appeler ", "je veux bien appeler ",
@@ -1050,7 +1050,7 @@ private fun SenshinScreen(context: Context) {
         }
         chat.add(ChatMessage(true, message))
         val rawCommand = message.lowercase(Locale.FRANCE).replace(Regex("[’]"), "'")
-            .replace(Regex("^(?:hey|hé)?\\s*senshin(?:\\s*ia)?[, :]*"), "").trim()
+            .replace(Regex("^(?:hey|hé)?\\s*(?:senshin(?:\\s*ia)?|shenzhen|shen\\s+zhen)[, :]*"), "").trim()
             .trimEnd('.', '!', '?', ',')
         val normalizedRawCommand = normalizeContactName(rawCommand)
         val positiveCallPrefixes = listOf(
