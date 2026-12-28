@@ -2467,6 +2467,47 @@ private fun SenshinScreen(context: Context) {
             else "Aucun moteur vocal disponible après réinitialisation."
         )
     }
+    fun returnConversationToWakeStandby() {
+        voiceCaptureGeneration += 1 // invalidates any delayed retry from this capture
+        voiceSessionActive = false
+        isListening = false
+        automaticSpeechRetryCount = 0
+        val canResumeWakeWord = wakeWordEnabled &&
+            !microphoneManuallyDisabled &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED &&
+            !isPhoneCallActive(context) &&
+            !context.getSharedPreferences("senshin_local_data", Context.MODE_PRIVATE)
+                .getBoolean("recorder_active", false)
+        status = when {
+            canResumeWakeWord && hasPendingVoiceFollowUp() ->
+                "Je garde ta demande en attente. Dis « Senshin » pour reprendre et répondre."
+            canResumeWakeWord ->
+                "Je reste en veille. Dis « Senshin » quand tu veux me reparler."
+            hasPendingVoiceFollowUp() ->
+                "La conversation est en pause. Touche l'œil pour reprendre et répondre."
+            else ->
+                "Le microphone de conversation est arrêté. Touche l'œil pour reparler."
+        }
+        android.util.Log.i("SenshinSpeech", "Micro de conversation arrêté ; veille du mot de réveil préservée=$canResumeWakeWord.")
+        if (canResumeWakeWord) WakeWordService.resume(context)
+    }
+
+    fun retryConversationCaptureOnce(statusMessage: String, delayMs: Long = 500L) {
+        if (!voiceSessionActive) return
+        if (automaticSpeechRetryCount >= 1) {
+            returnConversationToWakeStandby()
+            return
+        }
+        automaticSpeechRetryCount += 1
+        status = statusMessage
+        val expectedGeneration = voiceCaptureGeneration
+        aiScope.launch {
+            kotlinx.coroutines.delay(delayMs)
+            if (expectedGeneration == voiceCaptureGeneration && voiceSessionActive && !isListening) {
+                retrySpeechCapture?.invoke()
+            }
+        }
+    }
     fun retryPendingWakeMicrophoneStart(detail: String) {
         val activity = context as? MainActivity ?: return
         val requestId = activity.pendingWakeRequestId
@@ -2775,47 +2816,6 @@ private fun SenshinScreen(context: Context) {
     // start Android recognition directly: no TTS prompt and no app-generated beep.
     retrySpeechCapture = { if (voiceSessionActive && !isListening) listenNow() }
 
-    fun returnConversationToWakeStandby() {
-        voiceCaptureGeneration += 1 // invalidates any delayed retry from this capture
-        voiceSessionActive = false
-        isListening = false
-        automaticSpeechRetryCount = 0
-        val canResumeWakeWord = wakeWordEnabled &&
-            !microphoneManuallyDisabled &&
-            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED &&
-            !isPhoneCallActive(context) &&
-            !context.getSharedPreferences("senshin_local_data", Context.MODE_PRIVATE)
-                .getBoolean("recorder_active", false)
-        status = when {
-            canResumeWakeWord && hasPendingVoiceFollowUp() ->
-                "Je garde ta demande en attente. Dis « Senshin » pour reprendre et répondre."
-            canResumeWakeWord ->
-                "Je reste en veille. Dis « Senshin » quand tu veux me reparler."
-            hasPendingVoiceFollowUp() ->
-                "La conversation est en pause. Touche l'œil pour reprendre et répondre."
-            else ->
-                "Le microphone de conversation est arrêté. Touche l'œil pour reparler."
-        }
-        android.util.Log.i("SenshinSpeech", "Micro de conversation arrêté ; veille du mot de réveil préservée=$canResumeWakeWord.")
-        if (canResumeWakeWord) WakeWordService.resume(context)
-    }
-
-    fun retryConversationCaptureOnce(statusMessage: String, delayMs: Long = 500L) {
-        if (!voiceSessionActive) return
-        if (automaticSpeechRetryCount >= 1) {
-            returnConversationToWakeStandby()
-            return
-        }
-        automaticSpeechRetryCount += 1
-        status = statusMessage
-        val expectedGeneration = voiceCaptureGeneration
-        aiScope.launch {
-            kotlinx.coroutines.delay(delayMs)
-            if (expectedGeneration == voiceCaptureGeneration && voiceSessionActive && !isListening) {
-                retrySpeechCapture?.invoke()
-            }
-        }
-    }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) listenNow()
         else {
