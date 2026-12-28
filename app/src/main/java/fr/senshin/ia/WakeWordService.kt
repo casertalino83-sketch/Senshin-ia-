@@ -164,7 +164,7 @@ class WakeWordService : Service() {
         "shene", "chen", "chene", "shien", "chinne", "shinn", "sinn", "shing"
     )
     private val fastPartialWakeAliases = setOf(
-        "senshin", "senshine", "senshinia",
+        "senshin", "senshine", "senshinia", "shenzhen", "shen zhen",
         "sen shin", "san shin", "sain shin", "sein shin", "sin shin", "sun shin",
         "hey senshin", "hey senshine"
     )
@@ -665,7 +665,7 @@ class WakeWordService : Service() {
                     // Exact "Senshin" hypotheses need one stable read; phonetic aliases
                     // need two stable reads to limit false activations.
                     val isFastExactPartial = normalizedPartial in fastPartialWakeAliases &&
-                        normalizedPartial in setOf("senshin", "senshine", "senshinia", "hey senshin", "hey senshine")
+                        normalizedPartial in setOf("senshin", "senshine", "senshinia", "shenzhen", "shen zhen", "hey senshin", "hey senshine")
                     val requiredStableReads = if (isFastExactPartial) 1 else 2
                     if (stablePartialWakeReads >= requiredStableReads &&
                         isWakePhrase(partial, null, partialDurationMs, true, true)
@@ -704,8 +704,8 @@ class WakeWordService : Service() {
                 // utterance is closed, then inspect all decoder alternatives and confidences.
                 val candidates = extractSpeechCandidates(recognizer.result)
                 // The normal assistant command is deliberately NOT parsed here.
-                // Vosk owns only the wake word. MainActivity will announce readiness,
-                // then SpeechRecognizer will capture a completely separate command.
+                // Vosk owns only the wake word; MainActivity opens SpeechRecognizer
+                // directly after the handoff, without a spoken readiness prompt or beep.
                 val recorderActive = getSharedPreferences("senshin_local_data", MODE_PRIVATE)
                     .getBoolean("recorder_active", false)
                 if (recorderActive) {
@@ -932,7 +932,7 @@ class WakeWordService : Service() {
     /** Removes the spoken wake word while preserving the original French command text. */
     private fun extractCommandAfterWake(value: String): String {
         val prefix = Regex(
-            """(?i)^\s*(?:(?:hey|hé)\s+)?(?:(?:senshin(?:\s+ia|ia|e)?)|sen\s+shin|san\s+shin|sain\s+shin|sein\s+shin|sin\s+shin|sun\s+shin|une\s+scene|sunshine|sun\s+shine|la\s+sunshine)\b[\s,;:!?.,\-–—]*"""
+            """(?i)^\s*(?:(?:hey|hé)\s+)?(?:(?:senshin(?:\s+ia|ia|e)?)|shenzhen|shen\s+zhen|sen\s+shin|san\s+shin|sain\s+shin|sein\s+shin|sin\s+shin|sun\s+shin|une\s+scene|sunshine|sun\s+shine|la\s+sunshine)\b[\s,;:!?.,\-–—]*"""
         )
         return value.replaceFirst(prefix, "").trim()
     }
@@ -951,7 +951,7 @@ class WakeWordService : Service() {
         val durationOkay = if (partial) durationMs in 220..5_500 else durationMs in 180..12_000
         if (!durationOkay) return false
 
-        val directNames = setOf("senshin", "senshine", "senshinia")
+        val directNames = setOf("senshin", "senshine", "senshinia", "shenzhen")
         // The user may say "hey Senshin" or continue with a command in the same
         // sentence. Do not reject a valid wake word simply because more than four
         // words follow it.
