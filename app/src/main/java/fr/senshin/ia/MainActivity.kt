@@ -362,8 +362,14 @@ private fun SenshinScreen(context: Context) {
     val roleManager = if (Build.VERSION.SDK_INT >= 29) context.getSystemService(RoleManager::class.java) else null
     var assistantRoleEnabled by remember { mutableStateOf(roleManager?.isRoleHeld(RoleManager.ROLE_ASSISTANT) == true) }
     var mediaControlAccessEnabled by remember { mutableStateOf(SenshinDeviceActions.hasMediaAccess(context)) }
+    var spotifyClientId by remember { mutableStateOf(prefs.getString("spotify_client_id", "").orEmpty()) }
+    var spotifyPlaylistCount by remember { mutableIntStateOf(SpotifyPersonalLibrary.cachedPlaylistCount(context)) }
+    var spotifySyncStatus by remember { mutableStateOf(SpotifyPersonalLibrary.lastSyncStatus(context)) }
     LaunchedEffect(resumeCounter) {
         mediaControlAccessEnabled = SenshinDeviceActions.hasMediaAccess(context)
+        spotifyPlaylistCount = SpotifyPersonalLibrary.cachedPlaylistCount(context)
+        spotifySyncStatus = SpotifyPersonalLibrary.lastSyncStatus(context)
+        spotifyClientId = prefs.getString("spotify_client_id", "").orEmpty()
         val storedInterval = prefs.getInt(KEY_INTERVAL, 60).coerceIn(1, 1440)
         val storedAdvance = prefs.getInt(KEY_ADVANCE, 0)
         val storedMaximum = minOf(MAX_ROUND_ADVANCE_MINUTES, (storedInterval - 1).coerceAtLeast(0))
@@ -1752,41 +1758,71 @@ private fun SenshinScreen(context: Context) {
             return
         }
 
-        val wazePrefixedCommand = command.startsWith("waze ") &&
-            listOf("navigue", "va ", "va chez ", "conduis", "emmene", "itineraire").any {
-                command.substringAfter("waze ").startsWith(it)
-            }
-        val isNavigationRequest = command.startsWith("navigue vers ") ||
-            command.startsWith("navigue sur waze vers ") ||
-            command.startsWith("emmène-moi à ") || command.startsWith("emmene-moi a ") ||
-            command.startsWith("emmène-moi chez ") || command.startsWith("emmene-moi chez ") ||
-            command.startsWith("conduis-moi à ") || command.startsWith("conduis-moi a ") ||
-            command.startsWith("conduis-moi chez ") ||
-            command.startsWith("va à ") || command.startsWith("va a ") ||
-            command.startsWith("va chez ") || command.startsWith("va au ") || command.startsWith("va aux ") ||
-            command.startsWith("guide-moi vers ") || command.startsWith("guide moi vers ") ||
-            command.startsWith("itinéraire pour ") || command.startsWith("itineraire pour ") ||
-            command.startsWith("itinéraire vers ") || command.startsWith("itineraire vers ") ||
-            command.startsWith("itinéraire waze pour ") || command.startsWith("itineraire waze pour ") ||
-            command.startsWith("itineraire waze vers ") || command.startsWith("itinéraire waze vers ") ||
-            command.startsWith("ouvre maps vers ") || command.startsWith("ouvre google maps vers ") ||
-            command.startsWith("ouvre waze vers ") || command.startsWith("ouvre waze pour ") ||
-            command.startsWith("lance waze vers ") || command.startsWith("lance waze pour ") ||
-            wazePrefixedCommand
-        if (isNavigationRequest) {
-            val preferWaze = command.contains("waze")
-            val destination = message.replace(
-                Regex("(?i)^(?:waze[, ]+(?:navigue vers|va à|va a|va chez|conduis-moi à|conduis-moi a)|navigue sur waze vers|navigue vers|emmène-moi à|emmene-moi a|emmène-moi chez|emmene-moi chez|conduis-moi à|conduis-moi a|conduis-moi chez|va à|va a|va chez|va au|va aux|guide-moi vers|guide moi vers|itinéraire waze pour|itineraire waze pour|itinéraire waze vers|itineraire waze vers|itinéraire pour|itineraire pour|itinéraire vers|itineraire vers|ouvre maps vers|ouvre google maps vers|ouvre waze vers|ouvre waze pour|lance waze vers|lance waze pour)\\s*"),
-                ""
-            ).replace(Regex("(?i)\\s+(?:s'il te plaît|s il te plait|stp|svp)$"), "")
-                .replace(Regex("(?i)\\s+(?:avec|sur|dans)\\s+waze$"), "")
-                .replace(Regex("(?i)\\s+(?:avec|sur|dans)\\s+google maps$"), "")
+        // GPS is Waze by default. Google Maps is selected only when the user says
+        // "Google Maps" explicitly; this keeps the short command "ouvre le GPS" predictable.
+        val googleMapsRequest = normalizedQuestion.contains("google maps")
+        val navigationPrefixes = listOf(
+            "mets le gps pour aller a ", "mets gps pour aller a ",
+            "mets le gps pour ", "mets gps pour ", "mets le gps vers ", "mets gps vers ",
+            "mets le gps a ", "mets gps a ",
+            "lance le gps pour aller a ", "lance gps pour aller a ",
+            "lance le gps pour ", "lance gps pour ", "lance le gps vers ", "lance gps vers ",
+            "lance le gps a ", "lance gps a ",
+            "ouvre le gps pour aller a ", "ouvre gps pour aller a ",
+            "ouvre le gps pour ", "ouvre gps pour ", "ouvre le gps vers ", "ouvre gps vers ",
+            "gps pour aller a ", "gps pour ", "gps vers ", "gps jusqu a ", "gps a ",
+            "lance un gps pour ", "lance un gps vers ", "mets un gps pour ",
+            "lance l itineraire vers ", "lance un itineraire vers ",
+            "mets l itineraire vers ", "mets un itineraire vers ",
+            "itineraire google maps pour ", "itineraire google maps vers ",
+            "itineraire waze pour ", "itineraire waze vers ",
+            "itineraire pour ", "itineraire vers ", "itineraire jusqu a ",
+            "navigue sur google maps vers ", "navigue sur waze vers ",
+            "navigue vers ", "navigue a ",
+            "emmene moi a ", "emmene moi chez ",
+            "conduis moi a ", "conduis moi chez ",
+            "va vers ", "va a ", "va chez ", "va au ", "va aux ",
+            "guide moi vers ",
+            "ouvre google maps vers ", "ouvre maps vers ",
+            "ouvre waze vers ", "ouvre waze pour ",
+            "lance google maps vers ", "lance google maps pour ",
+            "lance waze vers ", "lance waze pour ",
+            "waze vers ", "waze pour "
+        )
+        val navigationPrefix = navigationPrefixes.firstOrNull { normalizedQuestion.startsWith(it) }
+        val openGpsOnly = normalizedQuestion in setOf(
+            "ouvre le gps", "ouvre gps", "lance le gps", "lance gps",
+            "ouvre la navigation", "lance la navigation",
+            "ouvre waze", "lance waze"
+        )
+        if (navigationPrefix != null || openGpsOnly) {
+            var destination = navigationPrefix?.let {
+                normalizedQuestion.removePrefix(it).trim()
+            }.orEmpty()
+            destination = destination
+                .replace(Regex("""\\s+(?:s il te plait|stp|svp)$"""), "")
+                .replace(Regex("""\\s+(?:avec|sur|dans)\\s+(?:waze|google maps)$"""), "")
                 .trim()
-            status = if (preferWaze) "Je prépare l'itinéraire dans Waze vers $destination."
-                else "Je prépare l'itinéraire vers $destination."
+            destination = when (destination) {
+                "la maison", "ma maison", "chez moi", "mon domicile", "domicile" -> "maison"
+                "mon travail", "au travail", "mon bureau", "au bureau", "bureau" -> "travail"
+                "avenue 83", "l avenue 83", "a l avenue 83" -> "Avenue 83, La Valette-du-Var, France"
+                else -> destination
+            }
+            val preferWaze = !googleMapsRequest
+            val destinationLabel = destination.ifBlank { "la carte" }
+            status = if (preferWaze) {
+                if (destination.isBlank()) "J'ouvre Waze." else "Je prépare Waze vers $destinationLabel."
+            } else {
+                if (destination.isBlank()) "J'ouvre Google Maps." else "Je prépare Google Maps vers $destinationLabel."
+            }
             chat.add(ChatMessage(false, status))
             speakThen(status) {
-                val result = SenshinDeviceActions.openNavigation(context, destination, preferWaze)
+                val result = SenshinDeviceActions.openNavigation(
+                    context,
+                    destination.ifBlank { null },
+                    preferWaze
+                )
                 status = result
                 chat.add(ChatMessage(false, result))
                 speak(result)
@@ -1794,20 +1830,44 @@ private fun SenshinScreen(context: Context) {
             return
         }
 
-        val playlistMatch = listOf(
-            Regex("""^(?:lance|mets|joue|cherche|recherche|ecoute|écoute|demarre|démarre)\s+(?:(?:moi\s+)?(?:ma|la|une)\s+)?playlist(?:\s+spotify)?\s+(.+)$"""),
-            Regex("""^(?:lance|mets|joue|ecoute|écoute|demarre|démarre)\s+spotify\s+(?:(?:moi\s+)?(?:ma\s+)?)?playlist\s+(.+)$""")
-        ).firstNotNullOfOrNull { it.find(command) }
-        val spokenPlaylistUri = Regex("""^(?:lance|ouvre|joue)\s+(spotify:playlist:[A-Za-z0-9]+|https?://open\.spotify\.com/playlist/[A-Za-z0-9]+.*)$""")
-            .find(command)
-        val playlistQuery = (playlistMatch?.groupValues?.get(1) ?: spokenPlaylistUri?.groupValues?.get(1))
-            ?.replace(Regex("""\s+(?:sur|dans|de)\s+spotify$"""), "")
-            ?.replace(Regex("""\s+(?:s'il te plait|s il te plait|stp|svp)$"""), "")
-            ?.trim()
-        if (!playlistQuery.isNullOrBlank()) {
-            status = SenshinDeviceActions.openSpotifyPlaylistOrSearch(context, playlistQuery)
+        val explicitPlaylistUri = Regex(
+            """^(?:lance|ouvre|joue)\\s+(spotify:playlist:[A-Za-z0-9]+|https?://open\\.spotify\\.com/playlist/[A-Za-z0-9]+.*)$"""
+        ).find(command)?.groupValues?.get(1)
+        val personalPlaylistRequest = SpotifyPersonalLibrary.parseVoiceRequest(command)
+        if (!explicitPlaylistUri.isNullOrBlank()) {
+            status = "Je transmets cette playlist à Spotify pour lancer la lecture."
             chat.add(ChatMessage(false, status))
-            speakMusicReply(status)
+            SpotifyRemotePlayback.playPlaylist(context, spotifyClientId, explicitPlaylistUri) { success, result ->
+                status = if (success) "Lecture Spotify démarrée." else result
+                chat.add(ChatMessage(false, status))
+                speakMusicReply(status)
+            }
+            return
+        }
+        if (personalPlaylistRequest != null) {
+            if (spotifyClientId.isBlank()) {
+                status = "Pour chercher dans tes playlists et lancer directement la lecture, renseigne le Client ID Spotify dans Paramètres > Spotify."
+                chat.add(ChatMessage(false, status))
+                speakMusicReply(status)
+                return
+            }
+            if (personalPlaylistRequest.query.isBlank()) {
+                status = "Quel est le nom de la playlist que tu veux chercher ou lancer ?"
+                chat.add(ChatMessage(false, status))
+                speakMusicReply(status)
+                return
+            }
+            status = if (personalPlaylistRequest.searchOnly) {
+                "Je cherche dans ta bibliothèque Spotify."
+            } else {
+                "Je retrouve ta playlist dans ta bibliothèque Spotify."
+            }
+            chat.add(ChatMessage(false, status))
+            SpotifyPersonalLibrary.searchAndPlay(context, spotifyClientId, personalPlaylistRequest) { result ->
+                status = result
+                chat.add(ChatMessage(false, result))
+                speakMusicReply(result)
+            }
             return
         }
 
@@ -1844,7 +1904,8 @@ private fun SenshinScreen(context: Context) {
 
         val openAppAlias = when {
             command.startsWith("ouvre spotify") || command.startsWith("lance spotify") -> "spotify"
-            command in setOf("ouvre maps", "ouvre google maps", "ouvre le gps") -> "maps"
+            command in setOf("ouvre maps", "ouvre google maps") -> "maps"
+            command in setOf("ouvre le gps", "ouvre gps", "lance le gps", "lance gps") -> "waze"
             command.startsWith("ouvre waze") || command == "lance waze" ||
                 command.startsWith("démarre waze") || command.startsWith("demarre waze") ||
                 command in setOf("ouvre le gps sur waze", "lance le gps sur waze", "ouvre le gps waze", "gps sur waze") -> "waze"
@@ -3028,6 +3089,9 @@ private fun SenshinScreen(context: Context) {
                     context = context,
                     modifier = Modifier.padding(innerPadding),
                     status = status,
+                    spotifyClientId = spotifyClientId,
+                    spotifyPlaylistCount = spotifyPlaylistCount,
+                    spotifySyncStatus = spotifySyncStatus,
                     assistantEnabled = assistantRoleEnabled,
                     wakeWordEnabled = wakeWordEnabled,
                     wakeModelReady = wakeModelReady,
@@ -3053,7 +3117,22 @@ private fun SenshinScreen(context: Context) {
                     },
                     onOpenAppInfo = { openAppInfo() },
                     onToggleWakeWord = { setWakeWordEnabled(it) },
-                    onDownloadModel = { startWakeModelDownload() }
+                    onDownloadModel = { startWakeModelDownload() },
+                    onSpotifyClientIdChange = { spotifyClientId = it },
+                    onSaveSpotifyClientId = {
+                        prefs.edit().putString("spotify_client_id", spotifyClientId.trim()).apply()
+                        spotifyClientId = spotifyClientId.trim()
+                        spotifySyncStatus = "Client ID Spotify enregistré sur ce téléphone."
+                        status = spotifySyncStatus
+                    },
+                    onConnectSpotify = {
+                        prefs.edit().putString("spotify_client_id", spotifyClientId.trim()).apply()
+                        spotifyClientId = spotifyClientId.trim()
+                        val message = SpotifyPersonalLibrary.beginAuthorization(context, spotifyClientId)
+                        status = message
+                        chat.add(ChatMessage(false, message))
+                        speak(status)
+                    }
                 )
             }
         }
@@ -3488,6 +3567,12 @@ private fun ToolsPage(
     wakeModelReady: Boolean,
     modelDownloading: Boolean,
     mediaControlAccessEnabled: Boolean,
+    spotifyClientId: String,
+    spotifyPlaylistCount: Int,
+    spotifySyncStatus: String,
+    onSpotifyClientIdChange: (String) -> Unit,
+    onSaveSpotifyClientId: () -> Unit,
+    onConnectSpotify: () -> Unit,
     onOpenMediaAccessSettings: () -> Unit,
     onShareLocation: () -> Unit,
     onSetAssistant: () -> Unit,
@@ -3586,6 +3671,50 @@ private fun ToolsPage(
                 }
                 Text(
                     "La veille « Senshin » utilise le microphone du téléphone et reste indépendante de la musique et des écouteurs. Aucune pause automatique ne sera envoyée quand une voix est entendue.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 11.sp
+                )
+            }
+        }
+
+        Card(
+            Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF141D2A)),
+            shape = RoundedCornerShape(20.dp)
+        ) {
+            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text("SPOTIFY PREMIUM — BIBLIOTHÈQUE PERSONNELLE", color = Color.White, fontWeight = FontWeight.Bold)
+                Text(
+                    "Senshin synchronise tes playlists privées, reconnaît les noms prononcés approximativement et lance directement la playlist choisie. Le Client ID est un identifiant public, pas un mot de passe.",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 12.sp
+                )
+                OutlinedTextField(
+                    value = spotifyClientId,
+                    onValueChange = onSpotifyClientIdChange,
+                    label = { Text("Client ID Spotify") },
+                    singleLine = true,
+                    modifier = Modifier.fillMaxWidth()
+                )
+                Text("URI de redirection à enregistrer dans Spotify Developer Dashboard : ${SpotifyPersonalLibrary.REDIRECT_URI}",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 11.sp)
+                Text("Playlists synchronisées : $spotifyPlaylistCount",
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    fontSize = 12.sp)
+                Text(spotifySyncStatus, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                OutlinedButton(
+                    onClick = onSaveSpotifyClientId,
+                    enabled = spotifyClientId.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Enregistrer le Client ID") }
+                Button(
+                    onClick = onConnectSpotify,
+                    enabled = spotifyClientId.isNotBlank(),
+                    modifier = Modifier.fillMaxWidth()
+                ) { Text("Connecter et synchroniser mes playlists") }
+                Text(
+                    "À faire une seule fois : créer une application dans Spotify for Developers, ajouter l'URI de redirection ci-dessus, puis saisir son Client ID ici. Spotify demandera ensuite l'accès à la bibliothèque privée et l'autorisation de contrôle de lecture.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     fontSize = 11.sp
                 )
