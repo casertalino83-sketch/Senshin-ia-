@@ -2,6 +2,26 @@
 
 - **Version :** 1.10.16 / `versionCode 84`, branche native `android-native` uniquement.
 - **Incident observé sur POCO X7 Pro :** après le mot de réveil et l'annonce « Je t'écoute », l'écran affichait immédiatement « Aucune demande entendue. Micro de commande arrêté. » avant que l'utilisateur ait le temps de parler.
+- **Causes corrigées :** `ERROR_SPEECH_TIMEOUT`, `ERROR_NO_MATCH` et les résultats finaux vides pouvaient fermer la session au premier essai. La veille accepte « Shenzhen » comme alias de « Senshin », mais la capture de commande ne filtrait pas toujours cet écho.
+- **Micro :** le premier réveil annonce « Je t'écoute » une seule fois. Un délai, une reconnaissance vide ou une erreur transitoire relance maintenant `SpeechRecognizer` en silence. La session reste ouverte jusqu'à une vraie phrase ou l'arrêt manuel par l'œil.
+- **Échos du réveil :** le filtre de la capture de commande reconnaît désormais `shenzhen`, `shen zhen`, les variantes Senshin/Senshine/Senshinia, « hey Senshin » et les autres variantes déjà utilisées par `WakeWordService`. Un écho isolé du mot de réveil est ignoré ; l'écoute attend la vraie demande.
+- **Tolérance aux pauses :** durée de silence de fin de phrase portée de 5,5 à 7 secondes ; durée de silence possible portée de 4 à 5 secondes.
+- **Confirmations d'appel :** les réponses naturelles commençant par « oui », « ouais », « ok », « je confirme », « vas-y », « d'accord », « bien sûr » ou « tu peux appeler » sont acceptées ; les réponses négatives commençant par « non », « annule » ou « stop » annulent. Un silence ou une transcription floue ne supprime pas l'appel en attente.
+- **Routage conservé :** « appelle les forces de l'ordre » vers le 17 ; « police municipale » continue à rechercher le contact enregistré.
+- **Son :** aucun fichier audio ou son d'alerte n'a été modifié. Le bip existant conserve son flux, sa durée et son volume.
+- **CI GitHub Actions #511 :** run `52223922985`, conclusion `success`; `assembleDebug` et téléversement d'artefact réussis.
+- **Artefact :** `senshin-ia-preview-debug-apk`, ID `18021142256`, archive ZIP de 26 655 826 octets ; SHA-256 ZIP `f0765861d4260dc24ad30ca5962eea99572c2f68430fec72185626c4098b9e9b`.
+- **APK preview extraite :** 54 102 390 octets ; SHA-256 APK `4cba1b59a6f7ddbe4f5ea64a3028e5385cf49b1eedc8f1e068100dd9c4c80341`. Contrôle `unzip -t` réussi ; fichier reconnu comme paquet Android.
+- **Signature :** preview/debug `fr.senshin.ia.preview`, signée avec la clé de test stable du projet. Les secrets privés de production ne sont pas configurés ; aucune release signée de production n'a été produite.
+- **Validation matérielle restante :** essayer sur POCO X7 Pro/HyperOS : réveiller Senshin avec « Senshin » ou « Shenzhen », attendre « Je t'écoute », parler après une pause de quelques secondes, puis tester « appelle les forces de l'ordre » et « police municipale ». La CI ne remplace pas ces essais.
+- **Reprise des conversations :** ce fichier, `SENSHINIA_START_HERE.md`, est le seul point de reprise canonique. Pour continuer dans un nouveau chat, demander : « Reprends Senshinia depuis SENSHINIA_START_HERE.md, branche android-native. Lis le dernier incident et le prochain test avant de modifier le code. » Ne pas repartir de l'ancienne branche web. Ne pas modifier `main`.
+
+---
+
+## Senshinia 1.10.16 — écoute persistante après le réveil (28 décembre 2026)
+
+- **Version :** 1.10.16 / `versionCode 84`, branche native `android-native` uniquement.
+- **Incident observé sur POCO X7 Pro :** après le mot de réveil et l'annonce « Je t'écoute », l'écran affichait immédiatement « Aucune demande entendue. Micro de commande arrêté. » avant que l'utilisateur ait le temps de parler.
 - **Cause dans le code :** un seul retour Android `ERROR_SPEECH_TIMEOUT`, `ERROR_NO_MATCH` ou un tableau de résultats final vide fermait la session vocale normale. De plus, la reconnaissance du seul mot de réveil était abandonnée après deux reprises.
 - **Correction :** ces événements sont désormais considérés comme des échecs transitoires. Senshinia garde la session ouverte et redémarre `SpeechRecognizer` en silence, sans répéter « Je t'écoute ». Le mot de réveil seul est ignoré et la capture attend la vraie commande.
 - **Tolérance aux pauses :** durée de silence de fin de phrase portée de 5,5 à 7 secondes ; durée de silence possible portée de 4 à 5 secondes.
