@@ -442,7 +442,6 @@ private fun SenshinScreen(context: Context) {
     val tasks = remember { mutableStateListOf<QuickTask>().apply { addAll(loadTasks(context)) } }
     var pendingMicrophoneMode by remember { mutableStateOf("command") }
     var voiceSessionActive by remember { mutableStateOf(false) }
-    var finishAfterWakeCommand by remember { mutableStateOf(false) }
     // A spoken question is a real multi-turn voice flow: keep the conversation open
     // until the user answers, even when no domain-specific pending state exists.
     var pendingConversationalVoiceFollowUp by remember { mutableStateOf(false) }
@@ -544,23 +543,6 @@ private fun SenshinScreen(context: Context) {
             "une scene", "sunshine", "sun shine", "la sunshine", "la sun shine"
         )
     }
-    fun finishWakeActivityIfRequested() {
-        if (!finishAfterWakeCommand) return
-        finishAfterWakeCommand = false
-        voiceSessionActive = false
-        if (wakeWordEnabled && !microphoneManuallyDisabled && !isPhoneCallActive(context) &&
-            !context.getSharedPreferences("senshin_local_data", Context.MODE_PRIVATE)
-                .getBoolean("recorder_active", false)
-        ) {
-            WakeWordService.resume(context)
-        }
-        (context as? MainActivity)?.let { activity ->
-            activity.window.decorView.postDelayed({
-                if (!activity.isFinishing) activity.finish()
-            }, 180L)
-        }
-    }
-
     val localAi = remember { SenshinLocalAi(context) }
     var aiBusy by remember { mutableStateOf(false) }
     val tts = remember {
@@ -591,7 +573,6 @@ private fun SenshinScreen(context: Context) {
         // Tapping the stop-speaking control is not a request to close Senshinia.
         // If no clarification remains, return only the microphone to hotword standby.
         if (wasUserRequestedStop && !pendingConversationalVoiceFollowUp && !hasPendingVoiceFollowUp()) {
-            finishAfterWakeCommand = false
             voiceSessionActive = false
         }
         afterTtsCallback?.invoke()
@@ -2465,6 +2446,10 @@ private fun SenshinScreen(context: Context) {
     var isListening by remember { mutableStateOf(false) }
     var retrySpeechCapture by remember { mutableStateOf<(() -> Unit)?>(null) }
     var wakeMicStartRetries by remember { mutableIntStateOf(0) }
+    // SpeechRecognizer handles one utterance per startListening call. Limit
+    // automatic restarts so silence/no-match cannot create an endless sequence of tones.
+    var automaticSpeechRetryCount by remember { mutableIntStateOf(0) }
+    var voiceCaptureGeneration by remember { mutableIntStateOf(0) }
     // Prefer Google's installed French speech service when available; otherwise
     // respect the phone's configured recognition engine. Never use Senshinia's
     // own adapter as its delegate, which would create a recursive recognizer.
@@ -2559,32 +2544,17 @@ private fun SenshinScreen(context: Context) {
                 if (error == SpeechRecognizer.ERROR_NO_MATCH ||
                     error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
                 ) {
-                    // Android may report a timeout before the user finishes starting
-                    // to speak. This is not the end of a voice session: keep the mic
-                    // open and restart recognition silently until a real phrase arrives.
-                    voiceSessionActive = true
-                    voiceRecognitionFailures = (voiceRecognitionFailures + 1).coerceAtMost(12)
-                    status = when {
-                        pendingCall != null ->
-                            "Je n'ai pas entendu ta confirmation. Le micro reste ouvert ; dis oui ou non."
-                        hasPendingVoiceFollowUp() ->
-                            "Je n'ai pas reçu ta réponse. Le micro reste ouvert."
-                        else ->
-                            "Je suis à l'écoute. Parle quand tu veux."
+                    val message = when {
+                        pendingCall != null -> "Je n'ai pas entendu ta confirmation. Je fais une seule nouvelle tentative."
+                        hasPendingVoiceFollowUp() -> "Je n'ai pas entendu ta réponse. Je fais une seule nouvelle tentative."
+                        else -> "Je n'ai rien entendu. Je fais une seule nouvelle tentative."
                     }
-                    aiScope.launch {
-                        val retryDelay = 350L + voiceRecognitionFailures.coerceAtMost(5) * 250L
-                        kotlinx.coroutines.delay(retryDelay)
-                        if (voiceSessionActive && !isListening) retrySpeechCapture?.invoke()
-                    }
+                    retryConversationCaptureOnce(message, 450L)
                     return
                 }
 
                 if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) {
-                    aiScope.launch {
-                        kotlinx.coroutines.delay(700L)
-                        if (voiceSessionActive && !isListening) retrySpeechCapture?.invoke()
-                    }
+                    retryConversationCaptureOnce("Le service vocal est occupé. Je réessaie une seule fois.", 700L)
                     return
                 }
 
@@ -2612,12 +2582,9 @@ private fun SenshinScreen(context: Context) {
                     error == SpeechRecognizer.ERROR_TOO_MANY_REQUESTS -> 1_800L
                     error == SpeechRecognizer.ERROR_NETWORK ||
                         error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> 1_200L
-                    else -> (400L + voiceRecognitionFailures.coerceAtMost(6) * 250L)
+                    else -> 650L
                 }
-                aiScope.launch {
-                    kotlinx.coroutines.delay(retryDelay)
-                    if (voiceSessionActive && !isListening) retrySpeechCapture?.invoke()
-                }
+                retryConversationCaptureOnce(status, retryDelay)
             }
             override fun onResults(results: Bundle?) {
                 isListening = false
@@ -2631,15 +2598,11 @@ private fun SenshinScreen(context: Context) {
                     }
                 } else null
                 if (latestPendingCall != null && selectedCandidate == null) {
-                    // Do not feed an unclear recognition result to the command parser.
-                    // Keep the pending call alive and silently listen for a clear yes/no.
-                    voiceSessionActive = true
-                    voiceRecognitionFailures = 0
-                    status = "Je n'ai pas reconnu ta réponse. Le micro reste ouvert ; dis oui ou non."
-                    aiScope.launch {
-                        kotlinx.coroutines.delay(350L)
-                        if (voiceSessionActive && !isListening && pendingCall != null) retrySpeechCapture?.invoke()
-                    }
+                    // Never treat an unclear utterance as call consent. Retry once, then
+                    // return to the wake-word listener while retaining the confirmation.
+                    retryConversationCaptureOnce(
+                        "Je n'ai pas reconnu ta réponse. Une dernière écoute, puis je repasse en veille."
+                    )
                     return
                 }
                 val confidenceScores = results?.getFloatArray(SpeechRecognizer.CONFIDENCE_SCORES)
@@ -2650,18 +2613,16 @@ private fun SenshinScreen(context: Context) {
                     // SpeechRecognizer can hear the tail of the wake word again after
                     // Vosk hands off the microphone. Never send that word to the AI as a question.
                     if (isWakeWordOnlyRecognition(spoken)) {
-                        // The wake word is not the actual request. Ignore it and keep
-                        // listening for the command instead of closing after two retries.
-                        wakeOnlyRecognitionRetries = (wakeOnlyRecognitionRetries + 1).coerceAtMost(12)
-                        voiceSessionActive = true
-                        status = "Mot de réveil entendu. Je garde le micro ouvert pour ta demande."
-                        aiScope.launch {
-                            kotlinx.coroutines.delay(350L)
-                            if (voiceSessionActive && !isListening) retrySpeechCapture?.invoke()
-                        }
+                        // The detector sometimes hears the wake word a second time after
+                        // handoff. Do not feed it to the command parser or retry forever.
+                        wakeOnlyRecognitionRetries = (wakeOnlyRecognitionRetries + 1).coerceAtMost(2)
+                        retryConversationCaptureOnce(
+                            "Mot de réveil entendu une seconde fois. Je refais une seule écoute."
+                        )
                         return
                     }
                     wakeOnlyRecognitionRetries = 0
+                    automaticSpeechRetryCount = 0
                     // A normal request is one-shot. Flows that need an answer re-arm below.
                     voiceSessionActive = false
                     if (latestPendingCall != null) latestProcessMessage(spoken, true, candidates, confidence)
@@ -2671,24 +2632,13 @@ private fun SenshinScreen(context: Context) {
                     } else latestProcessMessage(spoken, true, candidates, confidence)
                     voiceSessionActive = voiceSessionActive || hasPendingVoiceFollowUp()
                 } else {
-                    // Empty final results are also a transient recognition miss, not
-                    // an instruction to close the microphone. Keep the explicit session
-                    // alive and retry without repeating the spoken readiness message.
-                    voiceSessionActive = true
-                    voiceRecognitionFailures = (voiceRecognitionFailures + 1).coerceAtMost(12)
-                    status = when {
-                        pendingCall != null ->
-                            "Je n'ai pas reconnu ta réponse. Le micro reste ouvert ; dis oui ou non."
-                        hasPendingVoiceFollowUp() ->
-                            "Je n'ai pas reçu de phrase complète. Le micro reste ouvert."
-                        else ->
-                            "Je suis toujours à l'écoute. Parle quand tu veux."
+                    // Empty final results must not cause an unlimited microphone loop.
+                    val message = when {
+                        pendingCall != null -> "Je n'ai pas reconnu ta confirmation. Je fais une seule nouvelle tentative."
+                        hasPendingVoiceFollowUp() -> "Je n'ai pas reçu de phrase complète. Je fais une seule nouvelle tentative."
+                        else -> "Je n'ai pas reconnu de demande. Je fais une seule nouvelle tentative."
                     }
-                    aiScope.launch {
-                        val retryDelay = 350L + voiceRecognitionFailures.coerceAtMost(5) * 250L
-                        kotlinx.coroutines.delay(retryDelay)
-                        if (voiceSessionActive && !isListening) retrySpeechCapture?.invoke()
-                    }
+                    retryConversationCaptureOnce(message)
                 }
             }
             override fun onPartialResults(partialResults: Bundle?) {
@@ -2801,11 +2751,7 @@ private fun SenshinScreen(context: Context) {
             if (pendingWake > 0L) {
                 retryPendingWakeMicrophoneStart("Le service vocal est resté occupé après plusieurs tentatives.")
             } else {
-                status = "Le service vocal est occupé. Je réessaie."
-                if (voiceSessionActive) aiScope.launch {
-                    kotlinx.coroutines.delay(500)
-                    if (voiceSessionActive && !isListening) retrySpeechCapture?.invoke()
-                }
+                retryConversationCaptureOnce("Le service vocal est occupé. Je réessaie une seule fois.", 700L)
             }
         } catch (error: Exception) {
             isListening = false
@@ -2816,12 +2762,9 @@ private fun SenshinScreen(context: Context) {
                 )
             } else if (voiceSessionActive) {
                 voiceRecognitionFailures++
-                status = "Le microphone se réinitialise. Je garde la conversation ouverte…"
-                android.util.Log.e("SenshinSpeech", "Échec de démarrage de l'écoute vocale ; nouvelle tentative.", error)
-                aiScope.launch {
-                    kotlinx.coroutines.delay((500L + voiceRecognitionFailures.coerceAtMost(6) * 250L))
-                    if (voiceSessionActive && !isListening) retrySpeechCapture?.invoke()
-                }
+                status = "Le microphone se réinitialise. Une seule nouvelle tentative est prévue…"
+                android.util.Log.e("SenshinSpeech", "Échec de démarrage de l'écoute vocale ; reprise limitée.", error)
+                retryConversationCaptureOnce(status, 700L)
             } else {
                 status = "Impossible de démarrer l'écoute vocale."
                 android.util.Log.e("SenshinSpeech", status, error)
@@ -2831,6 +2774,48 @@ private fun SenshinScreen(context: Context) {
     // The wake word is the only spoken trigger. Once Vosk releases the microphone,
     // start Android recognition directly: no TTS prompt and no app-generated beep.
     retrySpeechCapture = { if (voiceSessionActive && !isListening) listenNow() }
+
+    fun returnConversationToWakeStandby() {
+        voiceCaptureGeneration += 1 // invalidates any delayed retry from this capture
+        voiceSessionActive = false
+        isListening = false
+        automaticSpeechRetryCount = 0
+        val canResumeWakeWord = wakeWordEnabled &&
+            !microphoneManuallyDisabled &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED &&
+            !isPhoneCallActive(context) &&
+            !context.getSharedPreferences("senshin_local_data", Context.MODE_PRIVATE)
+                .getBoolean("recorder_active", false)
+        status = when {
+            canResumeWakeWord && hasPendingVoiceFollowUp() ->
+                "Je garde ta demande en attente. Dis « Senshin » pour reprendre et répondre."
+            canResumeWakeWord ->
+                "Je reste en veille. Dis « Senshin » quand tu veux me reparler."
+            hasPendingVoiceFollowUp() ->
+                "La conversation est en pause. Touche l'œil pour reprendre et répondre."
+            else ->
+                "Le microphone de conversation est arrêté. Touche l'œil pour reparler."
+        }
+        android.util.Log.i("SenshinSpeech", "Micro de conversation arrêté ; veille du mot de réveil préservée=$canResumeWakeWord.")
+        if (canResumeWakeWord) WakeWordService.resume(context)
+    }
+
+    fun retryConversationCaptureOnce(statusMessage: String, delayMs: Long = 500L) {
+        if (!voiceSessionActive) return
+        if (automaticSpeechRetryCount >= 1) {
+            returnConversationToWakeStandby()
+            return
+        }
+        automaticSpeechRetryCount += 1
+        status = statusMessage
+        val expectedGeneration = voiceCaptureGeneration
+        aiScope.launch {
+            kotlinx.coroutines.delay(delayMs)
+            if (expectedGeneration == voiceCaptureGeneration && voiceSessionActive && !isListening) {
+                retrySpeechCapture?.invoke()
+            }
+        }
+    }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) listenNow()
         else {
@@ -2905,6 +2890,8 @@ private fun SenshinScreen(context: Context) {
         }
     }
     fun startListening(mode: String = "command") {
+        voiceCaptureGeneration += 1
+        automaticSpeechRetryCount = 0
         wakeOnlyRecognitionRetries = 0
         // Opening the assistant only transfers microphone ownership to SpeechRecognizer.
         // Normal speech detection never sends media pause commands.
@@ -2957,16 +2944,20 @@ private fun SenshinScreen(context: Context) {
     fun stopVoiceSession() {
         val cancelledCallConfirmation = pendingCall != null
         pendingCall = null
-        microphoneManuallyDisabled = true
-        prefs.edit().putBoolean(KEY_MICROPHONE_MUTED, true).apply()
+        voiceCaptureGeneration += 1 // cancel delayed retries before stopping the recognizer
+        automaticSpeechRetryCount = 0
+        microphoneManuallyDisabled = false
+        prefs.edit().putBoolean(KEY_MICROPHONE_MUTED, false).apply()
         voiceSessionActive = false
         voiceRecognitionFailures = 0
         pendingMicrophoneMode = "command"
-        pendingConversationalVoiceFollowUp = false
         preparingVoiceCommandReply = false
         userRequestedSpeechStop = false
         isListening = false
         deferredActionAfterSpeech = null
+        // Invalidate the current TTS callback so stopping the conversation cannot
+        // silently re-arm SpeechRecognizer through afterTtsCallback.
+        activeUtteranceId = ""
         tts.stop()
         assistantSpeaking = false
         try {
@@ -2974,13 +2965,23 @@ private fun SenshinScreen(context: Context) {
         } catch (_: Exception) {
             // The session is already marked inactive, so a late recognizer callback is ignored.
         }
-        status = if (cancelledCallConfirmation) {
-            "Écoute arrêtée. L'appel en attente est annulé."
-        } else {
-            "Micro désactivé. Senshin est en veille."
+        val canResumeWakeWord = wakeWordEnabled &&
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED &&
+            !isPhoneCallActive(context) &&
+            !context.getSharedPreferences("senshin_local_data", Context.MODE_PRIVATE)
+                .getBoolean("recorder_active", false)
+        status = when {
+            cancelledCallConfirmation && canResumeWakeWord ->
+                "Confirmation d'appel annulée. Le mode réveil reste actif : dis « Senshin » pour reprendre."
+            canResumeWakeWord ->
+                "Conversation en pause. Le mode réveil reste actif : dis « Senshin » quand tu veux reprendre."
+            cancelledCallConfirmation ->
+                "Confirmation d'appel annulée. Le microphone de conversation est arrêté."
+            else ->
+                "Microphone de conversation arrêté. Touche l'œil pour reprendre."
         }
         chat.add(ChatMessage(false, status))
-        context.stopService(Intent(context, WakeWordService::class.java))
+        if (canResumeWakeWord) WakeWordService.resume(context)
     }
 
     LaunchedEffect(Unit) {
@@ -2989,12 +2990,7 @@ private fun SenshinScreen(context: Context) {
             deferredActionAfterSpeech = null
             deferred?.invoke()
             val needsAnotherAnswer = hasPendingVoiceFollowUp()
-            val canReturnToPreviousApp = finishAfterWakeCommand && !needsAnotherAnswer &&
-                confirmedCall == null && pendingContactCommand.isBlank() &&
-                pendingEmergencyTestRecipientCommand.isBlank()
-            if (canReturnToPreviousApp) {
-                finishWakeActivityIfRequested()
-            } else if (needsAnotherAnswer || voiceSessionActive) {
+            if (needsAnotherAnswer || voiceSessionActive) {
                 // Follow-up answers reopen Android recognition directly without extra prompts or tones.
                 voiceSessionActive = true
                 aiScope.launch {
@@ -3003,7 +2999,6 @@ private fun SenshinScreen(context: Context) {
                 }
             } else {
                 voiceSessionActive = false
-                finishAfterWakeCommand = false
                 if (wakeWordEnabled && !microphoneManuallyDisabled &&
                     !isPhoneCallActive(context) &&
                     !context.getSharedPreferences("senshin_local_data", Context.MODE_PRIVATE)
@@ -3051,12 +3046,13 @@ private fun SenshinScreen(context: Context) {
             selectedTab = SenshinTab.HOME
             val activity = context as? MainActivity
             val forceStart = activity?.consumeForceVoiceStartRequest() == true
-            val returnToPreviousApp = if (forceStart) activity?.consumePendingWakeCommandShouldReturn() == true else false
+            if (forceStart) activity?.consumePendingWakeCommandShouldReturn()
             // Consume and deliberately discard any transcript saved by an older build.
             // Vosk is now only the wake detector; no Vosk text can be submitted as a command.
             activity?.consumePendingWakeCommand()
             if (forceStart) {
-                finishAfterWakeCommand = returnToPreviousApp
+                // Senshinia remains open after commands. A completed turn returns only
+                // the microphone to hotword standby; it never closes this Activity.
                 // Keep the handoff pending until SpeechRecognizer.onReadyForSpeech.
                 // startListening must see the pending ID so it does not send a second PAUSE.
                 if (!voiceSessionActive && !isListening) startListening("command")
@@ -3113,6 +3109,7 @@ private fun SenshinScreen(context: Context) {
                     },
                     voiceSessionActive = voiceSessionActive,
                     microphoneManuallyDisabled = microphoneManuallyDisabled,
+                    wakeWordEnabled = wakeWordEnabled,
                     assistantSpeaking = assistantSpeaking,
                     onStopSpeaking = { stopAssistantSpeech() },
                     status = status
@@ -3236,6 +3233,7 @@ private fun HomePage(
     onToggleVoice: () -> Unit,
     voiceSessionActive: Boolean,
     microphoneManuallyDisabled: Boolean,
+    wakeWordEnabled: Boolean,
     assistantSpeaking: Boolean,
     onStopSpeaking: () -> Unit,
     status: String
@@ -3305,6 +3303,7 @@ private fun HomePage(
                             "MICRO ACTIF — PARLE MAINTENANT"
                         voiceSessionActive -> "OUVERTURE DU MICRO…"
                         microphoneManuallyDisabled -> "MICRO DÉSACTIVÉ — TOUCHE POUR ACTIVER"
+                        wakeWordEnabled -> "VEILLE ACTIVE — DIS « SENSHIN »"
                         else -> "TOUCHE L’ŒIL POUR PARLER"
                     },
                     color = Color.White,
