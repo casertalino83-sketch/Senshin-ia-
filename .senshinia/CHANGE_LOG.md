@@ -1,3 +1,20 @@
+## Senshinia 1.10.17 — réveil direct, mot de réveil séparé du contact et routage du 17 (28 décembre 2026)
+
+- **Version :** 1.10.17 / `versionCode 85`, branche native `android-native` uniquement. Ne pas modifier `main`.
+- **Réveil :** Vosk ne traite plus « Shenzhen » comme mot de réveil. Les seules variantes conservées sont Senshin/Senshine/Senshinia et les variantes phonétiques déjà prévues. « Shenzhen » reste un nom de contact ; la seconde reconnaissance peut ignorer ce mot uniquement s'il s'agit de l'écho final du réveil.
+- **Démarrage vocal :** dès que Vosk libère le micro, Android `SpeechRecognizer` démarre directement. Plus aucune annonce TTS « Je t'écoute », plus de `ToneGenerator` et plus de bip ajouté par Senshinia. L'indicateur/son natif du microphone Android n'est pas modifié.
+- **Attente de la commande :** les erreurs `ERROR_NO_MATCH`, `ERROR_SPEECH_TIMEOUT` et les résultats vides relancent l'écoute silencieusement. La session ne se ferme pas au premier silence. Seuils de silence : 10 s / 8 s.
+- **Forces de l'ordre :** « appelle les forces de l'ordre » est reconnu avant toute recherche dans les contacts et ouvre le 17 après confirmation. Les mots polis ajoutés à la phrase ne détournent pas le routage. « Police municipale » continue à rechercher le contact enregistré. « Appelle Shenzhen » reste une commande de contact.
+- **Confirmation d'appel :** les oui/non naturels restent écoutés en silence ; un silence ou un résultat flou ne supprime pas l'appel en attente.
+- **CI GitHub Actions #521 :** run `52225014558`, conclusion `success`; `assembleDebug` et téléversement de l'artefact réussis.
+- **Artefact :** `senshin-ia-preview-debug-apk`, ID `18022625153`, ZIP 26 657 364 octets, SHA-256 `8d0776a28e5883a2f97acc9b014443753f3f285fd500dac1ab24f420f01c2961`.
+- **APK preview extraite :** 54 102 390 octets ; SHA-256 `d223dacec9d7237fe02c2d84c8a806b2670cd4a926c675055f52ddf5f2796e87`. Contrôle d'intégrité ZIP de l'APK réussi ; manifeste Android présent.
+- **Signature :** preview/debug `fr.senshin.ia.preview`, signée avec la clé de test stable du projet. Les secrets privés de production ne sont pas configurés ; la release signée a été ignorée.
+- **Validation matérielle restante :** aucun essai physique POCO X7 Pro/HyperOS n'a été exécuté. Tester le réveil « Senshin », parler après quelques secondes, puis vérifier « appelle les forces de l'ordre » (sans lancer un vrai appel d'urgence) et « police municipale ».
+- **Point de reprise unique :** ce fichier, `SENSHINIA_START_HERE.md`, est le seul résumé canonique. Pour alléger les chats, garder un fil dédié SenshinIA ; s'il devient trop lourd, ouvrir un nouveau chat et écrire : « Reprends SenshinIA depuis SENSHINIA_START_HERE.md, branche android-native. Lis uniquement la section 1.10.17 et vérifie le dernier commit/CI avant toute modification. Ne modifie jamais main. » Mettre à jour ce point de reprise à la fin de chaque session.
+
+---
+
 ## Senshinia 1.10.16 — écoute persistante après le réveil (28 décembre 2026)
 
 - **Version :** 1.10.16 / `versionCode 84`, branche native `android-native` uniquement.
