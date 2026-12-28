@@ -1016,12 +1016,16 @@ private fun SenshinScreen(context: Context) {
                 "je veux surtout appeler ", "je veux juste appeler ", "je veux bien appeler ",
                 "je veux appeler ", "je voudrais appeler ", "je souhaite appeler ",
                 "est ce que tu peux appeler ", "tu peux appeler ",
-                "peux tu appeler ", "pourrais tu appeler ", "appeler ", "appelle "
+                "peux tu appeler ", "pourrais tu appeler ",
+                "j appelle ", "j aimerais appeler ", "appeler ", "appelle ", "appel "
             )
-            val prefix = prefixes.firstOrNull { normalized.startsWith(it) } ?: return false
-            val target = normalized.removePrefix(prefix).trim().removePrefix("les ").trim()
-            return target == "forces de l ordre" || target.startsWith("forces de l ordre ") ||
-                target == "force de l ordre" || target.startsWith("force de l ordre ")
+            // "Les forces de l'ordre" is a dedicated emergency target, never a
+            // phone-book search. Also accept the target alone as the user's shorthand.
+            val prefixedTarget = prefixes.firstOrNull { normalized.startsWith(it) }
+                ?.let { normalized.removePrefix(it).trim() }
+            val target = (prefixedTarget ?: normalized)
+                .removePrefix("les ").removePrefix("la ").trim()
+            return target in setOf("forces de l ordre", "force de l ordre")
         }
 
         val forcesDeLOrdreRequest = (listOf(rawMessage) + alternatives)
