@@ -266,7 +266,7 @@ object SenshinDeviceActions {
                 2 -> 0.20
                 else -> 0.35
             }
-            val steps = kotlin.math.ceil(maximum * ratio).toInt().coerceAtLeast(1)
+            val steps = java.lang.Math.round(maximum * ratio).toInt().coerceAtLeast(1)
             val target = (if (increase) current + steps else current - steps).coerceIn(0, maximum)
             if (target == current) {
                 return if (increase) {
