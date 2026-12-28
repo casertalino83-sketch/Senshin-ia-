@@ -18,6 +18,16 @@ object SpotifyRemotePlayback {
         playlistUri: String,
         callback: (Boolean, String) -> Unit
     ) {
+        // Spotify App Remote creates Android Handlers internally and must only be
+        // connected from a thread with the main Looper. Playlist matching runs on
+        // a worker thread, so marshal the complete SDK connection onto the UI thread.
+        if (Looper.myLooper() != Looper.getMainLooper()) {
+            Handler(Looper.getMainLooper()).post {
+                playPlaylist(context.applicationContext, clientId, playlistUri, callback)
+            }
+            return
+        }
+
         val id = clientId.trim()
         if (id.isBlank()) {
             callback(false, "Renseigne le Client ID Spotify dans Paramètres > Spotify.")
