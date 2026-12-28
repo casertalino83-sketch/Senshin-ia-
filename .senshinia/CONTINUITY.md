@@ -1,3 +1,13 @@
+## Correctif racine 1.10.6 — déclaration VoiceInteractionService (28 décembre 2026)
+
+- Les captures utilisateur confirment que `RoleManager.ROLE_ASSISTANT` sélectionne bien Senshinia dans « Application d'assistant numérique », mais `VoiceInteractionService.isActiveService()` renvoie false au déclenchement du mot.
+- Cause source trouvée dans `AndroidManifest.xml` : métadonnée du service déclarée sous `android.voice_interaction_service`, clé non reconnue par le framework. Android attend exactement `android.voice_interaction` (cf. `VoiceInteractionService.SERVICE_META_DATA`). Le rôle de l'application pouvait donc être sélectionné sans que le vrai service de session vocale soit publié au système.
+- Correction : remplacer la clé par `android.voice_interaction`. Le filtre d'intent `android.service.voice.VoiceInteractionService`, la permission `BIND_VOICE_INTERACTION` et le XML de session sont gardés.
+- Version 1.10.6 / code 74. Après installation, Android doit rescanner le manifeste ; si le paramètre n'est pas renouvelé automatiquement, l'utilisateur pourra rouvrir le sélecteur d'assistant et confirmer Senshinia une fois, sans refaire les réglages micro/batterie.
+- Compilation CI et essai réel POCO X7 Pro/HyperOS à venir. Aucun fonctionnement matériel n'est encore revendiqué.
+
+---
+
 ## Validation CI 1.10.5 — APK preview compilée (28 décembre 2026)
 
 - Commit source : `9dd2f4fadf17ab3b529f404883697cc0b9dd1770`.
