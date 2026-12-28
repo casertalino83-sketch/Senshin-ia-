@@ -9,7 +9,6 @@ import android.content.ContextWrapper
 import android.os.Handler
 import android.os.Looper
 import android.util.Log
-import androidx.lifecycle.Lifecycle
 import com.spotify.android.appremote.api.ConnectionParams
 import com.spotify.android.appremote.api.Connector
 import com.spotify.android.appremote.api.SpotifyAppRemote
@@ -49,7 +48,7 @@ object SpotifyRemotePlayback {
         }
 
         if (activity.isFinishing || activity.isDestroyed ||
-            !activity.lifecycle.currentState.isAtLeast(Lifecycle.State.RESUMED)
+            !activity.hasWindowFocus()
         ) {
             callback(false,
                 "SenshinIA doit être affichée au premier plan pour autoriser Spotify. Rouvre SenshinIA puis redis ta commande.")
@@ -67,7 +66,7 @@ object SpotifyRemotePlayback {
             return
         }
 
-        Log.i(TAG, "Connexion App Remote depuis ${activity.javaClass.simpleName}; état=${activity.lifecycle.currentState}; application=${activity.packageName}")
+        Log.i(TAG, "Connexion App Remote depuis ${activity.javaClass.simpleName}; fenêtreAuPremierPlan=${activity.hasWindowFocus()}; application=${activity.packageName}")
 
         val mainHandler = Handler(Looper.getMainLooper())
         val delivered = AtomicBoolean(false)

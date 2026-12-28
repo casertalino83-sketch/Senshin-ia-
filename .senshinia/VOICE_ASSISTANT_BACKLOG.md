@@ -1,3 +1,12 @@
+## Correction de compilation 1.10.22 — garde-fou Activity
+
+- La première CI (#584) a signalé un accès `lifecycle` indisponible sur le type générique Android `Activity`.
+- Contrôle remplacé par `Activity.hasWindowFocus()`, qui vérifie que la fenêtre de SenshinIA possède bien le focus sans introduire de dépendance.
+- Le correctif essentiel est inchangé : ne plus remplacer l'Activity par `applicationContext` et appeler `SpotifyAppRemote.connect(activity, ...)` sur le Looper principal.
+- Nouvelle compilation CI en attente ; aucun APK n'est déclaré disponible à ce stade.
+
+---
+
 ## Correctif demandé — lancement playlist Spotify par App Remote (28 décembre 2026)
 
 - Retour utilisateur sur SenshinIA 1.10.21 : synchronisation OK (27 playlists), lecture toujours bloquée au timeout App Remote de 25 secondes.
