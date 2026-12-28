@@ -522,10 +522,11 @@ private fun SenshinScreen(context: Context) {
             .replace(Regex("\\s+"), " ")
             .trim()
         // Only discard the actual wake word if it leaks into a fresh command capture.
-        // Only the assistant's wake-word variants are ignored here.
-        // Shenzhen is a normal contact name, never a wake word.
+        // Ignore the short wake-word echo if Android's second recognizer hears
+        // "Shenzhen" at the end of "Senshin". This does not activate the wake service:
+        // Shenzhen is deliberately absent from WakeWordService wake aliases.
         return normalized in setOf(
-            "senshin", "senshine", "senshinia",
+            "senshin", "senshine", "senshinia", "shenzhen", "shen zhen",
             "sen shin", "san shin", "sain shin", "sein shin", "sin shin", "sun shin",
             "hey senshin", "hey senshine",
             "une scene", "sunshine", "sun shine", "la sunshine", "la sun shine"
@@ -1019,7 +1020,8 @@ private fun SenshinScreen(context: Context) {
             )
             val prefix = prefixes.firstOrNull { normalized.startsWith(it) } ?: return false
             val target = normalized.removePrefix(prefix).trim().removePrefix("les ").trim()
-            return target == "forces de l ordre" || target == "force de l ordre"
+            return target == "forces de l ordre" || target.startsWith("forces de l ordre ") ||
+                target == "force de l ordre" || target.startsWith("force de l ordre ")
         }
 
         val forcesDeLOrdreRequest = (listOf(rawMessage) + alternatives)
