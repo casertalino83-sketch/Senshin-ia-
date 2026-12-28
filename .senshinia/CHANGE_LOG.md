@@ -1,3 +1,17 @@
+## Senshinia 1.10.18 — réveil sans annonce, sans bip ajouté et routage direct du 17 (28 décembre 2026)
+
+- **Version :** 1.10.18 / `versionCode 86`, branche native `android-native` uniquement. Ne pas modifier `main`.
+- **Réveil :** après détection de « Senshin », Vosk libère le micro et transfère directement à Android SpeechRecognizer. Aucun TTS « Je t'écoute » et aucun bip généré par Senshinia ; seul le retour natif du microphone Android est conservé. Aucun son d'alerte de ronde n'a été changé.
+- **Mot reconnu :** « Shenzhen » et « Shen Zhen » sont aussi acceptés comme variantes phonétiques de réveil. Un résidu de ce mot au début de la capture est retiré/ignoré pour ne pas devenir une commande.
+- **Micro persistant :** les timeouts, absences de résultat et résultats incomplets relancent l'écoute sans annonce et sans fermeture au premier silence.
+- **Forces de l'ordre :** la cible « forces de l'ordre » (avec ou sans « appelle ») est normalisée vers le 17 avant toute recherche de contact ; les alternatives du moteur vocal ne peuvent pas la transformer en contact. « Police municipale » reste dirigée vers le contact enregistré.
+- **Confirmation d'appel :** les réponses oui/non naturelles sont conservées ; les silences ou résultats ambigus ne valident pas et n'annulent pas un appel en attente.
+- **Contrôle source :** `MainActivity.kt` ne contient ni « Je t'écoute », ni `ToneGenerator`, ni `startTone()`. `WakeWordService.kt` transfère directement l'écoute et inclut les variantes Shenzhen.
+- **Validation matérielle restante :** la CI doit compiler l'APK ; le réveil, la capture après réveil et la sélection du 17 doivent ensuite être essayés sur le POCO X7 Pro/HyperOS. Aucun appel réel au 17 ne doit servir de test.
+- **Continuité :** ce `SENSHINIA_START_HERE.md` est le point de reprise unique. Dans un nouveau chat, lire uniquement ce bloc récent avant de consulter les anciens historiques si nécessaire. Conserver un seul chat/Projet ChatGPT dédié à SenshinIA ; ne pas repartir de l'ancienne branche web.
+
+---
+
 ## Senshinia 1.10.17 — réveil direct, mot de réveil séparé du contact et routage du 17 (28 décembre 2026)
 
 - **Version :** 1.10.17 / `versionCode 85`, branche native `android-native` uniquement. Ne pas modifier `main`.
