@@ -16,6 +16,8 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.media.AudioFormat
 import android.media.AudioRecord
+import android.media.AudioManager
+import android.media.ToneGenerator
 import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
 import android.media.audiofx.AutomaticGainControl
@@ -156,6 +158,7 @@ class WakeWordService : Service() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val running = AtomicBoolean(false)
     private val audioEffects = mutableListOf<android.media.audiofx.AudioEffect>()
+    private var wakeReadyToneGenerator: ToneGenerator? = null
     private val wakeInitialParts = listOf(
         "sen", "san", "sain", "sein", "sin", "sun", "scen", "scene",
         "shen", "shin", "sens", "sans", "cin", "cinq", "cent", "s en"
@@ -167,7 +170,7 @@ class WakeWordService : Service() {
     private val fastPartialWakeAliases = setOf(
         "senshin", "senshine", "senshinia", "shenzhen",
         "sen shin", "san shin", "sain shin", "sein shin", "sin shin", "sun shin",
-        "hey senshin", "hey senshine", "scene chinoise"
+        "hey senshin", "hey senshine"
     )
     private val generatedPhoneticAliases: Set<String> by lazy {
         wakeInitialParts.flatMap { first ->
@@ -298,6 +301,11 @@ class WakeWordService : Service() {
 
     override fun onCreate() {
         super.onCreate()
+        wakeReadyToneGenerator = runCatching {
+            ToneGenerator(AudioManager.STREAM_MUSIC, 55)
+        }.onFailure {
+            Log.w("SenshiniaWake", "Signal de disponibilité du micro indisponible.", it)
+        }.getOrNull()
         try {
             ContextCompat.registerReceiver(
                 this,
@@ -700,6 +708,7 @@ class WakeWordService : Service() {
                             wakeAwaitingCommandUntilMs = android.os.SystemClock.elapsedRealtime() + FIRST_COMMAND_WINDOW_MS
                             if (!wakeAwaitingNotified) {
                                 wakeAwaitingNotified = true
+                                playWakeReadyTone()
                                 updateNotification("Senshin détecté • micro prêt • parle maintenant…")
                             }
                         }
@@ -849,6 +858,15 @@ class WakeWordService : Service() {
         }
     }
 
+    private fun playWakeReadyTone() {
+        val tone = wakeReadyToneGenerator ?: return
+        mainHandler.post {
+            if (!serviceDestroyed) {
+                runCatching { tone.startTone(ToneGenerator.TONE_PROP_BEEP, 95) }
+            }
+        }
+    }
+
     private fun measureAudioRms(buffer: ByteArray, count: Int): Double {
         val sampleCount = count / 2
         if (sampleCount < 1) return 0.0
@@ -990,7 +1008,7 @@ class WakeWordService : Service() {
     /** Removes the spoken wake word while preserving the original French command text. */
     private fun extractCommandAfterWake(value: String): String {
         val prefix = Regex(
-            """(?i)^\s*(?:(?:hey|hé)\s+)?(?:(?:senshin(?:\s+ia|ia|e)?)|shenzhen|sen\s+shin|san\s+shin|sain\s+shin|sein\s+shin|sin\s+shin|sun\s+shin|une\s+chine|une\s+scene|(?:la\s+)?sc[eè]ne\s+chinoise|une\s+sc[eè]ne\s+chinoise|sunshine|sun\s+shine|la\s+sunshine|scene\s+chine|la\s+scene\s+chine)\b[\s,;:!?.,\-–—]*"""
+            """(?i)^\s*(?:(?:hey|hé)\s+)?(?:(?:senshin(?:\s+ia|ia|e)?)|shenzhen|sen\s+shin|san\s+shin|sain\s+shin|sein\s+shin|sin\s+shin|sun\s+shin|une\s+chine|une\s+scene|sunshine|sun\s+shine|la\s+sunshine|scene\s+chine|la\s+scene\s+chine)\b[\s,;:!?.,\-–—]*"""
         )
         return value.replaceFirst(prefix, "").trim()
     }
@@ -1025,8 +1043,7 @@ class WakeWordService : Service() {
         val observedMisrecognitions = setOf(
             "une chine", "une scene", "sunshine", "la sunshine",
             "sun shine", "la sun shine", "scene chine", "la scene chine",
-            "une scene chine", "scene chinoise", "la scene chinoise",
-            "une scene chinoise"
+            "une scene chine"
         )
         if (normalized in observedMisrecognitions) {
             return isPrimaryHypothesis || (confidence != null && confidence >= 0.30f)
@@ -1271,6 +1288,8 @@ class WakeWordService : Service() {
             }
             cachedWakeModel = null
         }
+        runCatching { wakeReadyToneGenerator?.release() }
+        wakeReadyToneGenerator = null
         super.onDestroy()
     }
 }

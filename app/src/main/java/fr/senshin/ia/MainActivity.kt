@@ -469,15 +469,15 @@ private fun SenshinScreen(context: Context) {
     var activeUtteranceId by remember { mutableStateOf("") }
     val aiScope = rememberCoroutineScope()
     val voiceReadyTone = remember {
-        runCatching { ToneGenerator(AudioManager.STREAM_SYSTEM, 70) }.getOrNull()
+        runCatching { ToneGenerator(AudioManager.STREAM_MUSIC, 55) }.getOrNull()
     }
     DisposableEffect(voiceReadyTone) {
         onDispose { runCatching { voiceReadyTone?.release() } }
     }
     fun playVoiceReadyTone() {
         val tone = voiceReadyTone ?: return
-        // One short system beep, like normal voice dictation. No artificial double beep.
-        runCatching { tone.startTone(ToneGenerator.TONE_PROP_BEEP, 110) }
+        // One short, audible dictation-ready beep after Android confirms the mic is open.
+        runCatching { tone.startTone(ToneGenerator.TONE_PROP_BEEP, 95) }
     }
     fun hasPendingVoiceFollowUp(): Boolean =
         pendingCall != null ||
@@ -501,7 +501,6 @@ private fun SenshinScreen(context: Context) {
             "senshin", "senshine", "senshinia", "shenzhen",
             "sen shin", "san shin", "sain shin", "sein shin", "sin shin", "sun shin",
             "une chine", "une scene", "scene chine", "la scene chine",
-            "scene chinoise", "la scene chinoise", "une scene chinoise",
             "sunshine", "sun shine", "la sunshine", "la sun shine"
         )
     }
