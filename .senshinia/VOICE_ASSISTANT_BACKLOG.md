@@ -1,3 +1,17 @@
+## Validation CI 1.10.14 — APK preview compilée et vérifiée (28 décembre 2026)
+
+- Commit source : `10df6d6cfa6cbbcba59c4d8fb0136b3ea0b3e24a`.
+- GitHub Actions #496, run `52216717897` : conclusion `success` ; étape `Build preview APK` réussie et artefact téléversé. [Voir la CI](https://github.com/casertalino83-sketch/Senshin-ia-/actions/runs/52216717897).
+- Artefact `senshin-ia-preview-debug-apk`, ID `18018417881`, archive ZIP `26 658 312` octets.
+- SHA-256 de l'archive ZIP : `04dbc91f4c1e8000482f5fe18303fc5c2ffe3f2ea6d313223b1ce59fc75af955`.
+- APK extraite : `app-debug.apk`, taille `54 102 390` octets ; SHA-256 `75ff58b8d371c42f9716beeff2886b005f503ffb63858c2089e077d859e74cc8`.
+- Contrôle `unzip -t` réussi ; aucun défaut d'intégrité détecté. Le fichier extrait est reconnu comme paquet Android.
+- Préversion/debug uniquement ; le build Release signé et son téléversement ont été ignorés dans ce workflow. Ne pas confondre cette APK preview avec une version Release signée.
+- Limite : la compilation et l'intégrité de l'APK sont vérifiées ; le routage des contacts, les négations vocales, la confirmation et les appels réels restent à essayer sur le POCO X7 Pro/HyperOS. Aucun test matériel n'est revendiqué.
+- `SENSHINIA_START_HERE.md` reste le fichier canonique au même nom et au même chemin.
+
+---
+
 ## Appels — priorité aux contacts et protection des négations (28 décembre 2026)
 
 - Corriger l'ordre de routage : rechercher d'abord une correspondance dans les contacts enregistrés, avant de classer les mots « police », « gendarmerie », « forces de l'ordre » et autres termes comme appels d'urgence.
@@ -6,20 +20,7 @@
 - Conserver la reprise automatique de la commande quand l'autorisation READ_CONTACTS vient d'être accordée.
 - Critères de test : contact nommé « Police municipale » ou « Gendarmerie » ; contact ordinaire ; « appelle les forces de l'ordre » sans contact correspondant ; « je n'aime pas les forces de l'ordre » ; « je ne peux pas appeler Anna » ; « est-ce que tu peux appeler Anna » ; accord/refus de l'autorisation Contacts ; confirmation oui/non.
 - L'appel reste soumis à confirmation vocale et les numéros de secours sont confiés au composeur Android.
-- Version source 1.10.14 / code 82 ; validation CI et essai POCO X7 Pro requis.
-
----
-
-## Senshinia 1.10.14 — priorité aux contacts et garde-fou des appels négatifs (28 décembre 2026)
-
-- **Défaut corrigé :** la recherche d'un contact enregistré est désormais exécutée avant les règles qui interprètent les mots « police », « gendarmerie », « forces de l'ordre », etc. Un contact réellement présent dans le répertoire est donc traité comme un contact, même si son nom contient un de ces termes.
-- **Routage des secours conservé :** les demandes explicites d'appel aux services d'urgence restent dirigées vers le composeur Android, après vérification qu'aucun contact du répertoire ne correspond à la cible demandée. La confirmation reste obligatoire.
-- **Négations protégées :** « je ne peux pas appeler X », « je ne veux pas appeler X » et « je n'aime pas les forces de l'ordre » ne sont pas transformés en demandes d'appel. Senshinia répond qu'aucun appel n'est lancé.
-- **Formulations positives élargies :** les variantes « je veux bien appeler », « est-ce que tu peux appeler » et « tu peux appeler », en plus des formulations déjà prises en charge, sont normalisées vers l'intention d'appel. Le même jeu de préfixes est utilisé pour résoudre les alternatives de reconnaissance vocale.
-- **Autorisation Contacts :** le mécanisme de reprise automatique après autorisation était déjà présent ; il est conservé et journalise désormais la reprise pour faciliter le diagnostic.
-- **Sécurité :** aucun appel n'est lancé avant la confirmation vocale « oui ». « Non » annule toujours la demande. Les numéros d'urgence restent ouverts dans le composeur Android pour validation native.
-- **Version 1.10.14 / versionCode 82**, branche `android-native`. Compilation et essai réel sur POCO X7 Pro à effectuer ; la CI vérifiera la compilation. Aucun test matériel n'est revendiqué à ce stade.
-- **Point de reprise permanent :** `SENSHINIA_START_HERE.md` conserve exactement son nom et son chemin.
+- Version source 1.10.14 / code 82 ; CI #496 réussie et APK preview vérifiée. Essai POCO X7 Pro encore requis.
 
 ---
 
