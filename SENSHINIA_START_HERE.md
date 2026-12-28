@@ -1,3 +1,15 @@
+## Dernière demande utilisateur — Spotify personnel, Waze et continuité (28 décembre 2026)
+
+- **Continuité du projet :** dépôt `casertalino83-sketch/Senshin-ia-`, branche native `android-native` uniquement ; ne jamais modifier `main`. Lire ce fichier avant tout travail et le mettre à jour à chaque modification avec décision, fichiers, commit, version, tests et prochaine étape. L'utilisateur veut pouvoir reprendre depuis n'importe quel chat sans répéter les bases.
+- **Reconnaissance vocale :** gelée à la demande de l'utilisateur. Ne pas la modifier, ni le réveil, ni les sons, sauf demande explicite.
+- **Spotify :** compte Premium confirmé. L'utilisateur veut chercher dans SES playlists, reconnaître les noms mal prononcés par similarité phonétique et lancer directement la lecture (pas seulement afficher des résultats). « Lance ma playlist X » et « cherche une playlist X » doivent être distingués. « Ma playlist » signifie sa bibliothèque personnelle, pas la recherche globale. Ne pas choisir une mauvaise playlist si plusieurs correspondances sont proches.
+- **Catalogue :** voir `docs/SPOTIFY_PERSONAL_PLAYLISTS.md` pour les 9 URI et les noms visibles dans les captures. Les titres exacts des URI doivent être associés par lecture authentifiée de la bibliothèque Spotify ou confirmation ; ne pas supposer que l'ordre des liens correspond à l'ordre des captures. Les noms visibles comprennent Déprime, Calme jack hanma, Mission, Voiture, Chant chrétien, Classique Hannibal, Sport 2026, Musiques du moment et DBZ. Une entrée « Prier avec Jésus : 50 Prières Chrétiennes » apparaît aussi, avec une possible confusion playlist/livre audio.
+- **Waze :** l'utilisateur veut une intégration complète et Waze comme GPS par défaut : destinations dites naturellement, itinéraires, Maison/Travail et favoris. Google Maps uniquement lorsqu'il est explicitement demandé. « Ouvre le GPS » et « lance le GPS » doivent signifier Waze. Prévoir des formulations alternatives et une clarification si la destination est ambiguë.
+- **État du code :** aucune modification Spotify/Waze n'a été faite dans cette session ; seul le catalogue Spotify et le présent point de reprise ont été ajoutés. Prochaine étape : auditer les fonctions Spotify et Waze existantes dans le code natif, concevoir le plan, puis coder après vérification. Pas de changement de reconnaissance.
+- **Sécurité :** ne jamais committer des mots de passe ou jetons OAuth Spotify ; utiliser le flux d'autorisation officiel et stockage sécurisé.
+
+---
+
 ## Validation CI 1.10.18 — APK preview compilée et vérifiée (28 décembre 2026)
 
 - **Commit compilé :** `eea49954123beadb64dcc7cf843a7998b181046f`, branche `android-native`.
