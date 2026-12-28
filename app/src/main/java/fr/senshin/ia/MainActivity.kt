@@ -2160,6 +2160,7 @@ private fun SenshinScreen(context: Context) {
             override fun onReadyForSpeech(params: Bundle?) {
                 isListening = true
                 wakeMicStartRetries = 0
+                voiceRecognitionFailures = 0
                 status = "Micro actif. Je t'écoute…"
                 (context as? MainActivity)?.acknowledgePendingWakeConversation()
             }
@@ -2171,6 +2172,11 @@ private fun SenshinScreen(context: Context) {
             override fun onEndOfSpeech() { status = "Je traite ta demande…" }
             override fun onError(error: Int) {
                 isListening = false
+                android.util.Log.w(
+                    "SenshinSpeech",
+                    "SpeechRecognizer a renvoyé le code $error ; session active=$voiceSessionActive, échecs=$voiceRecognitionFailures."
+                )
+
                 val wakeActivity = context as? MainActivity
                 val wakeRequestPending = (wakeActivity?.pendingWakeRequestId ?: 0L) > 0L
                 if (wakeRequestPending &&
@@ -2179,20 +2185,24 @@ private fun SenshinScreen(context: Context) {
                     retryPendingWakeMicrophoneStart("Le moteur vocal n'a pas démarré correctement (code $error).")
                     return
                 }
-                val wakeRequestFailed = if (wakeRequestPending && wakeActivity != null) {
-                    wakeActivity.failPendingWakeConversation("Le moteur vocal n'a pas démarré (code $error).")
-                    true
-                } else false
-                if (wakeRequestFailed) {
+                if (wakeRequestPending && error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
+                    wakeActivity?.failPendingWakeConversation("Autorisation du microphone refusée par le moteur vocal.")
+                }
+
+                // Permission denial is the only recoverable-session error that should
+                // close the voice UI immediately. Silence/no-match is normal: a user
+                // may pause before speaking, so never abandon an explicitly opened session.
+                if (error == SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS) {
                     voiceSessionActive = false
-                    status = "La conversation n'a pas pu démarrer. Le mode réveil reprend."
+                    status = "L'autorisation du microphone est nécessaire."
                     chat.add(ChatMessage(false, status))
+                    speak(status)
                     return
                 }
-                // Ignore callbacks arriving after the user has manually closed the voice session.
                 if (!voiceSessionActive) return
-                if (voiceSessionActive &&
-                    (error == SpeechRecognizer.ERROR_NO_MATCH || error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT)
+
+                if (error == SpeechRecognizer.ERROR_NO_MATCH ||
+                    error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
                 ) {
                     voiceRecognitionFailures++
                     if (pendingCall != null && voiceRecognitionFailures >= 3) {
@@ -2201,40 +2211,58 @@ private fun SenshinScreen(context: Context) {
                         status = "Je n'ai pas compris la confirmation. Aucun appel n'a été lancé."
                         chat.add(ChatMessage(false, status))
                         speak(status)
-                    } else if (pendingCall == null && voiceRecognitionFailures >= 2) {
-                        voiceSessionActive = false
-                        status = "Je repasse en veille. Dis « Senshin » pour me reparler."
-                        if (wakeWordEnabled && !microphoneManuallyDisabled) WakeWordService.resume(context)
-                    } else {
-                        status = if (pendingCall != null) {
-                            "Je n'ai pas entendu ta confirmation. Dis « oui » pour appeler ou « non » pour annuler."
-                        } else {
-                            "Je reste à l'écoute. Tu peux parler."
-                        }
-                        aiScope.launch {
-                            kotlinx.coroutines.delay(450)
-                            if (voiceSessionActive && !isListening) retrySpeechCapture?.invoke()
-                            else if (!voiceSessionActive && wakeWordEnabled && !microphoneManuallyDisabled) WakeWordService.resume(context)
-                        }
+                        return
                     }
-                    return
-                }
-                if (voiceSessionActive && error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) {
+                    status = if (pendingCall != null) {
+                        "Je n'ai pas entendu ta confirmation. Dis « oui » pour appeler ou « non » pour annuler."
+                    } else {
+                        "Micro prêt. Je reste à l'écoute ; parle quand tu veux."
+                    }
                     aiScope.launch {
-                        kotlinx.coroutines.delay(500)
+                        kotlinx.coroutines.delay(350L)
                         if (voiceSessionActive && !isListening) retrySpeechCapture?.invoke()
                     }
                     return
                 }
-                voiceRecognitionFailures++
-                status = when (error) {
-                    SpeechRecognizer.ERROR_INSUFFICIENT_PERMISSIONS -> "L'autorisation du microphone est nécessaire."
-                    SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> "Le service vocal est indisponible. Vérifie la connexion."
-                    else -> "La reconnaissance vocale a échoué (code $error)."
+
+                if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) {
+                    aiScope.launch {
+                        kotlinx.coroutines.delay(700L)
+                        if (voiceSessionActive && !isListening) retrySpeechCapture?.invoke()
+                    }
+                    return
                 }
-                chat.add(ChatMessage(false, status))
-                if (voiceSessionActive && voiceRecognitionFailures >= 2) voiceSessionActive = false
-                speak(status)
+
+                voiceRecognitionFailures++
+                val engineDisconnected = error == SpeechRecognizer.ERROR_SERVER_DISCONNECTED ||
+                    error == SpeechRecognizer.ERROR_CLIENT ||
+                    error == SpeechRecognizer.ERROR_AUDIO ||
+                    error == SpeechRecognizer.ERROR_SERVER
+                if (engineDisconnected && voiceRecognitionFailures <= 5) {
+                    recreateSpeechRecognizer()
+                }
+                status = when (error) {
+                    SpeechRecognizer.ERROR_NETWORK, SpeechRecognizer.ERROR_NETWORK_TIMEOUT ->
+                        "Connexion du moteur vocal interrompue. Je garde la session et je réessaie."
+                    SpeechRecognizer.ERROR_TOO_MANY_REQUESTS ->
+                        "Le moteur vocal demande une courte pause. Je réessaie."
+                    SpeechRecognizer.ERROR_SERVER_DISCONNECTED,
+                    SpeechRecognizer.ERROR_CLIENT,
+                    SpeechRecognizer.ERROR_AUDIO,
+                    SpeechRecognizer.ERROR_SERVER ->
+                        "Le moteur vocal a été interrompu. Réinitialisation de l'écoute…"
+                    else -> "Incident vocal (code $error). Je garde la session et je réessaie."
+                }
+                val retryDelay = when {
+                    error == SpeechRecognizer.ERROR_TOO_MANY_REQUESTS -> 1_800L
+                    error == SpeechRecognizer.ERROR_NETWORK ||
+                        error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> 1_200L
+                    else -> (400L + voiceRecognitionFailures.coerceAtMost(6) * 250L)
+                }
+                aiScope.launch {
+                    kotlinx.coroutines.delay(retryDelay)
+                    if (voiceSessionActive && !isListening) retrySpeechCapture?.invoke()
+                }
             }
             override fun onResults(results: Bundle?) {
                 isListening = false
@@ -2271,13 +2299,14 @@ private fun SenshinScreen(context: Context) {
                             status = "Je n'ai pas compris la confirmation. Aucun appel n'a été lancé."
                             chat.add(ChatMessage(false, status))
                             speak(status)
-                        } else if (voiceRecognitionFailures >= 2 && pendingCall == null) {
-                            voiceSessionActive = false
-                            status = "Je repasse en veille."
-                            if (wakeWordEnabled && !microphoneManuallyDisabled) WakeWordService.resume(context)
                         } else {
+                            status = if (pendingCall != null) {
+                                "Je n'ai pas compris. Dis « oui » pour appeler ou « non » pour annuler."
+                            } else {
+                                "Je n'ai pas reçu de phrase complète. Je reste à l'écoute."
+                            }
                             aiScope.launch {
-                                kotlinx.coroutines.delay(450)
+                                kotlinx.coroutines.delay(350L)
                                 if (voiceSessionActive && !isListening) retrySpeechCapture?.invoke()
                             }
                         }
@@ -2403,12 +2432,25 @@ private fun SenshinScreen(context: Context) {
                     if (voiceSessionActive && !isListening) listenNow()
                 }
             }
-        } catch (_: Exception) {
+        } catch (error: Exception) {
             isListening = false
-            (context as? MainActivity)?.failPendingWakeConversation("Impossible de démarrer l'écoute vocale.")
-            status = "Impossible de démarrer l'écoute vocale."
-            voiceSessionActive = false
-            if (wakeWordEnabled && !microphoneManuallyDisabled) WakeWordService.resume(context)
+            val pendingWake = (context as? MainActivity)?.pendingWakeRequestId ?: 0L
+            if (pendingWake > 0L) {
+                retryPendingWakeMicrophoneStart(
+                    "Impossible de démarrer l'écoute vocale : " + (error.message ?: "erreur inconnue")
+                )
+            } else if (voiceSessionActive) {
+                voiceRecognitionFailures++
+                status = "Le microphone se réinitialise. Je garde la conversation ouverte…"
+                android.util.Log.e("SenshinSpeech", "Échec de démarrage de l'écoute vocale ; nouvelle tentative.", error)
+                aiScope.launch {
+                    kotlinx.coroutines.delay((500L + voiceRecognitionFailures.coerceAtMost(6) * 250L))
+                    if (voiceSessionActive && !isListening) retrySpeechCapture?.invoke()
+                }
+            } else {
+                status = "Impossible de démarrer l'écoute vocale."
+                android.util.Log.e("SenshinSpeech", status, error)
+            }
         }
     }
     retrySpeechCapture = { if (voiceSessionActive && !isListening) listenNow() }
@@ -3411,6 +3453,20 @@ private fun createBestSpeechRecognizer(context: Context): SpeechRecognizer? {
         android.util.Log.w("SenshinSpeech", "Liste des moteurs vocaux indisponible.", error)
         emptyList()
     }
+    val configuredService = Settings.Secure.getString(
+        context.contentResolver,
+        "voice_recognition_service"
+    )?.let(ComponentName::unflattenFromString)
+        ?.takeIf { configured ->
+            configured.packageName != context.packageName &&
+                services.any { resolve ->
+                    val info = resolve.serviceInfo
+                    info != null && info.enabled && info.exported &&
+                        info.packageName == configured.packageName &&
+                        info.name == configured.className
+                }
+        }
+
     val googleService = services.asSequence()
         .mapNotNull { it.serviceInfo }
         .firstOrNull {
@@ -3418,13 +3474,7 @@ private fun createBestSpeechRecognizer(context: Context): SpeechRecognizer? {
                 it.packageName == "com.google.android.googlequicksearchbox"
         }?.let { ComponentName(it.packageName, it.name) }
 
-    val configuredService = Settings.Secure.getString(
-        context.contentResolver,
-        "voice_recognition_service"
-    )?.let(ComponentName::unflattenFromString)
-        ?.takeIf { it.packageName != context.packageName }
-
-    val selectedService = googleService ?: configuredService
+    val selectedService = configuredService ?: googleService
     return try {
         if (selectedService != null) {
             android.util.Log.i("SenshinSpeech", "Moteur vocal sélectionné : $selectedService")
@@ -3456,8 +3506,10 @@ private fun speechIntent() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).ap
     putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
     putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
     putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
-    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 3_500L)
-    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 2_400L)
+    // Allow normal French phrasing and short pauses without prematurely finalizing
+    // a sentence and visibly dropping/reopening the microphone.
+    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 5_500L)
+    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 4_000L)
     putExtra(RecognizerIntent.EXTRA_PROMPT, "Parle naturellement à Senshin")
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         putStringArrayListExtra(

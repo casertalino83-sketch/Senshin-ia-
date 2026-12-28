@@ -1,3 +1,14 @@
+## Senshinia 1.10.7 — réveil écran éteint et écoute conversationnelle plus persistante (28 décembre 2026)
+
+- **Réveil écran noir :** déclaration `android:showWhenLocked="true"` et `android:turnScreenOn="true"` directement sur `MainActivity`, afin qu'Android connaisse ces propriétés avant le premier `onCreate`. Les appels runtime `setShowWhenLocked` / `setTurnScreenOn` restent en complément. Le téléphone doit pouvoir allumer l'écran et afficher Senshinia au-dessus du verrou sans déverrouiller ni contourner son code.
+- **Écoute conversationnelle :** les erreurs `ERROR_NO_MATCH` et `ERROR_SPEECH_TIMEOUT`, ainsi que les résultats vides, ne ferment plus la session normale après deux silences. Senshinia relance la capture tant que l'utilisateur n'a pas fermé le micro explicitement. Les confirmations d'appel conservent leur limite de trois essais.
+- **Récupération moteur :** les déconnexions Audio/Client/Server récréent le SpeechRecognizer, les erreurs réseau et de surcharge déclenchent un délai de récupération adapté, sans couper le mode conversation. Un refus de permission reste un arrêt immédiat et explicite.
+- **Moteur vocal :** le composant de reconnaissance configuré dans Android est désormais prioritaire ; Google n'est choisi qu'en repli si le moteur système configuré n'est pas disponible. La détection Vosk « Senshin » et les commandes manuelles ne sont pas modifiées.
+- **Phrases françaises :** délai de silence augmenté pour tolérer les pauses naturelles au milieu d'une phrase sans finaliser trop tôt.
+- **Version 1.10.7 / versionCode 75**, branche `android-native`. Compilation et vérification CI à venir. Aucun essai physique POCO X7 Pro/HyperOS n'est revendiqué à ce stade.
+
+---
+
 ## Validation CI 1.10.6 — métadonnée Assistant corrigée et APK compilée (28 décembre 2026)
 
 - Commit source : `f0d0aa81bdc7b6cfea432f760a8ad8a9308d1302`.
