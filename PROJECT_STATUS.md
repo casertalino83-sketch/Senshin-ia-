@@ -1,3 +1,15 @@
+## SenshinIA 1.10.20 — correctif crash Spotify Android main thread (28 décembre 2026)
+
+- **Crash signalé sur POCO X7 Pro / Android API 37** : `Can't create handler inside thread Thread-5 that has not called Looper.prepare()`, dans `SpotifyAppRemote.connect` via `SpotifyRemotePlayback.playPlaylist`, appelée depuis le worker `SpotifyPersonalLibrary.searchAndPlay`.
+- **Cause confirmée :** le SDK Spotify App Remote crée un Handler/AsyncTask et exige que `SpotifyAppRemote.connect` soit appelé depuis le thread principal. La recherche de playlist se fait volontairement sur un thread de fond ; le pont ne repassait pas sur le main thread.
+- **Correctif appliqué :** `SpotifyRemotePlayback.playPlaylist` vérifie `Looper.myLooper() != Looper.getMainLooper()`. Si nécessaire, elle poste l'appel complet sur `Handler(Looper.getMainLooper())`, avec `context.applicationContext`, puis retourne sans toucher au SDK sur le worker.
+- **Version suivante :** 1.10.20 / `versionCode 88`. Commit du correctif pont Spotify `e72a4323ac7962a4227d8eb7abbc9c224a650511`; bump Gradle `cfd8c5d1d1cb0da5fd888ef452396606ba2957d2`.
+- **Reconnaissance vocale, mot de réveil et sons :** laissés strictement inchangés.
+- **Action :** attendre la CI 1.10.20, vérifier l'APK, puis installer par-dessus la préversion 1.10.19. Le package et le certificat preview restent identiques, donc mise à jour normale attendue sans désinstaller ni effacer les réglages. Retester « lance ma playlist Calme jack hanma ». Si un autre crash apparaît, demander le nouveau rapport complet.
+- **Continuité :** la source de vérité reste le dépôt `casertalino83-sketch/Senshin-ia-`, branche `android-native`. Ne jamais modifier `main`. Lire ce fichier avant toute autre intervention.
+
+---
+
 ## SenshinIA 1.10.19 — compilation validée Spotify Premium + Waze (28 décembre 2026)
 
 - **Version compilée :** `1.10.19` / `versionCode 87`, branche `android-native`.
