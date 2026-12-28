@@ -439,6 +439,7 @@ private fun SenshinScreen(context: Context) {
     var pendingMicrophoneMode by remember { mutableStateOf("command") }
     var voiceSessionActive by remember { mutableStateOf(false) }
     var finishAfterWakeCommand by remember { mutableStateOf(false) }
+    var readyPromptPending by remember { mutableStateOf(false) }
     var voiceRecognitionFailures by remember { mutableIntStateOf(0) }
     var wakeOnlyRecognitionRetries by remember { mutableIntStateOf(0) }
     var deferredActionAfterSpeech by remember { mutableStateOf<(() -> Unit)?>(null) }
@@ -477,7 +478,8 @@ private fun SenshinScreen(context: Context) {
     fun playVoiceReadyTone() {
         val tone = voiceReadyTone ?: return
         // One short, audible dictation-ready beep after Android confirms the mic is open.
-        runCatching { tone.startTone(ToneGenerator.TONE_PROP_BEEP, 95) }
+        // Fallback only if French TTS is unavailable: a short positive acknowledgement.
+        runCatching { tone.startTone(ToneGenerator.TONE_PROP_ACK, 120) }
     }
     fun hasPendingVoiceFollowUp(): Boolean =
         pendingCall != null ||
@@ -497,11 +499,11 @@ private fun SenshinScreen(context: Context) {
             .replace("'", " ")
             .replace(Regex("\\s+"), " ")
             .trim()
+        // Only discard the actual wake word if it leaks into a fresh command capture.
+        // Do not blacklist ordinary French phrases or the contact name "Shenzhen".
         return normalized in setOf(
-            "senshin", "senshine", "senshinia", "shenzhen",
-            "sen shin", "san shin", "sain shin", "sein shin", "sin shin", "sun shin",
-            "une chine", "une scene", "scene chine", "la scene chine",
-            "sunshine", "sun shine", "la sunshine", "la sun shine"
+            "senshin", "senshine", "senshinia",
+            "sen shin", "san shin", "sain shin", "sein shin", "sin shin", "sun shin"
         )
     }
     fun finishWakeActivityIfRequested() {
@@ -570,7 +572,10 @@ private fun SenshinScreen(context: Context) {
             @Deprecated("Deprecated in Java")
             override fun onError(utteranceId: String?) {
                 if (utteranceId == activeUtteranceId) {
-                    context.mainExecutor.execute { finishAssistantSpeech(utteranceId, interrupted = false) }
+                    context.mainExecutor.execute {
+                        if (readyPromptPending) playVoiceReadyTone()
+                        finishAssistantSpeech(utteranceId, interrupted = false)
+                    }
                 }
             }
         })
@@ -621,6 +626,7 @@ private fun SenshinScreen(context: Context) {
         val cancelledCallConfirmation = pendingCall != null
         pendingCall = null
         deferredActionAfterSpeech = null
+        readyPromptPending = false
         tts.stop()
         assistantSpeaking = false
         status = if (cancelledCallConfirmation) {
@@ -959,12 +965,48 @@ private fun SenshinScreen(context: Context) {
         confidence: Float? = null
     ) {
         try {
-        val message = raw.trim()
-        if (message.isBlank()) return
+        val rawMessage = raw.trim()
+        if (rawMessage.isBlank()) return
+
+        fun extractSpokenCallTarget(candidate: String): String? {
+            val normalized = normalizeContactName(candidate)
+            val prefixes = listOf(
+                "je veux surtout appeler ", "je veux juste appeler ", "je veux appeler ",
+                "je voudrais appeler ", "je souhaite appeler ",
+                "peux tu appeler ", "pourrais tu appeler ", "appeler ", "appelle "
+            )
+            val prefix = prefixes.firstOrNull { normalized.startsWith(it) } ?: return null
+            return normalized.removePrefix(prefix).trim().takeIf { it.isNotBlank() }
+        }
+
+        fun resolveCallContact(candidate: String) = extractSpokenCallTarget(candidate)?.let { requested ->
+            phoneBookContacts.firstOrNull { contactNameMatches(requested, it.name) }
+                ?: if (requested in setOf("scene chinoise", "la scene chinoise", "une scene chinoise")) {
+                    // This is a contact-specific ASR correction, never a wake-word alias.
+                    // It only resolves when the phone book actually contains "Shenzhen".
+                    phoneBookContacts.firstOrNull { normalizeContactName(it.name) == "shenzhen" }
+                } else null
+        }
+
+        val matchedContactAlternative = if (fromVoice && phoneContactsAccessGranted) {
+            alternatives.firstNotNullOfOrNull { resolveCallContact(it) }
+        } else null
+        val message = matchedContactAlternative?.let { "appelle ${it.name}" } ?: rawMessage
         chat.add(ChatMessage(true, message))
-        val command = message.lowercase(Locale.FRANCE).replace(Regex("[’]"), "'")
+        val rawCommand = message.lowercase(Locale.FRANCE).replace(Regex("[’]"), "'")
             .replace(Regex("^(?:hey|hé)?\\s*senshin(?:\\s*ia)?[, :]*"), "").trim()
             .trimEnd('.', '!', '?', ',')
+        val command = when {
+            rawCommand.startsWith("je veux surtout appeler ") -> "appelle " + rawCommand.removePrefix("je veux surtout appeler ").trim()
+            rawCommand.startsWith("je veux juste appeler ") -> "appelle " + rawCommand.removePrefix("je veux juste appeler ").trim()
+            rawCommand.startsWith("je veux appeler ") -> "appelle " + rawCommand.removePrefix("je veux appeler ").trim()
+            rawCommand.startsWith("je voudrais appeler ") -> "appelle " + rawCommand.removePrefix("je voudrais appeler ").trim()
+            rawCommand.startsWith("je souhaite appeler ") -> "appelle " + rawCommand.removePrefix("je souhaite appeler ").trim()
+            rawCommand.startsWith("peux tu appeler ") -> "appelle " + rawCommand.removePrefix("peux tu appeler ").trim()
+            rawCommand.startsWith("pourrais tu appeler ") -> "appelle " + rawCommand.removePrefix("pourrais tu appeler ").trim()
+            rawCommand.startsWith("appeler ") -> "appelle " + rawCommand.removePrefix("appeler ").trim()
+            else -> rawCommand
+        }
         val normalizedQuestion = normalizeContactName(command)
         // Open the phone's own SoundRecorder through Android's documented action.
         val startRecorder = normalizedQuestion in setOf(
@@ -1927,6 +1969,14 @@ private fun SenshinScreen(context: Context) {
             .replace(Regex("""\s+(?:s'il te plait|s il te plait|stp|svp)$"""), "")
         val namedPhoneBookContact = if (command.startsWith("appelle ")) {
             phoneBookContacts.firstOrNull { contactNameMatches(requestedContactName, it.name) }
+                ?: if (normalizeContactName(requestedContactName) in setOf(
+                    "scene chinoise", "la scene chinoise", "une scene chinoise"
+                )) {
+                    // Context-only recognition correction: "appelle scène chinoise" can
+                    // refer to the saved contact Shenzhen. A real contact must exist, and
+                    // requestCall still requires the user's spoken confirmation.
+                    phoneBookContacts.firstOrNull { normalizeContactName(it.name) == "shenzhen" }
+                } else null
         } else null
         when {
             command.startsWith("note ") || command == "note" ||
@@ -2244,7 +2294,6 @@ private fun SenshinScreen(context: Context) {
                 wakeMicStartRetries = 0
                 voiceRecognitionFailures = 0
                 status = "MICRO ACTIF — PARLE MAINTENANT"
-                playVoiceReadyTone()
                 (context as? MainActivity)?.acknowledgePendingWakeConversation()
             }
             override fun onBeginningOfSpeech() {
@@ -2569,7 +2618,7 @@ private fun SenshinScreen(context: Context) {
                 status = "Le service vocal est occupé. Je réessaie."
                 if (voiceSessionActive) aiScope.launch {
                     kotlinx.coroutines.delay(500)
-                    if (voiceSessionActive && !isListening) listenNow()
+                    if (voiceSessionActive && !isListening) retrySpeechCapture?.invoke()
                 }
             }
         } catch (error: Exception) {
@@ -2593,9 +2642,68 @@ private fun SenshinScreen(context: Context) {
             }
         }
     }
-    retrySpeechCapture = { if (voiceSessionActive && !isListening) listenNow() }
+    fun announceReadyPromptThenListen() {
+        if (!voiceSessionActive || isListening || readyPromptPending) return
+        readyPromptPending = true
+        status = "Je t'écoute…"
+
+        aiScope.launch {
+            // The TTS engine can still be initializing when Android opens the Assistant UI.
+            for (attempt in 0 until 20) {
+                if (ttsLanguageReady) break
+                if (!voiceSessionActive || isListening) {
+                    readyPromptPending = false
+                    return@launch
+                }
+                kotlinx.coroutines.delay(100L)
+            }
+            if (!voiceSessionActive || isListening) {
+                readyPromptPending = false
+                return@launch
+            }
+
+            deferredActionAfterSpeech = null
+            speechSequence += 1L
+            val promptId = "senshin-ready-$speechSequence"
+            // Assign the new ID before stopping a previous utterance so its delayed
+            // onStop callback cannot consume this new readiness prompt.
+            activeUtteranceId = promptId
+            assistantSpeaking = false
+            runCatching { tts.stop() }
+            val result = if (ttsLanguageReady) {
+                tts.speak("Je t'écoute.", TextToSpeech.QUEUE_FLUSH, null, promptId)
+            } else {
+                TextToSpeech.ERROR
+            }
+
+            if (result == TextToSpeech.ERROR) {
+                readyPromptPending = false
+                activeUtteranceId = ""
+                assistantSpeaking = false
+                playVoiceReadyTone()
+                kotlinx.coroutines.delay(180L)
+                if (voiceSessionActive && !isListening) listenNow()
+            } else {
+                spokenReply = "Je t'écoute."
+                assistantSpeaking = true
+                // Protect against OEM TTS engines that never deliver onDone/onError.
+                aiScope.launch {
+                    kotlinx.coroutines.delay(3_500L)
+                    if (readyPromptPending && activeUtteranceId == promptId) {
+                        readyPromptPending = false
+                        activeUtteranceId = ""
+                        assistantSpeaking = false
+                        playVoiceReadyTone()
+                        if (voiceSessionActive && !isListening) listenNow()
+                    }
+                }
+            }
+        }
+    }
+
+    retrySpeechCapture = { if (voiceSessionActive && !isListening) announceReadyPromptThenListen() }
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
-        if (granted) listenNow()
+        if (granted) announceReadyPromptThenListen()
         else {
             (context as? MainActivity)?.failPendingWakeConversation("Autorisation du microphone refusée.")
             voiceSessionActive = false
@@ -2707,10 +2815,10 @@ private fun SenshinScreen(context: Context) {
                         )
                     }
                     kotlinx.coroutines.delay(120L)
-                    if (voiceSessionActive && !isListening) listenNow()
+                    if (voiceSessionActive && !isListening) announceReadyPromptThenListen()
                 }
             } else {
-                listenNow()
+                announceReadyPromptThenListen()
             }
         } else {
             permissionLauncher.launch(Manifest.permission.RECORD_AUDIO)
@@ -2723,6 +2831,7 @@ private fun SenshinScreen(context: Context) {
         microphoneManuallyDisabled = true
         prefs.edit().putBoolean(KEY_MICROPHONE_MUTED, true).apply()
         voiceSessionActive = false
+        readyPromptPending = false
         voiceRecognitionFailures = 0
         pendingMicrophoneMode = "command"
         isListening = false
@@ -2752,14 +2861,24 @@ private fun SenshinScreen(context: Context) {
             val canReturnToPreviousApp = finishAfterWakeCommand && !needsAnotherAnswer &&
                 confirmedCall == null && pendingContactCommand.isBlank() &&
                 pendingEmergencyTestRecipientCommand.isBlank()
-            if (canReturnToPreviousApp) {
+            if (readyPromptPending) {
+                // Do not open the command recognizer until the spoken readiness cue is finished.
+                readyPromptPending = false
+                if (voiceSessionActive && !isListening) {
+                    aiScope.launch {
+                        kotlinx.coroutines.delay(160L)
+                        if (voiceSessionActive && !isListening) listenNow()
+                    }
+                }
+            } else if (canReturnToPreviousApp) {
                 finishWakeActivityIfRequested()
             } else if (needsAnotherAnswer || voiceSessionActive) {
-                // Continue only for a real multi-step flow (confirmation, agenda, etc.).
+                // Continue only for a real multi-step flow. Announce readiness before
+                // every new capture so the user never has to watch the display.
                 voiceSessionActive = true
                 aiScope.launch {
-                    kotlinx.coroutines.delay(450L)
-                    if (voiceSessionActive && !isListening) listenNow()
+                    kotlinx.coroutines.delay(300L)
+                    if (voiceSessionActive && !isListening) announceReadyPromptThenListen()
                 }
             } else {
                 voiceSessionActive = false
@@ -2812,25 +2931,14 @@ private fun SenshinScreen(context: Context) {
             val activity = context as? MainActivity
             val forceStart = activity?.consumeForceVoiceStartRequest() == true
             val returnToPreviousApp = if (forceStart) activity?.consumePendingWakeCommandShouldReturn() == true else false
-            val firstWakeCommand = activity?.consumePendingWakeCommand().orEmpty()
+            // Consume and deliberately discard any transcript saved by an older build.
+            // Vosk is now only the wake detector; no Vosk text can be submitted as a command.
+            activity?.consumePendingWakeCommand()
             if (forceStart) {
-                // Vosk already captured the first command while it owned the mic.
-                // Do not restart SpeechRecognizer and lose the phrase at the handoff.
                 finishAfterWakeCommand = returnToPreviousApp
-                if (firstWakeCommand.isNotBlank()) {
-                    activity?.acknowledgePendingWakeConversation()
-                    latestProcessMessage(firstWakeCommand, true, emptyList(), null)
-                    val requiresFollowUp = pendingCall != null || confirmedCall != null ||
-                        calendarFlowStep != CalendarFlowStep.NONE || pendingCalendarDraft != null ||
-                        awaitingEmergencyTestRecipient ||
-                        pendingContactCommand.isNotBlank() || pendingEmergencyTestRecipientCommand.isNotBlank()
-                    if (requiresFollowUp) {
-                        finishAfterWakeCommand = false
-                        voiceSessionActive = true
-                    }
-                } else if (!voiceSessionActive && !isListening) {
-                    startListening("command")
-                }
+                // Keep the handoff pending until SpeechRecognizer.onReadyForSpeech.
+                // startListening must see the pending ID so it does not send a second PAUSE.
+                if (!voiceSessionActive && !isListening) startListening("command")
             } else if (voiceSessionActive || isListening) {
                 // Physical double tap keeps its existing toggle-to-stop behavior.
                 stopVoiceSession()

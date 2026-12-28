@@ -16,8 +16,6 @@ import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.media.AudioFormat
 import android.media.AudioRecord
-import android.media.AudioManager
-import android.media.ToneGenerator
 import android.media.MediaRecorder
 import android.media.audiofx.AcousticEchoCanceler
 import android.media.audiofx.AutomaticGainControl
@@ -58,7 +56,6 @@ class WakeWordService : Service() {
         private const val PREF_WAKE_HANDOFF_REQUEST_ID = "wake_handoff_request_id"
         private const val PREF_WAKE_AUDIO_RELEASED = "wake_audio_released"
         private const val PREF_WAKE_HANDOFF_COMMAND = "wake_handoff_command"
-        private const val FIRST_COMMAND_WINDOW_MS = 10_000L
 
         private const val CHANNEL_ID = "senshinia_wake_word"
         private const val NOTIFICATION_ID = 2708
@@ -158,7 +155,6 @@ class WakeWordService : Service() {
     private val mainHandler = Handler(Looper.getMainLooper())
     private val running = AtomicBoolean(false)
     private val audioEffects = mutableListOf<android.media.audiofx.AudioEffect>()
-    private var wakeReadyToneGenerator: ToneGenerator? = null
     private val wakeInitialParts = listOf(
         "sen", "san", "sain", "sein", "sin", "sun", "scen", "scene",
         "shen", "shin", "sens", "sans", "cin", "cinq", "cent", "s en"
@@ -301,11 +297,6 @@ class WakeWordService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        wakeReadyToneGenerator = runCatching {
-            ToneGenerator(AudioManager.STREAM_MUSIC, 55)
-        }.onFailure {
-            Log.w("SenshiniaWake", "Signal de disponibilité du micro indisponible.", it)
-        }.getOrNull()
         try {
             ContextCompat.registerReceiver(
                 this,
@@ -600,26 +591,13 @@ class WakeWordService : Service() {
             var previousPartialWakeText = ""
             var stablePartialWakeReads = 0
             var recorderWakeHeardAtMs = 0L
-            var partialWakeDetected = false
-            var wakeAwaitingCommandUntilMs = 0L
-            var wakeAwaitingNotified = false
             while (running.get()) {
                 if (paused) {
                     utteranceAudioBytes = 0L
                     previousPartialWakeText = ""
                     stablePartialWakeReads = 0
-                    partialWakeDetected = false
-                    wakeAwaitingCommandUntilMs = 0L
-                    wakeAwaitingNotified = false
                     Thread.sleep(100)
                     continue
-                }
-                val loopNow = android.os.SystemClock.elapsedRealtime()
-                if (wakeAwaitingCommandUntilMs > 0L && loopNow >= wakeAwaitingCommandUntilMs) {
-                    partialWakeDetected = false
-                    wakeAwaitingCommandUntilMs = 0L
-                    wakeAwaitingNotified = false
-                    updateNotification("Aucune commande reçue. Le mot de réveil reste en veille.")
                 }
 
                 val recorder = audioRecord ?: createRecorder(recorderBufferSize).also { audioRecord = it }
@@ -689,9 +667,6 @@ class WakeWordService : Service() {
                     val isFastExactPartial = normalizedPartial in fastPartialWakeAliases &&
                         normalizedPartial in setOf("senshin", "senshine", "senshinia", "shenzhen", "hey senshin", "hey senshine")
                     val requiredStableReads = if (isFastExactPartial) 1 else 2
-                    if (wakeAwaitingCommandUntilMs > android.os.SystemClock.elapsedRealtime() && normalizedPartial.isNotBlank()) {
-                        wakeAwaitingCommandUntilMs = android.os.SystemClock.elapsedRealtime() + FIRST_COMMAND_WINDOW_MS
-                    }
                     if (stablePartialWakeReads >= requiredStableReads &&
                         isWakePhrase(partial, null, partialDurationMs, true, true)
                     ) {
@@ -702,14 +677,17 @@ class WakeWordService : Service() {
                             // of opening Senshinia over the Dictaphone and stealing the mic.
                             recorderWakeHeardAtMs = android.os.SystemClock.elapsedRealtime()
                         } else {
-                            // A partial hypothesis only arms wake mode; it must not release AudioRecord.
-                            // Vosk keeps listening so the first command is captured without a mic gap.
-                            partialWakeDetected = true
-                            wakeAwaitingCommandUntilMs = android.os.SystemClock.elapsedRealtime() + FIRST_COMMAND_WINDOW_MS
-                            if (!wakeAwaitingNotified) {
-                                wakeAwaitingNotified = true
-                                playWakeReadyTone()
-                                updateNotification("Senshin détecté • micro prêt • parle maintenant…")
+                            // Vosk is a wake-word detector only. Never send its transcript to the AI.
+                            // Release its microphone and open a fresh command capture only after
+                            // Senshinia has audibly announced "Je t'écoute".
+                            updateNotification("Mot de réveil détecté. Préparation de la commande vocale…")
+                            if (requestWakeConversation(
+                                    SpeechCandidate(partial, null),
+                                    partialDurationMs,
+                                    ""
+                                )
+                            ) {
+                                break
                             }
                         }
                     }
@@ -726,31 +704,16 @@ class WakeWordService : Service() {
                 // Never activate from a partial hypothesis: wait until the complete short
                 // utterance is closed, then inspect all decoder alternatives and confidences.
                 val candidates = extractSpeechCandidates(recognizer.result)
-                val spoken = candidates.firstOrNull()?.text.orEmpty()
-                // Speech-triggered music pause is handled from raw PCM frames above;
-                // Vosk remains responsible only for recognizing the wake phrase/commands.
-                val recorderSessionActive = getSharedPreferences("senshin_local_data", MODE_PRIVATE)
-                    .getBoolean("recorder_active", false)
-                if (recorderSessionActive) {
-                    // Never retain or display words recorded by the phone's Dictaphone.
-                    updateNotification("Dictaphone actif. Dis « Senshin, arrête l'enregistrement » pour arrêter.")
-                } else if (spoken.isNotBlank()) {
-                    Log.v(
-                        "SenshiniaWake",
-                        "Hypothèses locales : ${candidates.joinToString(" | ") { "${it.text} (${it.confidence ?: -1f})" }}"
-                    )
-                    updateNotification(
-                        "Entendu : « $spoken » (${utteranceDurationMs} ms). En attente de « Senshin »."
-                    )
-                }
-                val wakeMatch = candidates.withIndex().firstOrNull { (index, candidate) ->
-                    isWakePhrase(candidate.text, candidate.confidence, utteranceDurationMs, index == 0, false)
-                }?.value
-                val partialWakeMatched = partialWakeDetected
-                partialWakeDetected = false
+                // The normal assistant command is deliberately NOT parsed here.
+                // Vosk owns only the wake word. MainActivity will announce readiness,
+                // then SpeechRecognizer will capture a completely separate command.
                 val recorderActive = getSharedPreferences("senshin_local_data", MODE_PRIVATE)
                     .getBoolean("recorder_active", false)
                 if (recorderActive) {
+                    // Dictaphone control remains local and does not open the normal assistant.
+                    val wakeMatch = candidates.withIndex().firstOrNull { (index, candidate) ->
+                        isWakePhrase(candidate.text, candidate.confidence, utteranceDurationMs, index == 0, false)
+                    }?.value
                     val nowElapsed = android.os.SystemClock.elapsedRealtime()
                     val heardWakeRecently = recorderWakeHeardAtMs > 0L &&
                         nowElapsed - recorderWakeHeardAtMs <= 8_000L
@@ -783,44 +746,15 @@ class WakeWordService : Service() {
                     } else if (!heardWakeRecently) {
                         recorderWakeHeardAtMs = 0L
                     }
-                    // Do not open the normal assistant while the OEM Dictaphone is recording.
-                    continue
-                }
-                val awaitingCommand = wakeAwaitingCommandUntilMs > android.os.SystemClock.elapsedRealtime()
-                val candidateWithWakeAndCommand = candidates.firstOrNull { candidate ->
-                    isWakePhrase(candidate.text, candidate.confidence, utteranceDurationMs, candidates.firstOrNull() == candidate, false) &&
-                        extractCommandAfterWake(candidate.text).isNotBlank()
-                }
-                val wakeWasDetected = wakeMatch != null || partialWakeMatched || awaitingCommand
-                if (wakeWasDetected) {
-                    val sourceText = candidateWithWakeAndCommand?.text ?: run {
-                        val primary = spoken
-                        if ((wakeMatch != null || partialWakeMatched) && extractCommandAfterWake(primary) == primary) {
-                            wakeMatch?.text ?: primary
-                        } else {
-                            primary
-                        }
-                    }
-                    val command = if (wakeMatch != null || partialWakeMatched || candidateWithWakeAndCommand != null) {
-                        extractCommandAfterWake(sourceText)
-                    } else {
-                        sourceText.trim()
-                    }
-                    if (command.isBlank()) {
-                        wakeAwaitingCommandUntilMs = android.os.SystemClock.elapsedRealtime() + FIRST_COMMAND_WINDOW_MS
-                        if (!wakeAwaitingNotified) {
-                            wakeAwaitingNotified = true
-                            updateNotification("Senshin entendu. J’écoute ta commande pendant 10 secondes…")
-                        } else {
-                            updateNotification("Senshin entendu. Dis ta commande maintenant…")
-                        }
-                    } else {
-                        wakeAwaitingCommandUntilMs = 0L
-                        wakeAwaitingNotified = false
-                        val acceptedMatch = wakeMatch ?: candidateWithWakeAndCommand ?: SpeechCandidate("senshin $sourceText", null)
-                        if (requestWakeConversation(acceptedMatch, utteranceDurationMs, command)) break
-                        wakeAwaitingCommandUntilMs = android.os.SystemClock.elapsedRealtime() + FIRST_COMMAND_WINDOW_MS
-                        wakeAwaitingNotified = true
+                } else {
+                    // Fallback for Vosk engines that emit the wake word only in the final
+                    // hypothesis. Discard its transcript just like the partial-result path.
+                    val finalWakeMatch = candidates.withIndex().firstOrNull { (index, candidate) ->
+                        isWakePhrase(candidate.text, candidate.confidence, utteranceDurationMs, index == 0, false)
+                    }?.value
+                    if (finalWakeMatch != null) {
+                        updateNotification("Mot de réveil reconnu. Préparation de la commande vocale…")
+                        if (requestWakeConversation(finalWakeMatch, utteranceDurationMs, "")) break
                     }
                 }
             }
@@ -854,15 +788,6 @@ class WakeWordService : Service() {
                 }, retryIn)
             } else {
                 releaseCpuWakeLock()
-            }
-        }
-    }
-
-    private fun playWakeReadyTone() {
-        val tone = wakeReadyToneGenerator ?: return
-        mainHandler.post {
-            if (!serviceDestroyed) {
-                runCatching { tone.startTone(ToneGenerator.TONE_PROP_BEEP, 95) }
             }
         }
     }
@@ -1288,8 +1213,6 @@ class WakeWordService : Service() {
             }
             cachedWakeModel = null
         }
-        runCatching { wakeReadyToneGenerator?.release() }
-        wakeReadyToneGenerator = null
         super.onDestroy()
     }
 }
