@@ -923,7 +923,7 @@ private fun SenshinScreen(context: Context) {
         // owns ROLE_DIALER. A normal assistant app must otherwise use ACTION_DIAL.
         pendingCall = PendingCall(number, label, emergency)
         status = if (emergency) {
-            "Tu demandes un appel vers $label. Dis « oui » pour confirmer ou « non » pour annuler. Après confirmation, Android ouvrira le téléphone pour cet appel."
+            "Tu demandes un appel vers $label. Dis « oui » pour lancer l’appel directement ou « non » pour annuler. Si Senshin n’est pas encore l’application Téléphone par défaut, Android demandera une seule fois de l’autoriser."
         } else {
             "Je vais appeler $label. Dis simplement « oui » pour lancer l'appel, ou « non » pour annuler."
         }
