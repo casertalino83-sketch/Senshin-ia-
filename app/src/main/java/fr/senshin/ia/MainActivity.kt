@@ -1887,7 +1887,7 @@ private fun SenshinScreen(context: Context) {
             SpotifyPersonalLibrary.searchAndPlay(context, spotifyClientId, personalPlaylistRequest) { result ->
                 status = result
                 chat.add(ChatMessage(false, result))
-                if (result.startsWith("Lecture Spotify démarrée", ignoreCase = true)) {
+                if (result.startsWith("Je lance ta playlist ", ignoreCase = true)) {
                     speakThenMusic(result) { SenshinDeviceActions.openInstalledApp(context, "spotify") }
                 } else speakMusicReply(result)
             }
