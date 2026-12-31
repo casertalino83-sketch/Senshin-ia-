@@ -912,12 +912,21 @@ private fun SenshinScreen(context: Context) {
             return
         }
         val emergency = digits in setOf("15", "17", "18", "112", "114", "115", "119", "191", "196")
-        pendingCall = PendingCall(number, label, emergency)
-        status = if (emergency) {
-            "Je vais ouvrir le téléphone Android sur $label. Dis « oui » pour confirmer ou « non » pour annuler. Pour un numéro d'urgence, Android demandera ensuite une validation à l'écran."
-        } else {
-            "Je vais appeler $label. Dis simplement « oui » pour lancer l'appel, ou « non » pour annuler."
+        if (emergency) {
+            // A clear, explicit request for emergency services must not require
+            // another spoken "yes": that extra turn is unsafe when the user's
+            // hands are occupied. Android's native emergency dialer still owns
+            // the final call action and may require its on-screen confirmation.
+            pendingCall = null
+            voiceSessionActive = false
+            confirmedCall = PendingCall(number, label, emergency = true)
+            status = "Ouverture immédiate du composeur Android sur $label. Android peut encore demander de toucher Appeler."
+            chat.add(ChatMessage(false, status))
+            android.util.Log.w("SenshinEmergencyVoice", "Demande vocale explicite : ouverture immédiate du composeur système pour $label.")
+            return
         }
+        pendingCall = PendingCall(number, label, emergency = false)
+        status = "Je vais appeler $label. Dis simplement « oui » pour lancer l'appel, ou « non » pour annuler."
         chat.add(ChatMessage(false, status))
         speak(status)
     }
@@ -1129,7 +1138,13 @@ private fun SenshinScreen(context: Context) {
                 ?.let { normalized.removePrefix(it).trim() }
             val target = (prefixedTarget ?: normalized)
                 .removePrefix("les ").removePrefix("la ").trim()
-            return target in setOf("forces de l ordre", "force de l ordre")
+            return target in setOf(
+                "forces de l ordre", "force de l ordre",
+                "police", "police nationale", "police secours",
+                "flic", "flics", "policier", "policiers",
+                "gendarmerie", "gendarme", "gendarmes",
+                "17", "numero 17"
+            )
         }
 
         val forcesDeLOrdreRequest = (listOf(rawMessage) + alternatives)
@@ -2595,13 +2610,17 @@ private fun SenshinScreen(context: Context) {
 
     fun retryConversationCapture(statusMessage: String, delayMs: Long = 500L) {
         if (!voiceSessionActive) return
-        if (automaticSpeechRetryCount >= 2) {
+        // Allow five recovery captures after the first attempt. Returning to
+        // wake-word standby too early forced the user to repeat "Senshin" or
+        // reopen the app after ordinary SpeechRecognizer timeouts.
+        if (automaticSpeechRetryCount >= 5) {
+            android.util.Log.e("SenshinSpeech", "Cinq reprises de reconnaissance épuisées ; retour à la veille vocale sans fermer l'application.")
             returnConversationToWakeStandby()
             return
         }
         automaticSpeechRetryCount += 1
         val attempt = automaticSpeechRetryCount
-        status = "$statusMessage (réécoute $attempt/2)."
+        status = "$statusMessage (réécoute $attempt/5)."
         val expectedGeneration = voiceCaptureGeneration
         aiScope.launch {
             kotlinx.coroutines.delay(delayMs)
@@ -2697,7 +2716,7 @@ private fun SenshinScreen(context: Context) {
                 status = "Je traite ta demande…"
                 armSpeechCaptureWatchdog(
                     activeSpeechCaptureGeneration,
-                    8_000L,
+                    12_000L,
                     "La reconnaissance n'a pas terminé le traitement. Je relance le micro."
                 )
             }
@@ -2742,7 +2761,15 @@ private fun SenshinScreen(context: Context) {
                         hasPendingVoiceFollowUp() -> "Je n'ai pas entendu ta réponse. Je redémarre l'écoute."
                         else -> "Je n'ai pas bien entendu. Je redémarre le microphone."
                     }
-                    retryConversationCapture(message, 550L)
+                    // Recreate the Android recognizer after repeated empty captures.
+                    // This clears engines that remain alive but stop returning useful
+                    // hypotheses, without forcing a full Senshinia activity restart.
+                    if (automaticSpeechRetryCount >= 2 && automaticSpeechRetryCount < 5) {
+                        recreateSpeechRecognizer()
+                        retryConversationCapture("$message Je réinitialise aussi le moteur vocal.", 1_000L)
+                    } else {
+                        retryConversationCapture(message, 550L)
+                    }
                     return
                 }
 
@@ -2949,7 +2976,7 @@ private fun SenshinScreen(context: Context) {
             status = "Activation du microphone…"
             armSpeechCaptureWatchdog(
                 captureGeneration,
-                if (pendingWakeStart) 9_000L else 22_000L,
+                if (pendingWakeStart) 12_000L else 22_000L,
                 "Le service vocal n'a pas confirmé l'écoute. Je réinitialise le microphone."
             )
         } catch (_: SecurityException) {
