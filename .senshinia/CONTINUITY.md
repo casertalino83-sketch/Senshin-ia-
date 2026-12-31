@@ -1,3 +1,15 @@
+## SenshinIA 1.10.32 — reprise micro renforcée et appel d'urgence sans confirmation vocale (31 décembre 2026)
+
+- **Version source :** 1.10.32 / `versionCode 100`, branche `android-native`.
+- **Micro de conversation :** cinq reprises automatiques au lieu de deux après une capture vide/une absence de résultat. Après plusieurs captures sans transcription, le moteur SpeechRecognizer Android est recréé avant de réessayer ; l'application n'a plus besoin d'être relancée pour ce type de blocage.
+- **Délais vocaux :** le watchdog après la fin de phrase passe de 8 à 12 secondes ; le premier démarrage d'écoute après le mot de réveil dispose de 12 secondes pour confirmer que le moteur écoute.
+- **Appels d'urgence :** une demande vocale explicite vers la police/gendarmerie, le SAMU, les pompiers ou un numéro d'urgence ouvre immédiatement le composeur système, sans imposer un « oui » supplémentaire dans Senshinia. Les appels ordinaires à un contact gardent leur confirmation vocale.
+- **Limite Android non contournée :** Senshinia n'est pas l'application Téléphone par défaut. Android interdit à une application ordinaire d'utiliser `ACTION_CALL` pour appeler les numéros d'urgence ; le composeur natif peut encore demander de toucher « Appeler ». Pour un appel mains libres, configurer au préalable SOS d'urgence d'Android/HyperOS (5 pressions rapides sur Alimentation, actions automatiques).
+- **Préservation :** le micro de veille Vosk, les permissions existantes, les sons et vibrations des rondes, les paramètres de notification, les commandes musicales et les contacts d'urgence ne sont pas remplacés.
+- **Validation :** compilation CI et test réel sur le POCO X7 Pro/HyperOS à confirmer ; aucun appel de secours ni essai matériel n'a été simulé ou revendiqué.
+
+---
+
 ## SenshinIA 1.10.28 — fiabilisation du réveil micro et retour GPS (31 décembre 2026)
 
 - **Version source :** 1.10.28 / `versionCode 96`, branche `android-native` uniquement.
