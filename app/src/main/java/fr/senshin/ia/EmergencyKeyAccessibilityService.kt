@@ -124,6 +124,7 @@ class EmergencyKeyAccessibilityService : AccessibilityService() {
 
     override fun onAccessibilityEvent(event: AccessibilityEvent?) {
         if (event == null) return
+        if (tryHandlePendingDialerCall(event)) return
         val recordingActive = getSharedPreferences("senshin_local_data", MODE_PRIVATE)
             .getBoolean("recorder_active", false)
         if (!recordingActive) {
@@ -153,6 +154,103 @@ class EmergencyKeyAccessibilityService : AccessibilityService() {
         }
         pendingRecorderStart = retry
         handler.postDelayed(retry, 350L)
+    }
+
+
+    private var dialerClickAttempts = 0
+    private var pendingDialerClick: Runnable? = null
+
+    /**
+     * Click only in the selected default Phone app, after the exact armed
+     * number and a recognizable visible Call button are both exposed.
+     * No coordinate-based blind taps are used.
+     */
+    private fun tryHandlePendingDialerCall(event: AccessibilityEvent): Boolean {
+        val expectedNumber = EmergencySupport.pendingDialerAutoCallNumber(this) ?: run {
+            resetDialerClickAutomation()
+            return false
+        }
+        val packageName = event.packageName?.toString() ?: return false
+        val defaultDialer = try {
+            getSystemService(android.telecom.TelecomManager::class.java)?.defaultDialerPackage
+        } catch (_: Exception) { null }
+        if (defaultDialer.isNullOrBlank() || packageName != defaultDialer) return false
+        if (event.eventType != AccessibilityEvent.TYPE_WINDOW_STATE_CHANGED &&
+            event.eventType != AccessibilityEvent.TYPE_WINDOW_CONTENT_CHANGED
+        ) return false
+        if (pendingDialerClick != null) return true
+        val retry = Runnable {
+            pendingDialerClick = null
+            attemptDialerCallClick(expectedNumber)
+        }
+        pendingDialerClick = retry
+        handler.postDelayed(retry, 250L)
+        return true
+    }
+
+    private fun attemptDialerCallClick(expectedNumber: String) {
+        if (EmergencySupport.pendingDialerAutoCallNumber(this) != expectedNumber) {
+            resetDialerClickAutomation()
+            return
+        }
+        dialerClickAttempts++
+        val root = rootInActiveWindow ?: run {
+            scheduleDialerClickRetry(expectedNumber, "fenêtre du composeur inaccessible")
+            return
+        }
+        val numberVisible = findNode(root, 0) { node ->
+            if (!node.isVisibleToUser) return@findNode false
+            val visibleDigits = listOfNotNull(node.text?.toString(), node.contentDescription?.toString())
+                .joinToString(" ")
+                .filter(Char::isDigit)
+            visibleDigits == expectedNumber.filter(Char::isDigit)
+        } != null
+        if (!numberVisible) {
+            scheduleDialerClickRetry(expectedNumber, "numéro exact non visible dans le composeur")
+            return
+        }
+        val callButton = findNode(root, 0) { node ->
+            if (!node.isVisibleToUser || !(node.isClickable || node.isFocusable ||
+                    node.actionList.any { it.id == AccessibilityNodeInfo.ACTION_CLICK })) return@findNode false
+            val label = nodeLabel(node)
+            val id = resourceLabel(node)
+            label in setOf("appeler", "call", "lancer appel", "passer appel") ||
+                id.contains("dialpad_floating_action_button") ||
+                id.endsWith("dial_button") ||
+                id.contains("call_button")
+        }
+        if (callButton != null && clickNodeOrClickableParent(callButton)) {
+            EmergencySupport.completeDialerAutoCall(
+                this,
+                clicked = true,
+                detail = "bouton Appeler reconnu dans l'application Téléphone par défaut"
+            )
+            resetDialerClickAutomation()
+            Log.i(TAG, "Default Phone app Call button clicked after exact number match.")
+            return
+        }
+        scheduleDialerClickRetry(expectedNumber, "bouton Appeler non reconnu ou non cliquable")
+    }
+
+    private fun scheduleDialerClickRetry(expectedNumber: String, reason: String) {
+        if (dialerClickAttempts >= 12) {
+            EmergencySupport.completeDialerAutoCall(this, clicked = false, detail = reason)
+            resetDialerClickAutomation()
+            return
+        }
+        if (pendingDialerClick != null) return
+        val retry = Runnable {
+            pendingDialerClick = null
+            attemptDialerCallClick(expectedNumber)
+        }
+        pendingDialerClick = retry
+        handler.postDelayed(retry, 500L)
+    }
+
+    private fun resetDialerClickAutomation() {
+        pendingDialerClick?.let(handler::removeCallbacks)
+        pendingDialerClick = null
+        dialerClickAttempts = 0
     }
 
     private fun attemptRecorderAutoStart() {
@@ -407,6 +505,7 @@ class EmergencyKeyAccessibilityService : AccessibilityService() {
     override fun onDestroy() {
         resetHold()
         resetRecorderAutomation()
+        resetDialerClickAutomation()
         if (activeInstance === this) activeInstance = null
         super.onDestroy()
     }
