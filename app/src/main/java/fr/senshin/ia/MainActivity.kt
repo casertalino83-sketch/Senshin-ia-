@@ -897,9 +897,14 @@ private fun SenshinScreen(context: Context) {
         pendingCall = null
         voiceSessionActive = false
         confirmedCall = target
-        status = if (target.emergency) "J'ouvre le téléphone Android sur ${target.label}. Appuie sur Appeler pour lancer la communication." else "J'appelle ${target.label}."
+        status = if (target.emergency) {
+            "Confirmation reçue. Je transmets l'appel à Android…"
+        } else {
+            "J'appelle ${target.label}."
+        }
         chat.add(ChatMessage(false, status))
-        speak(status)
+        // Do not play TTS over an emergency call being started.
+        if (!target.emergency) speak(status) else spokenReply = status
     }
     fun requestCall(number: String, label: String) {
         voiceSessionActive = true
@@ -2899,23 +2904,78 @@ private fun SenshinScreen(context: Context) {
         val target = confirmedCall
         confirmedCall = null
         if (target != null) {
-            if (granted) placePhoneCall(context, target.number)
-            else {
-                status = "Autorisation d'appel refusée. J'ouvre le composeur Téléphone pour terminer manuellement."
+            if (granted) {
+                val started = placePhoneCall(context, target.number)
+                status = if (started) {
+                    "Android a reçu la demande d'appel vers ${target.label}."
+                } else {
+                    "Android n'a pas accepté la demande d'appel. J'ouvre le téléphone système en secours."
+                }
+                if (!started) openDialer(context, target.number)
                 chat.add(ChatMessage(false, status))
-                speak(status)
+                if (!target.emergency) speak(status) else spokenReply = status
+            } else {
+                status = "Autorisation d'appel refusée. J'ouvre le téléphone système en secours."
+                chat.add(ChatMessage(false, status))
+                if (!target.emergency) speak(status) else spokenReply = status
+                openDialer(context, target.number)
+            }
+        }
+    }
+    val dialerRoleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        val target = confirmedCall
+        if (target != null) {
+            if (isSenshinDefaultDialer(context)) {
+                if (ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED) {
+                    confirmedCall = null
+                    val started = placePhoneCall(context, target.number)
+                    status = if (started) {
+                        "Demande d'appel d'urgence transmise au système téléphonique."
+                    } else {
+                        "Android a refusé l'appel direct. J'ouvre le téléphone système en secours."
+                    }
+                    if (!started) openDialer(context, target.number)
+                    chat.add(ChatMessage(false, status))
+                    spokenReply = status
+                } else {
+                    callPhonePermissionLauncher.launch(Manifest.permission.CALL_PHONE)
+                }
+            } else {
+                confirmedCall = null
+                status = "Senshin n'est pas devenue l'application Téléphone par défaut. J'ouvre le téléphone système en secours."
+                chat.add(ChatMessage(false, status))
+                spokenReply = status
                 openDialer(context, target.number)
             }
         }
     }
     LaunchedEffect(confirmedCall) {
         val target = confirmedCall ?: return@LaunchedEffect
-        if (target.emergency) {
-            confirmedCall = null
-            openDialer(context, target.number)
+        if (target.emergency && !isSenshinDefaultDialer(context)) {
+            val roleManager = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                context.getSystemService(RoleManager::class.java)
+            } else null
+            if (roleManager?.isRoleAvailable(RoleManager.ROLE_DIALER) == true) {
+                dialerRoleLauncher.launch(roleManager.createRequestRoleIntent(RoleManager.ROLE_DIALER))
+            } else {
+                confirmedCall = null
+                status = "Android ne permet pas à Senshin de devenir l'application Téléphone par défaut. J'ouvre le téléphone système en secours."
+                chat.add(ChatMessage(false, status))
+                spokenReply = status
+                openDialer(context, target.number)
+            }
         } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED) {
             confirmedCall = null
-            placePhoneCall(context, target.number)
+            val started = placePhoneCall(context, target.number)
+            status = if (started) {
+                if (target.emergency) "Demande d'appel d'urgence transmise au système téléphonique."
+                else "Demande d'appel transmise au système téléphonique."
+            } else {
+                "Android n'a pas accepté la demande d'appel. J'ouvre le téléphone système en secours."
+            }
+            if (!started) openDialer(context, target.number)
+            chat.add(ChatMessage(false, status))
+            if (!target.emergency) speak(status) else spokenReply = status
         } else {
             callPhonePermissionLauncher.launch(Manifest.permission.CALL_PHONE)
         }
