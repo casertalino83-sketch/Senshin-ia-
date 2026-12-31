@@ -1,3 +1,15 @@
+## SenshinIA 1.10.34 — essai d'appel automatique via l'accessibilité (31 décembre 2026)
+
+- **Version source :** 1.10.34 / `versionCode 102`, branche `android-native`.
+- **Téléphone par défaut :** Senshinia ne demande plus le rôle `ROLE_DIALER` et ne doit pas remplacer l'application Téléphone Android choisie par l'utilisateur.
+- **Après confirmation vocale :** pour un numéro d'urgence, Senshinia ouvre le composeur natif et arme une seule tentative d'accessibilité. Le service ne tente le clic que si l'application correspond au composeur Android par défaut, que le numéro exact est visible et qu'un bouton Appeler reconnaissable est exposé.
+- **Test manuel :** Paramètres > Mode urgence > numéro personnel de test > « Tester un appel vers le contact personnel ». Le test ouvre le composeur natif et tente le même clic automatique. Le numéro doit être personnel, différent des numéros d'urgence, et le service d'accessibilité doit être activé.
+- **Limites / sécurité :** tentative limitée dans le temps et en nombre d'essais ; aucun clic par coordonnées ; si numéro ou bouton non vérifiable, abandon et notification. Un clic envoyé ne prouve ni l'établissement ni le décroché de l'appel. Le test doit être fait avec un contact personnel consentant, jamais avec 15, 17, 18 ou 112.
+- **Validation :** code poussé ; compilation CI et test sur POCO X7 Pro/HyperOS à vérifier. Aucun appel de secours réel n'a été simulé et aucune fiabilité absolue n'est revendiquée.
+- **Préservation :** reconnaissance vocale, dialogue oui/non, rappels de ronde et son/vibration des rondes non modifiés.
+
+---
+
 ## SenshinIA 1.10.33 — appel d'urgence direct après confirmation vocale (31 décembre 2026)
 
 - **Version source :** 1.10.33 / `versionCode 101`, branche `android-native`.
