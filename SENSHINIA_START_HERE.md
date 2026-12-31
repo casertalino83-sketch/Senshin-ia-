@@ -1,3 +1,15 @@
+## SenshinIA 1.10.27 — garder Waze au premier plan pendant Spotify (31 décembre 2026)
+
+- **Version source :** 1.10.27 / `versionCode 95`, branche `android-native` uniquement.
+- **Correction centrale :** les commandes de lancement de playlist Spotify utilisent App Remote pour démarrer la lecture, mais ne lancent plus l'interface Spotify au premier plan. Après la confirmation vocale, SenshinIA termine son tour et rend l'écran à l'application qui était déjà ouverte (notamment Waze).
+- **Cas visé :** Waze affiché → réveil Senshin → demande de lecture d'une playlist → lecture Spotify en arrière-plan via App Remote → fin de la réponse vocale → retour à Waze. Spotify ne doit plus remplacer Waze à l'écran.
+- **Préservation :** le lancement distant des playlists, le cache et la bibliothèque Spotify, OAuth PKCE, la reconnaissance vocale, le mot de réveil, les commandes existantes, le TTS et les alertes de ronde restent conservés.
+- **Limite :** la compilation ne prouve pas le comportement sur POCO X7 Pro/HyperOS. Vérifier en conditions réelles que le retour d'activité rend bien Waze au premier plan et que la lecture continue.
+- **Build CI :** à compléter après compilation.
+- **Commit code :** à compléter après push.
+
+---
+
 ## SenshinIA 1.10.26 — retour application et tolérance de dictée (31 décembre 2026)
 
 - **Version source :** 1.10.26 / `versionCode 94`, package Preview `fr.senshin.ia.preview`, branche `android-native` uniquement.
