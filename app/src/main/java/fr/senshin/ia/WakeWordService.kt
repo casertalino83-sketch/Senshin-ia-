@@ -60,7 +60,8 @@ class WakeWordService : Service() {
         private const val CHANNEL_ID = "senshinia_wake_word"
         private const val NOTIFICATION_ID = 2708
         private const val SAMPLE_RATE = 16_000
-        private const val WAKE_HANDOFF_TIMEOUT_MS = 15_000L
+        private const val WAKE_HANDOFF_TIMEOUT_MS = 32_000L
+        private const val WAKE_AUDIO_NO_DATA_TIMEOUT_MS = 6_000L
         private const val NOTIFICATION_GUARDIAN_INTERVAL_MS = 5_000L
 
         fun start(context: Context) {
@@ -167,6 +168,8 @@ class WakeWordService : Service() {
     private val fastPartialWakeAliases = setOf(
         "senshin", "senshine", "senshinia", "shenzhen", "shen zhen",
         "sen shin", "san shin", "sain shin", "sein shin", "sin shin", "sun shin",
+        "scene chine", "une chine", "une scene", "sunshine", "la sunshine",
+        "sun shine", "la sun shine",
         "hey senshin", "hey senshine"
     )
     private val generatedPhoneticAliases: Set<String> by lazy {
@@ -592,8 +595,10 @@ class WakeWordService : Service() {
             var previousPartialWakeText = ""
             var stablePartialWakeReads = 0
             var recorderWakeHeardAtMs = 0L
+            var lastAudioFrameAtMs = android.os.SystemClock.elapsedRealtime()
             while (running.get()) {
                 if (paused) {
+                    lastAudioFrameAtMs = android.os.SystemClock.elapsedRealtime()
                     utteranceAudioBytes = 0L
                     previousPartialWakeText = ""
                     stablePartialWakeReads = 0
@@ -610,7 +615,6 @@ class WakeWordService : Service() {
                     if (recorder.recordingState != AudioRecord.RECORDSTATE_RECORDING) {
                         throw IllegalStateException("Le microphone n'est pas passé en mode écoute.")
                     }
-                    retryDelayMs = 1_000L
                     Log.i("SenshiniaWake", "Flux de réveil démarré sur le microphone de reconnaissance du téléphone.")
                     updateNotification("Micro du téléphone actif. Dis « Senshin ».")                }
 
@@ -624,12 +628,22 @@ class WakeWordService : Service() {
                     throw IllegalStateException("Erreur de lecture du microphone (code $count).")
                 }
                 if (count == 0) {
+                    val noFrameDuration = android.os.SystemClock.elapsedRealtime() - lastAudioFrameAtMs
+                    if (noFrameDuration >= WAKE_AUDIO_NO_DATA_TIMEOUT_MS) {
+                        throw IllegalStateException(
+                            "Le microphone n'a fourni aucune trame audio pendant " +
+                                noFrameDuration + " ms."
+                        )
+                    }
                     try { Thread.sleep(5L) } catch (_: InterruptedException) {
                         Thread.currentThread().interrupt()
                         break
                     }
                     continue
                 }
+                lastAudioFrameAtMs = android.os.SystemClock.elapsedRealtime()
+                // Reset exponential recovery only after actual PCM frames arrive.
+                retryDelayMs = 1_000L
                 utteranceAudioBytes += count.toLong()
 
                 // RMS is retained only as a screen-off diagnostic; it never pauses music.
@@ -966,8 +980,8 @@ class WakeWordService : Service() {
 
         if (tokens.size > 4) return false
         val observedMisrecognitions = setOf(
-            "une scene", "sunshine", "la sunshine",
-            "sun shine", "la sun shine"
+            "une scene", "une chine", "scene chine",
+            "sunshine", "la sunshine", "sun shine", "la sun shine"
         )
         if (normalized in observedMisrecognitions) {
             return isPrimaryHypothesis || (confidence != null && confidence >= 0.30f)

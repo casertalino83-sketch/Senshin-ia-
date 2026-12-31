@@ -20,7 +20,7 @@ class SenshinVoiceInteractionService : VoiceInteractionService() {
         private const val WAKE_REQUEST_ID = "fr.senshin.ia.WAKE_REQUEST_ID"
         private const val WAKE_READY_WAIT_MS = 3_000L
         private const val WAKE_READY_RETRY_MS = 50L
-        private const val WAKE_FAILURE_TIMEOUT_MS = 13_000L
+        private const val WAKE_FAILURE_TIMEOUT_MS = 28_000L
         private val readinessHandler = Handler(Looper.getMainLooper())
 
         @Volatile private var activeInstance: SenshinVoiceInteractionService? = null

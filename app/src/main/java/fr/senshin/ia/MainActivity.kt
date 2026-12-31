@@ -163,10 +163,10 @@ class MainActivity : ComponentActivity() {
     var pendingWakeCommandShouldReturn by mutableStateOf(false)
         private set
 
-    fun consumePendingWakeCommandShouldReturn(): Boolean {
-        val shouldReturn = pendingWakeCommandShouldReturn
+    fun shouldReturnToPreviousAppAfterWake(): Boolean = pendingWakeCommandShouldReturn
+
+    fun clearPendingWakeReturnIntent() {
         pendingWakeCommandShouldReturn = false
-        return shouldReturn
     }
 
     fun consumePendingWakeCommand(): String {
@@ -190,7 +190,8 @@ class MainActivity : ComponentActivity() {
         lastHandledWakeRequestId = requestId
         pendingWakeRequestId = requestId
         pendingWakeCommand = command?.trim().orEmpty()
-        pendingWakeCommandShouldReturn = false
+        // Preserve the original background-app handoff when a second wake word
+        // arrives while Senshinia is still visible after a failed capture.
         forceVoiceStartRequest = true
         showVoiceOnLockScreen()
         voiceRequestToken++
@@ -2457,6 +2458,8 @@ private fun SenshinScreen(context: Context) {
     // automatic restarts so silence/no-match cannot create an endless sequence of tones.
     var automaticSpeechRetryCount by remember { mutableIntStateOf(0) }
     var voiceCaptureGeneration by remember { mutableIntStateOf(0) }
+    var activeSpeechCaptureGeneration by remember { mutableIntStateOf(0) }
+    var speechWatchdogToken by remember { mutableIntStateOf(0) }
     // Prefer Google's installed French speech service when available; otherwise
     // respect the phone's configured recognition engine. Never use Senshinia's
     // own adapter as its delegate, which would create a recursive recognizer.
@@ -2476,6 +2479,8 @@ private fun SenshinScreen(context: Context) {
     }
     fun returnConversationToWakeStandby() {
         voiceCaptureGeneration += 1 // invalidates any delayed retry from this capture
+        activeSpeechCaptureGeneration += 1
+        speechWatchdogToken += 1
         voiceSessionActive = false
         isListening = false
         automaticSpeechRetryCount = 0
@@ -2499,14 +2504,15 @@ private fun SenshinScreen(context: Context) {
         if (canResumeWakeWord) WakeWordService.resume(context)
     }
 
-    fun retryConversationCaptureOnce(statusMessage: String, delayMs: Long = 500L) {
+    fun retryConversationCapture(statusMessage: String, delayMs: Long = 500L) {
         if (!voiceSessionActive) return
-        if (automaticSpeechRetryCount >= 1) {
+        if (automaticSpeechRetryCount >= 2) {
             returnConversationToWakeStandby()
             return
         }
         automaticSpeechRetryCount += 1
-        status = statusMessage
+        val attempt = automaticSpeechRetryCount
+        status = "$statusMessage (réécoute $attempt/2)."
         val expectedGeneration = voiceCaptureGeneration
         aiScope.launch {
             kotlinx.coroutines.delay(delayMs)
@@ -2526,7 +2532,9 @@ private fun SenshinScreen(context: Context) {
             activity.failPendingWakeConversation(detail)
             voiceSessionActive = false
             isListening = false
-            status = "Le micro de conversation reste occupé. La veille va reprendre."
+            activeSpeechCaptureGeneration += 1
+            speechWatchdogToken += 1
+            status = "Le micro de conversation reste occupé. La veille va reprendre automatiquement."
             chat.add(ChatMessage(false, status))
             return
         }
@@ -2543,6 +2551,35 @@ private fun SenshinScreen(context: Context) {
         }
     }
 
+    fun armSpeechCaptureWatchdog(
+        expectedCapture: Int,
+        delayMs: Long,
+        failureMessage: String
+    ) {
+        speechWatchdogToken += 1
+        val expectedToken = speechWatchdogToken
+        aiScope.launch {
+            kotlinx.coroutines.delay(delayMs)
+            if (expectedToken != speechWatchdogToken ||
+                expectedCapture != activeSpeechCaptureGeneration ||
+                !voiceSessionActive || !isListening
+            ) return@launch
+
+            android.util.Log.w(
+                "SenshinSpeech",
+                "Aucun callback vocal exploitable dans le délai prévu ; redémarrage du moteur."
+            )
+            isListening = false
+            val pendingWakeId = (context as? MainActivity)?.pendingWakeRequestId ?: 0L
+            if (pendingWakeId > 0L) {
+                retryPendingWakeMicrophoneStart(failureMessage)
+            } else {
+                recreateSpeechRecognizer()
+                retryConversationCapture(failureMessage, 650L)
+            }
+        }
+    }
+
     DisposableEffect(speechRecognizer) {
         speechRecognizer?.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) {
@@ -2550,15 +2587,34 @@ private fun SenshinScreen(context: Context) {
                 wakeMicStartRetries = 0
                 voiceRecognitionFailures = 0
                 status = "MICRO ACTIF — PARLE MAINTENANT"
+                armSpeechCaptureWatchdog(
+                    activeSpeechCaptureGeneration,
+                    22_000L,
+                    "Le microphone n'a pas répondu. Je réinitialise l'écoute."
+                )
                 (context as? MainActivity)?.acknowledgePendingWakeConversation()
             }
             override fun onBeginningOfSpeech() {
                 status = "MICRO ACTIF — PARLE"
+                armSpeechCaptureWatchdog(
+                    activeSpeechCaptureGeneration,
+                    45_000L,
+                    "La capture vocale s'est bloquée pendant la phrase. Je redémarre le microphone."
+                )
             }
             override fun onRmsChanged(rmsdB: Float) {}
             override fun onBufferReceived(buffer: ByteArray?) {}
-            override fun onEndOfSpeech() { status = "Je traite ta demande…" }
+            override fun onEndOfSpeech() {
+                status = "Je traite ta demande…"
+                armSpeechCaptureWatchdog(
+                    activeSpeechCaptureGeneration,
+                    8_000L,
+                    "La reconnaissance n'a pas terminé le traitement. Je relance le micro."
+                )
+            }
             override fun onError(error: Int) {
+                activeSpeechCaptureGeneration += 1
+                speechWatchdogToken += 1
                 isListening = false
                 android.util.Log.w(
                     "SenshinSpeech",
@@ -2593,16 +2649,17 @@ private fun SenshinScreen(context: Context) {
                     error == SpeechRecognizer.ERROR_SPEECH_TIMEOUT
                 ) {
                     val message = when {
-                        pendingCall != null -> "Je n'ai pas entendu ta confirmation. Je fais une seule nouvelle tentative."
-                        hasPendingVoiceFollowUp() -> "Je n'ai pas entendu ta réponse. Je fais une seule nouvelle tentative."
-                        else -> "Je n'ai rien entendu. Je fais une seule nouvelle tentative."
+                        pendingCall != null -> "Je n'ai pas entendu ta confirmation. Je redémarre l'écoute."
+                        hasPendingVoiceFollowUp() -> "Je n'ai pas entendu ta réponse. Je redémarre l'écoute."
+                        else -> "Je n'ai pas bien entendu. Je redémarre le microphone."
                     }
-                    retryConversationCaptureOnce(message, 450L)
+                    retryConversationCapture(message, 550L)
                     return
                 }
 
                 if (error == SpeechRecognizer.ERROR_RECOGNIZER_BUSY) {
-                    retryConversationCaptureOnce("Le service vocal est occupé. Je réessaie une seule fois.", 700L)
+                    recreateSpeechRecognizer()
+                    retryConversationCapture("Le moteur vocal était bloqué. Je le réinitialise.", 900L)
                     return
                 }
 
@@ -2632,9 +2689,11 @@ private fun SenshinScreen(context: Context) {
                         error == SpeechRecognizer.ERROR_NETWORK_TIMEOUT -> 1_200L
                     else -> 650L
                 }
-                retryConversationCaptureOnce(status, retryDelay)
+                retryConversationCapture(status, retryDelay)
             }
             override fun onResults(results: Bundle?) {
+                activeSpeechCaptureGeneration += 1
+                speechWatchdogToken += 1
                 isListening = false
                 // A cancelled capture must never be treated as a fresh user command.
                 if (!voiceSessionActive) return
@@ -2648,7 +2707,7 @@ private fun SenshinScreen(context: Context) {
                 if (latestPendingCall != null && selectedCandidate == null) {
                     // Never treat an unclear utterance as call consent. Retry once, then
                     // return to the wake-word listener while retaining the confirmation.
-                    retryConversationCaptureOnce(
+                    retryConversationCapture(
                         "Je n'ai pas reconnu ta réponse. Une dernière écoute, puis je repasse en veille."
                     )
                     return
@@ -2664,8 +2723,8 @@ private fun SenshinScreen(context: Context) {
                         // The detector sometimes hears the wake word a second time after
                         // handoff. Do not feed it to the command parser or retry forever.
                         wakeOnlyRecognitionRetries = (wakeOnlyRecognitionRetries + 1).coerceAtMost(2)
-                        retryConversationCaptureOnce(
-                            "Mot de réveil entendu une seconde fois. Je refais une seule écoute."
+                        retryConversationCapture(
+                            "Mot de réveil entendu une seconde fois. Je relance l'écoute."
                         )
                         return
                     }
@@ -2682,11 +2741,11 @@ private fun SenshinScreen(context: Context) {
                 } else {
                     // Empty final results must not cause an unlimited microphone loop.
                     val message = when {
-                        pendingCall != null -> "Je n'ai pas reconnu ta confirmation. Je fais une seule nouvelle tentative."
-                        hasPendingVoiceFollowUp() -> "Je n'ai pas reçu de phrase complète. Je fais une seule nouvelle tentative."
-                        else -> "Je n'ai pas reconnu de demande. Je fais une seule nouvelle tentative."
+                        pendingCall != null -> "Je n'ai pas reconnu ta confirmation. Je relance la capture."
+                        hasPendingVoiceFollowUp() -> "Je n'ai pas reçu de phrase complète. Je relance la capture."
+                        else -> "Je n'ai pas reconnu la demande. Je relance la capture."
                     }
-                    retryConversationCaptureOnce(message)
+                    retryConversationCapture(message)
                 }
             }
             override fun onPartialResults(partialResults: Bundle?) {
@@ -2696,7 +2755,14 @@ private fun SenshinScreen(context: Context) {
                     ?.firstOrNull()
                     ?.trim()
                     .orEmpty()
-                if (partial.isNotBlank()) status = "J'entends : $partial"
+                if (partial.isNotBlank()) {
+                    status = "J'entends : $partial"
+                    armSpeechCaptureWatchdog(
+                        activeSpeechCaptureGeneration,
+                        45_000L,
+                        "La capture vocale s'est bloquée. Je redémarre le microphone."
+                    )
+                }
             }
             override fun onEvent(eventType: Int, params: Bundle?) {}
         })
@@ -2784,24 +2850,39 @@ private fun SenshinScreen(context: Context) {
             return
         }
         if (isListening) return
+        val captureGeneration = activeSpeechCaptureGeneration + 1
+        activeSpeechCaptureGeneration = captureGeneration
+        voiceCaptureGeneration += 1
+        val pendingWakeStart = (context as? MainActivity)?.pendingWakeRequestId?.let { it > 0L } == true
         try {
             isListening = true
             recognizer.startListening(speechIntent())
             status = "Activation du microphone…"
+            armSpeechCaptureWatchdog(
+                captureGeneration,
+                if (pendingWakeStart) 9_000L else 22_000L,
+                "Le service vocal n'a pas confirmé l'écoute. Je réinitialise le microphone."
+            )
         } catch (_: SecurityException) {
+            activeSpeechCaptureGeneration += 1
+            speechWatchdogToken += 1
             isListening = false
             (context as? MainActivity)?.failPendingWakeConversation("Autorisation du microphone refusée.")
             status = "Senshin n'a pas l'autorisation d'utiliser le microphone."
             voiceSessionActive = false
         } catch (_: IllegalStateException) {
+            activeSpeechCaptureGeneration += 1
+            speechWatchdogToken += 1
             isListening = false
             val pendingWake = (context as? MainActivity)?.pendingWakeRequestId ?: 0L
             if (pendingWake > 0L) {
                 retryPendingWakeMicrophoneStart("Le service vocal est resté occupé après plusieurs tentatives.")
             } else {
-                retryConversationCaptureOnce("Le service vocal est occupé. Je réessaie une seule fois.", 700L)
+                retryConversationCapture("Le service vocal est bloqué. Je le redémarre.", 700L)
             }
         } catch (error: Exception) {
+            activeSpeechCaptureGeneration += 1
+            speechWatchdogToken += 1
             isListening = false
             val pendingWake = (context as? MainActivity)?.pendingWakeRequestId ?: 0L
             if (pendingWake > 0L) {
@@ -2810,9 +2891,9 @@ private fun SenshinScreen(context: Context) {
                 )
             } else if (voiceSessionActive) {
                 voiceRecognitionFailures++
-                status = "Le microphone se réinitialise. Une seule nouvelle tentative est prévue…"
+                status = "Le microphone se réinitialise. Je prévois deux réécoutes maximum…"
                 android.util.Log.e("SenshinSpeech", "Échec de démarrage de l'écoute vocale ; reprise limitée.", error)
-                retryConversationCaptureOnce(status, 700L)
+                retryConversationCapture(status, 700L)
             } else {
                 status = "Impossible de démarrer l'écoute vocale."
                 android.util.Log.e("SenshinSpeech", status, error)
@@ -2900,6 +2981,13 @@ private fun SenshinScreen(context: Context) {
         voiceCaptureGeneration += 1
         automaticSpeechRetryCount = 0
         wakeOnlyRecognitionRetries = 0
+        // A manually opened microphone session cancels the pending GPS handoff.
+        // A hotword-triggered session keeps the original return target through retries.
+        val wakeHandoffPending = (context as? MainActivity)?.pendingWakeRequestId?.let { it > 0L } == true
+        if (!wakeHandoffPending) {
+            returnToPreviousAppAfterVoiceTurn = false
+            (context as? MainActivity)?.clearPendingWakeReturnIntent()
+        }
         // Opening the assistant only transfers microphone ownership to SpeechRecognizer.
         // Normal speech detection never sends media pause commands.
         microphoneManuallyDisabled = false
@@ -2907,7 +2995,6 @@ private fun SenshinScreen(context: Context) {
         pendingMicrophoneMode = mode
         voiceSessionActive = true
         voiceRecognitionFailures = 0
-        val wakeHandoffPending = (context as? MainActivity)?.pendingWakeRequestId?.let { it > 0L } == true
         // requestWakeConversation() already stops and releases the wake AudioRecord.
         // Do not send a second PAUSE command during the critical microphone handoff.
         if (wakeWordEnabled && !wakeHandoffPending) WakeWordService.pause(context)
@@ -2949,6 +3036,10 @@ private fun SenshinScreen(context: Context) {
     }
 
     fun stopVoiceSession() {
+        returnToPreviousAppAfterVoiceTurn = false
+        (context as? MainActivity)?.clearPendingWakeReturnIntent()
+        activeSpeechCaptureGeneration += 1
+        speechWatchdogToken += 1
         val cancelledCallConfirmation = pendingCall != null
         pendingCall = null
         voiceCaptureGeneration += 1 // cancel delayed retries before stopping the recognizer
@@ -3018,6 +3109,7 @@ private fun SenshinScreen(context: Context) {
                 if (returnToPreviousAppAfterVoiceTurn && !assistantSpeaking && activeUtteranceId.isBlank()) {
                     returnToPreviousAppAfterVoiceTurn = false
                     (context as? MainActivity)?.let { activity ->
+                        activity.clearPendingWakeReturnIntent()
                         activity.window.decorView.postDelayed({
                             if (!activity.isFinishing && !activity.isDestroyed) activity.finish()
                         }, 180L)
@@ -3062,7 +3154,7 @@ private fun SenshinScreen(context: Context) {
             val activity = context as? MainActivity
             val forceStart = activity?.consumeForceVoiceStartRequest() == true
             if (forceStart) {
-                returnToPreviousAppAfterVoiceTurn = activity?.consumePendingWakeCommandShouldReturn() == true
+                returnToPreviousAppAfterVoiceTurn = activity?.shouldReturnToPreviousAppAfterWake() == true
             }
             // Consume and deliberately discard any transcript saved by an older build.
             // Vosk is now only the wake detector; no Vosk text can be submitted as a command.
