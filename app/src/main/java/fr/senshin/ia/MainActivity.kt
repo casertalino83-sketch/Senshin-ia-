@@ -923,7 +923,7 @@ private fun SenshinScreen(context: Context) {
         // owns ROLE_DIALER. A normal assistant app must otherwise use ACTION_DIAL.
         pendingCall = PendingCall(number, label, emergency)
         status = if (emergency) {
-            "Tu demandes un appel vers $label. Dis « oui » pour lancer l’appel directement ou « non » pour annuler. Si Senshin n’est pas encore l’application Téléphone par défaut, Android demandera une seule fois de l’autoriser."
+            "Tu demandes un appel vers $label. Dis « oui » pour confirmer ou « non » pour annuler. Après ton oui, Senshin ouvrira ton application Téléphone habituelle et tentera d'appuyer automatiquement sur Appeler. Si Android ne rend pas le bouton accessible, il faudra utiliser l'écran du téléphone."
         } else {
             "Je vais appeler $label. Dis simplement « oui » pour lancer l'appel, ou « non » pour annuler."
         }
@@ -2922,61 +2922,31 @@ private fun SenshinScreen(context: Context) {
             }
         }
     }
-    val dialerRoleLauncher = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
-        val target = confirmedCall
-        if (target != null) {
-            if (isSenshinDefaultDialer(context)) {
-                if (ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED) {
-                    confirmedCall = null
-                    val started = placePhoneCall(context, target.number)
-                    status = if (started) {
-                        "Demande d'appel d'urgence transmise au système téléphonique."
-                    } else {
-                        "Android a refusé l'appel direct. J'ouvre le téléphone système en secours."
-                    }
-                    if (!started) openDialer(context, target.number)
-                    chat.add(ChatMessage(false, status))
-                    spokenReply = status
-                } else {
-                    callPhonePermissionLauncher.launch(Manifest.permission.CALL_PHONE)
-                }
-            } else {
-                confirmedCall = null
-                status = "Senshin n'est pas devenue l'application Téléphone par défaut. J'ouvre le téléphone système en secours."
-                chat.add(ChatMessage(false, status))
-                spokenReply = status
-                openDialer(context, target.number)
-            }
-        }
-    }
     LaunchedEffect(confirmedCall) {
         val target = confirmedCall ?: return@LaunchedEffect
-        if (target.emergency && !isSenshinDefaultDialer(context)) {
-            val roleManager = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
-                context.getSystemService(RoleManager::class.java)
-            } else null
-            if (roleManager?.isRoleAvailable(RoleManager.ROLE_DIALER) == true) {
-                dialerRoleLauncher.launch(roleManager.createRequestRoleIntent(RoleManager.ROLE_DIALER))
-            } else {
-                confirmedCall = null
-                status = "Android ne permet pas à Senshin de devenir l'application Téléphone par défaut. J'ouvre le téléphone système en secours."
-                chat.add(ChatMessage(false, status))
-                spokenReply = status
-                openDialer(context, target.number)
-            }
-        } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED) {
-            confirmedCall = null
+        confirmedCall = null
+        if (target.emergency) {
             val started = placePhoneCall(context, target.number)
             status = if (started) {
-                if (target.emergency) "Demande d'appel d'urgence transmise au système téléphonique."
-                else "Demande d'appel transmise au système téléphonique."
+                "Ton téléphone Android habituel est ouvert. Senshin tente de déclencher Appeler automatiquement ; le clic envoyé ne confirme pas que l'appel est connecté."
+            } else {
+                "L'automatisation n'a pas pu démarrer. J'ouvre le téléphone Android habituel ; l'appel devra être lancé manuellement."
+            }
+            if (!started) openDialer(context, target.number)
+            chat.add(ChatMessage(false, status))
+            spokenReply = status
+        } else if (ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED) {
+            val started = placePhoneCall(context, target.number)
+            status = if (started) {
+                "Demande d'appel transmise au système téléphonique."
             } else {
                 "Android n'a pas accepté la demande d'appel. J'ouvre le téléphone système en secours."
             }
             if (!started) openDialer(context, target.number)
             chat.add(ChatMessage(false, status))
-            if (!target.emergency) speak(status) else spokenReply = status
+            speak(status)
         } else {
+            confirmedCall = target
             callPhonePermissionLauncher.launch(Manifest.permission.CALL_PHONE)
         }
     }
