@@ -1,3 +1,11 @@
+## Mise à jour 1.10.34 — automatisation bornée du composeur natif
+
+- Senshinia conserve le rôle Assistant et ne demande plus le rôle Téléphone par défaut dans le flux de confirmation d'urgence.
+- Après le « oui », le composeur Android habituel est ouvert ; un service d'accessibilité tente un clic uniquement si le numéro exact et un bouton Appeler reconnaissable sont visibles dans le composeur sélectionné.
+- Un test manuel via un numéro personnel est ajouté aux paramètres du mode urgence. Il exerce le même chemin sans appeler un numéro d'urgence.
+- Aucun succès d'appel n'est déduit du simple clic ; l'appel doit être vérifié sur l'appareil. Échec possible selon HyperOS, l'UI du composeur, le verrouillage et les autorisations.
+- Aucun appel d'urgence réel n'a été testé. Rappels de ronde, sons et vibrations non modifiés.
+
 ## SenshinIA 1.10.33 — appel d'urgence direct après confirmation vocale (31 décembre 2026)
 
 - **Version source :** 1.10.33 / `versionCode 101`, branche `android-native`.
