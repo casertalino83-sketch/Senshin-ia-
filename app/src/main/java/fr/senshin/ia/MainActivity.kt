@@ -397,7 +397,7 @@ private fun SenshinScreen(context: Context) {
             Build.VERSION.SDK_INT >= Build.VERSION_CODES.S &&
             exactAlarmManager?.canScheduleExactAlarms() != true
         ) {
-            status = "Les rappels sont enregistrés, mais Android peut les retarder. Autorise « Alarmes et rappels » pour Senshinia afin d'obtenir une alerte précise."
+            status = "Les rappels sont enregistrés, mais Android peut les retarder tant que Senshinia n'a pas accès aux alarmes exactes ou à une exemption des optimisations de batterie."
         }
         val assistantSelected = roleManager?.isRoleHeld(RoleManager.ROLE_ASSISTANT) == true
         assistantRoleEnabled = assistantSelected
@@ -920,17 +920,43 @@ private fun SenshinScreen(context: Context) {
         val alarmManager = context.getSystemService(AlarmManager::class.java)
         val exactAllowed = Build.VERSION.SDK_INT < Build.VERSION_CODES.S ||
             alarmManager?.canScheduleExactAlarms() == true
+        val powerManager = context.getSystemService(Context.POWER_SERVICE) as? android.os.PowerManager
+        val batteryExempt = Build.VERSION.SDK_INT < Build.VERSION_CODES.M ||
+            powerManager?.isIgnoringBatteryOptimizations(context.packageName) == true
         if (!exactAllowed) {
-            val settingsIntent = Intent(
-                Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
-                Uri.parse("package:${context.packageName}")
-            ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            status += " Autorise aussi « Alarmes et rappels » pour Senshinia afin que les notifications arrivent précisément à l'heure."
+            val requestBatteryExemption = Build.VERSION.SDK_INT >= Build.VERSION_CODES.M && !batteryExempt
+            val settingsIntent = if (requestBatteryExemption) {
+                Intent(
+                    Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS,
+                    Uri.parse("package:${context.packageName}")
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            } else {
+                Intent(
+                    Settings.ACTION_REQUEST_SCHEDULE_EXACT_ALARM,
+                    Uri.parse("package:${context.packageName}")
+                ).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            }
+            status += if (requestBatteryExemption) {
+                " Android ne propose pas le menu « Alarmes et rappels » pour Senshinia. J'ouvre la demande d'exemption des optimisations de batterie : accepte-la si Android te le propose, car elle peut aussi autoriser les alarmes exactes."
+            } else {
+                " Android n'autorise toujours pas les alarmes exactes. Les rappels restent actifs, mais leur déclenchement peut être retardé."
+            }
             chat.add(ChatMessage(false, status))
             speakThen(status) {
-                try { context.startActivity(settingsIntent) }
-                catch (error: Exception) {
-                    android.util.Log.e("SenshinRounds", "Ouverture du réglage Alarmes et rappels impossible.", error)
+                try {
+                    context.startActivity(settingsIntent)
+                } catch (error: Exception) {
+                    android.util.Log.e("SenshinRounds", "Ouverture du réglage d'exemption impossible.", error)
+                    if (requestBatteryExemption) {
+                        try {
+                            context.startActivity(
+                                Intent(Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS)
+                                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                            )
+                        } catch (fallbackError: Exception) {
+                            android.util.Log.e("SenshinRounds", "Ouverture des réglages généraux de batterie impossible.", fallbackError)
+                        }
+                    }
                 }
             }
         } else {

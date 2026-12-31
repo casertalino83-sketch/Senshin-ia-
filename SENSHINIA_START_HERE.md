@@ -1,3 +1,13 @@
+## SenshinIA 1.10.30 — demande d'exemption batterie pour les rondes (31 décembre 2026)
+
+- **Version source :** 1.10.30 / `versionCode 98`, branche `android-native` uniquement.
+- **Cas HyperOS / Android :** lorsque `canScheduleExactAlarms()` est faux et que le menu « Alarmes et rappels » n'est pas accessible, SenshinIA peut ouvrir la demande système `REQUEST_IGNORE_BATTERY_OPTIMIZATIONS`. Android indique qu'une application exemptée des restrictions d'économie d'énergie peut aussi être éligible aux alarmes exactes ; l'application revérifie l'accès au retour dans son cycle normal.
+- **Repli :** si la demande directe n'est pas disponible, ouverture des réglages généraux d'optimisation batterie. Les rappels restent programmés en mode inexact tant que le système n'accorde pas l'accès exact.
+- **Préservation :** le son, le canal de ronde, les vibrations, les intervalles, les horaires et les préavis restent inchangés.
+- **Validation :** compilation CI et test sur appareil à confirmer ; l'exemption ne garantit pas à elle seule une ponctualité absolue sur chaque surcouche constructeur.
+
+---
+
 ## SenshinIA 1.10.29 — fiabilisation des rappels de ronde (31 décembre 2026)
 
 - **Version source :** 1.10.29 / `versionCode 97`, branche `android-native` uniquement.
