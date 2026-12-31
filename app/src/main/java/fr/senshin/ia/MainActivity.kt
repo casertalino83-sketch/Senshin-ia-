@@ -1857,11 +1857,9 @@ private fun SenshinScreen(context: Context) {
             SpotifyRemotePlayback.playPlaylist(context, spotifyClientId, explicitPlaylistUri) { success, result ->
                 status = if (success) "Lecture Spotify démarrée." else result
                 chat.add(ChatMessage(false, status))
-                if (success) {
-                    // Bring the actual Spotify player UI forward after the spoken
-                    // confirmation; the Assistant Activity then yields the screen.
-                    speakThenMusic(status) { SenshinDeviceActions.openInstalledApp(context, "spotify") }
-                } else speakMusicReply(status)
+                // Spotify App Remote starts playback without taking the screen.
+                // Keep the app that was already visible (typically Waze) in front.
+                speakMusicReply(status)
             }
             return
         }
@@ -1887,9 +1885,9 @@ private fun SenshinScreen(context: Context) {
             SpotifyPersonalLibrary.searchAndPlay(context, spotifyClientId, personalPlaylistRequest) { result ->
                 status = result
                 chat.add(ChatMessage(false, result))
-                if (result.startsWith("Je lance ta playlist ", ignoreCase = true)) {
-                    speakThenMusic(result) { SenshinDeviceActions.openInstalledApp(context, "spotify") }
-                } else speakMusicReply(result)
+                // Playback is remote; do not bring Spotify over the navigation app.
+                // The normal end-of-turn handoff returns to the previous foreground app.
+                speakMusicReply(result)
             }
             return
         }
