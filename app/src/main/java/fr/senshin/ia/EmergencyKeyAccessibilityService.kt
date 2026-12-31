@@ -200,10 +200,8 @@ class EmergencyKeyAccessibilityService : AccessibilityService() {
         }
         val numberVisible = findNode(root, 0) { node ->
             if (!node.isVisibleToUser) return@findNode false
-            val visibleDigits = listOfNotNull(node.text?.toString(), node.contentDescription?.toString())
-                .joinToString(" ")
-                .filter(Char::isDigit)
-            visibleDigits == expectedNumber.filter(Char::isDigit)
+            listOfNotNull(node.text?.toString(), node.contentDescription?.toString())
+                .any { visibleText -> visibleText.filter(Char::isDigit) == expectedNumber.filter(Char::isDigit) }
         } != null
         if (!numberVisible) {
             scheduleDialerClickRetry(expectedNumber, "numéro exact non visible dans le composeur")
