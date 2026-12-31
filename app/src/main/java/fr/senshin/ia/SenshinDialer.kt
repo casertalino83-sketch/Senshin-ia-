@@ -30,7 +30,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material3.Button
@@ -396,8 +395,10 @@ private fun SenshinInCallScreen(onClose: () -> Unit) {
                 Button(onClick = onClose) { Text("Fermer") }
             }
         } else {
-            val address = call.details.handle?.schemeSpecificPart.orEmpty()
-                .ifBlank { call.details.callerDisplayName ?: "Numéro masqué" }
+            val address = call.details.handle?.schemeSpecificPart
+                ?.takeIf { it.isNotBlank() }
+                ?: call.details.callerDisplayName?.toString()?.takeIf { it.isNotBlank() }
+                ?: "Numéro masqué"
             val ringing = call.state == Call.STATE_RINGING
             val stateLabel = when (call.state) {
                 Call.STATE_RINGING -> "Appel entrant"
