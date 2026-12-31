@@ -618,7 +618,7 @@ internal fun EmergencySettingsCard(context: Context) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Text("MODE URGENCE", color = Color.White, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             Text(
-                "Enregistre les trois contacts qui recevront ta position. En urgence silencieuse, Senshinia tente aussi un SMS au 114 et des SMS aux proches avec la position GPS si elle est disponible. Le téléphone Android ouvre le composeur sur le 17 ; il faut toucher Appeler pour confirmer.",
+                "Enregistre les trois contacts qui recevront ta position. En urgence silencieuse, Senshinia tente aussi un SMS au 114 et des SMS aux proches avec la position GPS si elle est disponible. Après confirmation vocale, Senshinia transmet l'appel au service Télécom Android lorsque Senshinia est l'application Téléphone par défaut.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall
             )
@@ -705,6 +705,45 @@ internal fun EmergencySettingsCard(context: Context) {
 
             OutlinedButton(
                 onClick = {
+                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
+                        status = "Le rôle Téléphone par défaut exige Android 10 ou plus."
+                    } else {
+                        val roleManager = context.getSystemService(android.app.role.RoleManager::class.java)
+                        when {
+                            roleManager == null || !roleManager.isRoleAvailable(android.app.role.RoleManager.ROLE_DIALER) ->
+                                status = "Le rôle Téléphone par défaut n'est pas disponible sur ce téléphone."
+                            roleManager.isRoleHeld(android.app.role.RoleManager.ROLE_DIALER) ->
+                                status = "Senshinia est déjà l'application Téléphone par défaut. Les appels d'urgence peuvent être transmis directement à Android après ton « oui »."
+                            else -> {
+                                try {
+                                    val intent = roleManager.createRequestRoleIntent(android.app.role.RoleManager.ROLE_DIALER)
+                                    context.startActivity(intent)
+                                    status = "Accepte Senshinia comme application Téléphone par défaut dans la fenêtre Android. Les appels entrants et leur interface utiliseront alors Senshinia ; les urgences resteront gérées par le téléphone système."
+                                } catch (error: Exception) {
+                                    status = "Impossible d'ouvrir la demande Android du rôle Téléphone : " + (error.message ?: "erreur inconnue")
+                                }
+                            }
+                        }
+                    }
+                },
+                modifier = Modifier.fillMaxWidth()
+            ) {
+                Text(
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                        context.getSystemService(android.app.role.RoleManager::class.java)
+                            ?.isRoleHeld(android.app.role.RoleManager.ROLE_DIALER) == true
+                    ) "Application Téléphone par défaut : Senshinia"
+                    else "Définir Senshinia comme application Téléphone par défaut"
+                )
+            }
+            Text(
+                "Ce réglage est nécessaire pour que « oui » puisse transmettre directement un appel d'urgence à Android. Il fait aussi de Senshinia l'application Téléphone par défaut pour les appels ordinaires entrants et sortants. Android conserve son application Téléphone système pour traiter les appels d'urgence.",
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                style = MaterialTheme.typography.bodySmall
+            )
+
+            OutlinedButton(
+                onClick = {
                     val fine = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED
                     val coarse = ContextCompat.checkSelfPermission(context, Manifest.permission.ACCESS_COARSE_LOCATION) == PackageManager.PERMISSION_GRANTED
                     if (fine || coarse) {
@@ -746,7 +785,7 @@ internal fun EmergencySettingsCard(context: Context) {
             ) { Text("Tester un appel vers le contact personnel") }
 
             Text(
-                "Important : Senshinia ne diffuse aucun message vocal automatique pendant l'appel et ne force pas le haut-parleur. Les appels ordinaires passent par l'application Téléphone Android. Pour le 17, Senshinia ouvre le composeur natif prérempli : tu dois toucher Appeler. Pendant un véritable appel d'urgence, Android peut transmettre automatiquement la localisation via ELS/AML si l'appareil, le réseau et le numéro sont compatibles. Les SMS Senshinia aux proches et au 114 sont un canal distinct ; leur réception n'est pas garantie.",
+                "Important : Senshinia ne diffuse aucun message vocal automatique pendant l'appel et ne force pas le haut-parleur. Les appels ordinaires passent par l'application Téléphone Android. Pour les urgences, Senshinia utilise TelecomManager.placeCall lorsque le rôle Téléphone par défaut est accordé ; Android et son application Téléphone préinstallée restent responsables de la communication. Pendant un véritable appel d'urgence, Android peut transmettre automatiquement la localisation via ELS/AML si l'appareil, le réseau et le numéro sont compatibles. Les SMS Senshinia aux proches et au 114 sont un canal distinct ; leur réception n'est pas garantie.",
                 color = Color(0xFFFFC46B),
                 style = MaterialTheme.typography.bodySmall
             )
