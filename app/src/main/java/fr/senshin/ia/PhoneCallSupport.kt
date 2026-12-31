@@ -16,29 +16,42 @@ import android.util.Log
  * Android requires a preloaded/default dialer for direct emergency placement.
  * The system dialer may require the user to confirm the emergency call.
  */
-internal fun placePhoneCall(context: Context, number: String) {
+internal fun isSenshinDefaultDialer(context: Context): Boolean {
+    return try {
+        context.getSystemService(TelecomManager::class.java)?.defaultDialerPackage == context.packageName
+    } catch (error: Exception) {
+        Log.e("SenshinPhone", "Impossible de vérifier le rôle Téléphone par défaut.", error)
+        false
+    }
+}
+
+/**
+ * Starts a call through Android Telecom.
+ * Emergency numbers are sent directly only while Senshinia holds ROLE_DIALER.
+ * Android then routes the emergency call through the preloaded system Phone app.
+ */
+internal fun placePhoneCall(context: Context, number: String): Boolean {
     val clean = number.filterIndexed { index, char ->
         char.isDigit() || (char == '+' && index == 0)
     }
-    if (clean.isBlank()) return
+    if (clean.isBlank()) return false
 
     val emergencyNumbers = setOf("15", "17", "18", "112", "114", "115", "119", "191", "196")
-    if (clean in emergencyNumbers) {
-        openDialer(context, clean)
-        return
+    if (clean in emergencyNumbers && !isSenshinDefaultDialer(context)) {
+        Log.w("SenshinPhone", "Appel d'urgence direct refusé : Senshinia n'est pas l'application Téléphone par défaut.")
+        return false
     }
 
-    try {
+    return try {
         val telecomManager = context.getSystemService(TelecomManager::class.java)
             ?: throw IllegalStateException("TelecomManager indisponible")
-        // No custom InCallService and no audio-route extras:
-        // Android's selected Phone app manages the call normally.
         telecomManager.placeCall(Uri.fromParts("tel", clean, null), Bundle())
+        true
     } catch (error: SecurityException) {
-        Log.e("SenshinPhone", "Android a refusé le lancement de l'appel.", error)
-        openDialer(context, clean)
+        Log.e("SenshinPhone", "Android a refusé la demande d'appel.", error)
+        false
     } catch (error: Exception) {
-        Log.e("SenshinPhone", "Impossible de lancer l'appel via Android Telecom.", error)
-        openDialer(context, clean)
+        Log.e("SenshinPhone", "Impossible de transmettre l'appel à Android Telecom.", error)
+        false
     }
 }
