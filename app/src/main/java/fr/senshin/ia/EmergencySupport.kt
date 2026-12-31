@@ -230,6 +230,10 @@ internal object EmergencySupport {
             notify(context, "Contact de test manquant", "Enregistre un numéro personnel valide, différent de tous les numéros de secours.")
             return false
         }
+        if (!isEmergencyKeyServiceEnabled(context)) {
+            notify(context, "Accessibilité nécessaire", "Active d'abord le service « Senshinia — bouton d'urgence » dans Accessibilité. Le test doit vérifier le clic automatique.")
+            return false
+        }
         return startAccessibilityDialerCall(context, number, config.testName.ifBlank { "contact de test" }, emergency = false)
     }
 
@@ -773,41 +777,8 @@ internal fun EmergencySettingsCard(context: Context) {
                 )
             }
 
-            OutlinedButton(
-                onClick = {
-                    if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-                        status = "Le rôle Téléphone par défaut exige Android 10 ou plus."
-                    } else {
-                        val roleManager = context.getSystemService(android.app.role.RoleManager::class.java)
-                        when {
-                            roleManager == null || !roleManager.isRoleAvailable(android.app.role.RoleManager.ROLE_DIALER) ->
-                                status = "Le rôle Téléphone par défaut n'est pas disponible sur ce téléphone."
-                            roleManager.isRoleHeld(android.app.role.RoleManager.ROLE_DIALER) ->
-                                status = "Senshinia est déjà l'application Téléphone par défaut. Les appels d'urgence peuvent être transmis directement à Android après ton « oui »."
-                            else -> {
-                                try {
-                                    val intent = roleManager.createRequestRoleIntent(android.app.role.RoleManager.ROLE_DIALER)
-                                    context.startActivity(intent)
-                                    status = "Accepte Senshinia comme application Téléphone par défaut dans la fenêtre Android. Les appels entrants et leur interface utiliseront alors Senshinia ; les urgences resteront gérées par le téléphone système."
-                                } catch (error: Exception) {
-                                    status = "Impossible d'ouvrir la demande Android du rôle Téléphone : " + (error.message ?: "erreur inconnue")
-                                }
-                            }
-                        }
-                    }
-                },
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Text(
-                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
-                        context.getSystemService(android.app.role.RoleManager::class.java)
-                            ?.isRoleHeld(android.app.role.RoleManager.ROLE_DIALER) == true
-                    ) "Application Téléphone par défaut : Senshinia"
-                    else "Définir Senshinia comme application Téléphone par défaut"
-                )
-            }
             Text(
-                "Ce réglage est nécessaire pour que « oui » puisse transmettre directement un appel d'urgence à Android. Il fait aussi de Senshinia l'application Téléphone par défaut pour les appels ordinaires entrants et sortants. Android conserve son application Téléphone système pour traiter les appels d'urgence.",
+                "Senshinia ne demande pas le rôle Téléphone et ne remplace pas ton application Téléphone. Après ta confirmation vocale, elle ouvre le composeur habituel et tente un clic d'accessibilité uniquement si le numéro exact et le bouton Appeler sont visibles.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall
             )
@@ -855,7 +826,7 @@ internal fun EmergencySettingsCard(context: Context) {
             ) { Text("Tester un appel vers le contact personnel") }
 
             Text(
-                "Important : Senshinia ne diffuse aucun message vocal automatique pendant l'appel et ne force pas le haut-parleur. Les appels ordinaires passent par l'application Téléphone Android. Pour les urgences, Senshinia utilise TelecomManager.placeCall lorsque le rôle Téléphone par défaut est accordé ; Android et son application Téléphone préinstallée restent responsables de la communication. Pendant un véritable appel d'urgence, Android peut transmettre automatiquement la localisation via ELS/AML si l'appareil, le réseau et le numéro sont compatibles. Les SMS Senshinia aux proches et au 114 sont un canal distinct ; leur réception n'est pas garantie.",
+                "Important : Senshinia ne remplace pas ton application Téléphone. Le test ci-dessous ouvre le composeur habituel et tente le clic Appeler après vérification du numéro exact. Un clic envoyé ne prouve pas que l'appel est connecté ; l'accessibilité peut échouer selon HyperOS ou l'écran affiché. Les appels d'urgence ne doivent pas dépendre de cette automatisation tant qu'elle n'a pas été testée sur ton téléphone.",
                 color = Color(0xFFFFC46B),
                 style = MaterialTheme.typography.bodySmall
             )
@@ -955,12 +926,12 @@ internal fun EmergencySettingsCard(context: Context) {
         AlertDialog(
             onDismissRequest = { confirmTestCall = false },
             title = { Text("Appel de test") },
-            text = { Text("Senshinia lance un appel normal vers le numéro personnel de test via l'application Téléphone Android. Aucun message vocal automatique ne sera diffusé. Aucun appel au 17 et aucun SMS d'urgence ne seront envoyés.") },
+            text = { Text("Test réel vers le numéro personnel enregistré : Senshin ouvre ton application Téléphone habituelle et tente d'appuyer automatiquement sur Appeler après avoir vérifié que le numéro exact est affiché. Le téléphone peut réellement appeler ce contact. Aucun numéro d'urgence ni SMS d'urgence ne sera utilisé. Tu peux annuler depuis l'application Téléphone si nécessaire.") },
             confirmButton = {
                 TextButton(onClick = {
                     confirmTestCall = false
-                    status = if (EmergencySupport.testCall(context)) "Appel de test remis à Android. Vérifie que le téléphone natif affiche bien l'appel."
-                    else "Appel de test impossible."
+                    status = if (EmergencySupport.testCall(context)) "Test lancé dans le téléphone natif. Vérifie si l'appel part réellement et consulte l'historique des signaux."
+                    else "Test non lancé : vérifie le numéro personnel et active le service d'accessibilité Senshinia."
                 }) { Text("Lancer le test") }
             },
             dismissButton = { TextButton(onClick = { confirmTestCall = false }) { Text("Annuler") } }
