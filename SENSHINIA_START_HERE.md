@@ -1,3 +1,14 @@
+## SenshinIA 1.10.29 — fiabilisation des rappels de ronde (31 décembre 2026)
+
+- **Version source :** 1.10.29 / `versionCode 97`, branche `android-native` uniquement.
+- **Rappels en retard :** à la reprise de l'application ou après le redémarrage du téléphone, une ronde dont l'heure de déclenchement est passée pendant la veille est récupérée par une seule notification de retard, puis le planning reprend à la prochaine ronde future. Aucun envoi en rafale des anciennes rondes.
+- **Continuité :** l'échec éventuel de l'affichage d'une notification ne bloque plus la programmation de la ronde suivante ; les échecs de programmation et d'envoi sont consignés dans Logcat.
+- **Alarme exacte :** si Android donne l'accès, SenshinIA utilise `setExactAndAllowWhileIdle`. Sinon l'application conserve le mécanisme de repli `setAndAllowWhileIdle`, avec diagnostic explicite. Android peut toujours différer ce mode inexact en veille profonde ; ce correctif ne prétend pas contourner une autorisation spéciale absente.
+- **Préservation :** le canal `senshin_rounds_v3`, le son, les vibrations, l'intervalle de ronde, les horaires de service et les préavis ne sont pas modifiés.
+- **Validation :** compilation CI et essai réel sur téléphone à confirmer après génération de l'APK ; aucun délai exact en HyperOS n'est revendiqué sans essai sur appareil.
+
+---
+
 ## SenshinIA 1.10.28 — fiabilisation du réveil micro et retour GPS (31 décembre 2026)
 
 - **Version source :** 1.10.28 / `versionCode 96`, branche `android-native` uniquement.

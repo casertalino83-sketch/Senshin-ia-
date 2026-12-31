@@ -4734,7 +4734,7 @@ private fun scheduleNextRound(context: Context) {
     )
 }
 
-private fun scheduleAt(context: Context, triggerAt: Long) {
+private fun scheduleAt(context: Context, triggerAt: Long): Boolean {
     val manager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
     val pending = PendingIntent.getBroadcast(
         context,
@@ -4742,10 +4742,32 @@ private fun scheduleAt(context: Context, triggerAt: Long) {
         Intent(context, RoundAlarmReceiver::class.java),
         PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
     )
-    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !manager.canScheduleExactAlarms()) {
-        manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
-    } else {
-        manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, triggerAt, pending)
+    val safeTriggerAt = triggerAt.coerceAtLeast(System.currentTimeMillis() + 1000L)
+    return try {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S && !manager.canScheduleExactAlarms()) {
+            // No special exact-alarm access: retain a wake-up alarm, but Android may defer it in idle mode.
+            android.util.Log.w(
+                "SenshinRoundAlarm",
+                "Exact-alarm access unavailable; using setAndAllowWhileIdle fallback."
+            )
+            manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, safeTriggerAt, pending)
+        } else {
+            try {
+                manager.setExactAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, safeTriggerAt, pending)
+            } catch (securityError: SecurityException) {
+                // Permission may have been revoked between the capability check and the scheduling call.
+                android.util.Log.w(
+                    "SenshinRoundAlarm",
+                    "Exact-alarm access changed during scheduling; using inexact fallback.",
+                    securityError
+                )
+                manager.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, safeTriggerAt, pending)
+            }
+        }
+        true
+    } catch (error: Exception) {
+        android.util.Log.e("SenshinRoundAlarm", "Impossible de programmer la prochaine ronde.", error)
+        false
     }
 }
 
@@ -4762,23 +4784,52 @@ private fun restoreRoundAlarm(context: Context) {
     val startMinute = prefs.getInt(KEY_ROUND_START_MINUTE, 0)
     val endMinute = prefs.getInt(KEY_ROUND_END_MINUTE, 1439)
     val now = System.currentTimeMillis()
-    var target = prefs.getLong(KEY_NEXT_TARGET, 0L)
+    val target = prefs.getLong(KEY_NEXT_TARGET, 0L)
 
     if (target <= 0L) {
         finishWindowedRoundSchedule(context, prefs)
         return
     }
-    if (target <= now) {
-        target = nextRoundTargetAfter(target, interval, startMinute, endMinute) ?: run {
+
+    val triggerAt = roundReminderTriggerAt(target, advance, startMinute, endMinute)
+    if (triggerAt <= now) {
+        val shiftEnd = roundShiftEndForTarget(target, startMinute, endMinute)
+        val catchUpDeadline = shiftEnd + TimeUnit.MINUTES.toMillis(30L)
+
+        // Recover only within the active shift (plus a short grace period); never replay a backlog.
+        if (now > catchUpDeadline) {
             finishWindowedRoundSchedule(context, prefs)
             return
         }
-        prefs.edit().putLong(KEY_NEXT_TARGET, target).apply()
+
+        var missedTarget = target
+        var nextTarget = nextRoundTargetAfter(missedTarget, interval, startMinute, endMinute)
+        while (
+            nextTarget != null &&
+            roundReminderTriggerAt(nextTarget, advance, startMinute, endMinute) <= now
+        ) {
+            missedTarget = nextTarget
+            nextTarget = nextRoundTargetAfter(missedTarget, interval, startMinute, endMinute)
+        }
+
+        if (nextTarget == null) {
+            finishWindowedRoundSchedule(context, prefs)
+        } else {
+            prefs.edit().putLong(KEY_NEXT_TARGET, nextTarget).apply()
+            scheduleAt(
+                context,
+                roundReminderTriggerAt(nextTarget, advance, startMinute, endMinute)
+                    .coerceAtLeast(now + 1000L)
+            )
+        }
+
+        // Persist the next target (or deactivate the completed shift) before notifying,
+        // so an activity resume cannot send the same catch-up alert twice.
+        postRoundReminder(context, missedTarget, delayed = true)
+        return
     }
-    scheduleAt(
-        context,
-        roundReminderTriggerAt(target, advance, startMinute, endMinute).coerceAtLeast(now + 1000L)
-    )
+
+    scheduleAt(context, triggerAt)
 }
 
 private fun cancelAlarm(context: Context) {
@@ -4808,26 +4859,44 @@ private fun createNotificationChannel(context: Context) {
     }
 }
 
-class RoundAlarmReceiver : BroadcastReceiver() {
-    override fun onReceive(context: Context, intent: Intent) {
+private fun postRoundReminder(context: Context, target: Long, delayed: Boolean) {
+    try {
         createNotificationChannel(context)
         val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
         val advance = prefs.getInt(KEY_ADVANCE, 0)
-        val target = prefs.getLong(KEY_NEXT_TARGET, 0L)
         val isWindowed = prefs.getBoolean(KEY_ROUND_WINDOW_ENABLED, false)
         val startMinute = prefs.getInt(KEY_ROUND_START_MINUTE, 0)
         val endMinute = prefs.getInt(KEY_ROUND_END_MINUTE, 1439)
         val isFinalRound = isWindowed && target > 0L &&
             target >= roundShiftEndForTarget(target, startMinute, endMinute)
         val effectiveAdvance = advance.coerceIn(0, 60)
-        val timeText = if (target > 0L) SimpleDateFormat("HH:mm", Locale.FRANCE).format(Date(target)) else ""
-        val message = when {
-            isFinalRound && effectiveAdvance > 0 -> "Ta dernière ronde commence à $timeText. Départ dans $effectiveAdvance minute(s). Fin de service ensuite."
-            isFinalRound -> "C'est l'heure de ta dernière ronde. Fin de service."
-            effectiveAdvance <= 0 -> "C'est l'heure de ta ronde."
-            timeText.isNotBlank() -> "Ta ronde commence à $timeText. Départ dans $effectiveAdvance minute(s)."
-            else -> "Ta ronde commence dans $effectiveAdvance minute(s)."
+        val timeText = if (target > 0L) {
+            SimpleDateFormat("HH:mm", Locale.FRANCE).format(Date(target))
+        } else {
+            ""
         }
+
+        val message = if (delayed) {
+            if (timeText.isNotBlank()) {
+                "Rappel de ronde retardé. Horaire prévu : $timeText."
+            } else {
+                "Rappel de ronde retardé."
+            }
+        } else {
+            when {
+                isFinalRound && effectiveAdvance > 0 ->
+                    "Ta dernière ronde commence à $timeText. Départ dans $effectiveAdvance minute(s). Fin de service ensuite."
+                isFinalRound ->
+                    "C'est l'heure de ta dernière ronde. Fin de service."
+                effectiveAdvance <= 0 ->
+                    "C'est l'heure de ta ronde."
+                timeText.isNotBlank() ->
+                    "Ta ronde commence à $timeText. Départ dans $effectiveAdvance minute(s)."
+                else ->
+                    "Ta ronde commence dans $effectiveAdvance minute(s)."
+            }
+        }
+
         val notification = NotificationCompat.Builder(context, CHANNEL_ID)
             .setSmallIcon(android.R.drawable.ic_lock_idle_alarm)
             .setContentTitle("Senshinia — rappel de ronde")
@@ -4838,10 +4907,49 @@ class RoundAlarmReceiver : BroadcastReceiver() {
             .setVibrate(longArrayOf(0, 170, 120, 170, 120, 170, 120, 170))
             .setAutoCancel(true)
             .build()
-        if (Build.VERSION.SDK_INT < 33 || ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) == PackageManager.PERMISSION_GRANTED) {
+
+        if (
+            Build.VERSION.SDK_INT < 33 ||
+            ContextCompat.checkSelfPermission(context, Manifest.permission.POST_NOTIFICATIONS) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
             context.getSystemService(NotificationManager::class.java).notify(1001, notification)
+        } else {
+            android.util.Log.w(
+                "SenshinRoundAlarm",
+                "Notification non envoyée : POST_NOTIFICATIONS n'est pas accordée."
+            )
         }
-        scheduleNextRound(context)
+    } catch (error: Exception) {
+        android.util.Log.e("SenshinRoundAlarm", "Échec de l'envoi du rappel de ronde.", error)
+    }
+}
+
+class RoundAlarmReceiver : BroadcastReceiver() {
+    override fun onReceive(context: Context, intent: Intent) {
+        val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+        val advance = prefs.getInt(KEY_ADVANCE, 0)
+        val target = prefs.getLong(KEY_NEXT_TARGET, 0L)
+        val startMinute = prefs.getInt(KEY_ROUND_START_MINUTE, 0)
+        val endMinute = prefs.getInt(KEY_ROUND_END_MINUTE, 1439)
+        val scheduledFor = if (target > 0L) {
+            roundReminderTriggerAt(target, advance, startMinute, endMinute)
+        } else {
+            0L
+        }
+        val delayed = scheduledFor > 0L &&
+            System.currentTimeMillis() - scheduledFor >= TimeUnit.MINUTES.toMillis(1L)
+
+        try {
+            postRoundReminder(context, target, delayed)
+        } finally {
+            // A notification failure must never prevent the next round from being scheduled.
+            try {
+                scheduleNextRound(context)
+            } catch (error: Exception) {
+                android.util.Log.e("SenshinRoundAlarm", "Échec de la programmation de la ronde suivante.", error)
+            }
+        }
     }
 }
 
