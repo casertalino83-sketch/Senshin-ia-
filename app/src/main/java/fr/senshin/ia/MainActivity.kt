@@ -1857,7 +1857,11 @@ private fun SenshinScreen(context: Context) {
             SpotifyRemotePlayback.playPlaylist(context, spotifyClientId, explicitPlaylistUri) { success, result ->
                 status = if (success) "Lecture Spotify démarrée." else result
                 chat.add(ChatMessage(false, status))
-                speakMusicReply(status)
+                if (success) {
+                    // Bring the actual Spotify player UI forward after the spoken
+                    // confirmation; the Assistant Activity then yields the screen.
+                    speakThenMusic(status) { SenshinDeviceActions.openInstalledApp(context, "spotify") }
+                } else speakMusicReply(status)
             }
             return
         }
@@ -1883,7 +1887,9 @@ private fun SenshinScreen(context: Context) {
             SpotifyPersonalLibrary.searchAndPlay(context, spotifyClientId, personalPlaylistRequest) { result ->
                 status = result
                 chat.add(ChatMessage(false, result))
-                speakMusicReply(result)
+                if (result.startsWith("Lecture Spotify démarrée", ignoreCase = true)) {
+                    speakThenMusic(result) { SenshinDeviceActions.openInstalledApp(context, "spotify") }
+                } else speakMusicReply(result)
             }
             return
         }
@@ -2444,6 +2450,9 @@ private fun SenshinScreen(context: Context) {
         }
     }
     var isListening by remember { mutableStateOf(false) }
+    // Set only when Android launched SenshinIA over another foreground app.
+    // Keep it through multi-step replies and consume it after the final TTS utterance.
+    var returnToPreviousAppAfterVoiceTurn by remember { mutableStateOf(false) }
     var retrySpeechCapture by remember { mutableStateOf<(() -> Unit)?>(null) }
     var wakeMicStartRetries by remember { mutableIntStateOf(0) }
     // SpeechRecognizer handles one utterance per startListening call. Limit
@@ -3008,6 +3017,14 @@ private fun SenshinScreen(context: Context) {
                     // SpeechRecognizer stays stopped until the user calls Senshin again.
                     WakeWordService.resume(context)
                 }
+                if (returnToPreviousAppAfterVoiceTurn && !assistantSpeaking && activeUtteranceId.isBlank()) {
+                    returnToPreviousAppAfterVoiceTurn = false
+                    (context as? MainActivity)?.let { activity ->
+                        activity.window.decorView.postDelayed({
+                            if (!activity.isFinishing && !activity.isDestroyed) activity.finish()
+                        }, 180L)
+                    }
+                }
             }
         }
     }
@@ -3046,7 +3063,9 @@ private fun SenshinScreen(context: Context) {
             selectedTab = SenshinTab.HOME
             val activity = context as? MainActivity
             val forceStart = activity?.consumeForceVoiceStartRequest() == true
-            if (forceStart) activity?.consumePendingWakeCommandShouldReturn()
+            if (forceStart) {
+                returnToPreviousAppAfterVoiceTurn = activity?.consumePendingWakeCommandShouldReturn() == true
+            }
             // Consume and deliberately discard any transcript saved by an older build.
             // Vosk is now only the wake detector; no Vosk text can be submitted as a command.
             activity?.consumePendingWakeCommand()
@@ -4010,11 +4029,12 @@ private fun speechIntent() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).ap
     putExtra(RecognizerIntent.EXTRA_LANGUAGE_PREFERENCE, "fr-FR")
     putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
     putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
-    putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 5)
-    // Allow normal French phrasing and short pauses without prematurely finalizing
-    // a sentence and visibly dropping/reopening the microphone.
-    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 10_000L)
-    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 8_000L)
+    putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 7)
+    // Give the driver enough time to finish a natural sentence, including a pause
+    // before a place name or playlist. Engines may clamp these optional values.
+    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 1_000L)
+    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 15_000L)
+    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 12_000L)
     putExtra(RecognizerIntent.EXTRA_PROMPT, "Parle naturellement à Senshin")
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         putStringArrayListExtra(
@@ -4023,7 +4043,12 @@ private fun speechIntent() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).ap
                 "Senshin", "Senshinia", "Google Agenda", "rendez-vous", "rappelle-moi",
                 "rappel", "cinq minutes avant", "dix minutes avant", "quinze minutes avant",
                 "une heure avant", "demain", "après-demain", "dictaphone", "enregistre",
-                "Waze", "navigue vers", "itinéraire", "Spotify", "playlist"
+                "Waze", "ouvre Waze", "Google Maps", "ouvre Google Maps", "GPS",
+                "navigue vers", "itinéraire", "conduis-moi", "emmène-moi",
+                "Spotify", "playlist", "lance ma playlist", "joue ma playlist",
+                "monte le son", "baisse le son", "volume", "morceau suivant",
+                "appelle", "appelle Anna", "main courante", "ronde", "sécurité",
+                "Carnoules", "La Garde", "Cuers", "Brignoles", "Puget-Ville"
             )
         )
         putExtra(RecognizerIntent.EXTRA_ENABLE_BIASING_DEVICE_CONTEXT, true)
