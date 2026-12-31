@@ -1,3 +1,16 @@
+## SenshinIA 1.10.33 — appel d'urgence direct après confirmation vocale (31 décembre 2026)
+
+- **Version source :** 1.10.33 / `versionCode 101`, branche `android-native`.
+- **Confirmation conservée :** pour les urgences (15, 17, 18, 112 et autres numéros reconnus), Senshin demande toujours « oui » ou « non ». « Non » annule ; « oui » valide l'appel.
+- **Appel direct par Android Telecom :** après « oui », Senshin utilise `TelecomManager.placeCall(Uri, Bundle)` pour transmettre l'appel au service téléphonique Android, sans pré-remplir un composeur. Ce chemin est autorisé pour les numéros d'urgence lorsque Senshinia détient le rôle Android `ROLE_DIALER` (application Téléphone par défaut).
+- **Rôle Téléphone :** ajout d'une demande de rôle Android dans les paramètres d'urgence. Lors d'un premier appel confirmé sans ce rôle, Senshin demande l'autorisation système de devenir l'application Téléphone par défaut. Une fois accepté, l'appel est transmis directement.
+- **Interface téléphonique :** ajout d'un pavé numérique `ACTION_DIAL` et d'un `InCallService` avec interface d'appels entrants et en cours, requis pour déclarer le rôle Téléphone. Les appels d'urgence continuent d'être pris en charge par l'application Téléphone préinstallée d'Android.
+- **Repli de sécurité :** si le rôle est refusé, si l'autorisation d'appel manque ou si Android refuse la requête Télécom, Senshin ouvre le téléphone système et signale clairement que l'appel direct n'a pas été accepté.
+- **Limite de validation :** la compilation CI ne garantit ni l'acceptation du rôle par HyperOS, ni la prise en charge par l'opérateur, ni l'établissement effectif d'un appel. Le parcours doit être testé sur le POCO X7 Pro avant de s'y fier. Aucun appel de secours réel n'a été simulé.
+- **Préservation :** le dialogue oui/non, les commandes d'urgence existantes, l'écoute Vosk, les permissions et les sons/rappels de ronde sont conservés.
+
+---
+
 ## SenshinIA 1.10.32 — reprise micro renforcée et appel d'urgence sans confirmation vocale (31 décembre 2026)
 
 - **Version source :** 1.10.32 / `versionCode 100`, branche `android-native`.
