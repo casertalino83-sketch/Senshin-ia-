@@ -912,21 +912,16 @@ private fun SenshinScreen(context: Context) {
             return
         }
         val emergency = digits in setOf("15", "17", "18", "112", "114", "115", "119", "191", "196")
-        if (emergency) {
-            // A clear, explicit request for emergency services must not require
-            // another spoken "yes": that extra turn is unsafe when the user's
-            // hands are occupied. Android's native emergency dialer still owns
-            // the final call action and may require its on-screen confirmation.
-            pendingCall = null
-            voiceSessionActive = false
-            confirmedCall = PendingCall(number, label, emergency = true)
-            status = "Ouverture immédiate du composeur Android sur $label. Android peut encore demander de toucher Appeler."
-            chat.add(ChatMessage(false, status))
-            android.util.Log.w("SenshinEmergencyVoice", "Demande vocale explicite : ouverture immédiate du composeur système pour $label.")
-            return
+        // Keep the explicit spoken confirmation for every emergency call.
+        // The confirmation is the user's final intent; after "oui", the call
+        // path can use TelecomManager.placeCall only when Senshinia legitimately
+        // owns ROLE_DIALER. A normal assistant app must otherwise use ACTION_DIAL.
+        pendingCall = PendingCall(number, label, emergency)
+        status = if (emergency) {
+            "Tu demandes un appel vers $label. Dis « oui » pour confirmer ou « non » pour annuler. Après confirmation, Android ouvrira le téléphone pour cet appel."
+        } else {
+            "Je vais appeler $label. Dis simplement « oui » pour lancer l'appel, ou « non » pour annuler."
         }
-        pendingCall = PendingCall(number, label, emergency = false)
-        status = "Je vais appeler $label. Dis simplement « oui » pour lancer l'appel, ou « non » pour annuler."
         chat.add(ChatMessage(false, status))
         speak(status)
     }
