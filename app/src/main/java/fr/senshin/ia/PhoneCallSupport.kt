@@ -38,8 +38,13 @@ internal fun placePhoneCall(context: Context, number: String): Boolean {
 
     val emergencyNumbers = setOf("15", "17", "18", "112", "114", "115", "119", "191", "196")
     if (clean in emergencyNumbers && !isSenshinDefaultDialer(context)) {
-        Log.w("SenshinPhone", "Appel d'urgence direct refusé : Senshinia n'est pas l'application Téléphone par défaut.")
-        return false
+        Log.i("SenshinPhone", "Le téléphone par défaut reste inchangé ; tentative bornée via son interface et l'accessibilité.")
+        return EmergencySupport.startAccessibilityDialerCall(
+            context,
+            clean,
+            "urgence $clean",
+            emergency = true
+        )
     }
 
     return try {
