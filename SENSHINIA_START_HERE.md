@@ -1,3 +1,14 @@
+## SenshinIA 1.10.31 — focus audio pendant la voix (31 décembre 2026)
+
+- **Version source :** 1.10.31 / `versionCode 99`, branche `android-native`.
+- **Voix de Senshin :** la synthèse vocale utilise des attributs audio de parole et demande le focus audio Android en mode transitoire avant de parler. Les lecteurs multimédias compatibles avec le focus Android doivent mettre la musique en pause pendant la réponse.
+- **Fin de parole :** le focus est libéré à la fin, en cas d'interruption ou lors de la fermeture de l'activité.
+- **Commandes musique :** les réponses vocales explicitement marquées `keepExternalMusicPlaying = true` continuent de ne pas demander le focus afin de ne pas couper la musique qui vient d'être lancée.
+- **Limite :** une application musicale qui ignore le focus audio Android peut continuer à jouer ; SenshinIA ne force pas l'arrêt d'une autre application.
+- **Préservation :** les rappels de ronde, leur son et leur vibration ne sont pas modifiés dans cette version.
+
+---
+
 ## SenshinIA 1.10.30 — demande d'exemption batterie pour les rondes (31 décembre 2026)
 
 - **Version source :** 1.10.30 / `versionCode 98`, branche `android-native` uniquement.

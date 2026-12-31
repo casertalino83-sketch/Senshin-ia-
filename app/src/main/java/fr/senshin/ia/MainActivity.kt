@@ -549,8 +549,65 @@ private fun SenshinScreen(context: Context) {
     val tts = remember {
         TextToSpeech(context) { state -> ttsLanguageReady = state == TextToSpeech.SUCCESS }
     }
+    val assistantAudioManager = remember {
+        context.getSystemService(Context.AUDIO_SERVICE) as android.media.AudioManager
+    }
+    val assistantSpeechAudioAttributes = remember {
+        android.media.AudioAttributes.Builder()
+            .setUsage(android.media.AudioAttributes.USAGE_ASSISTANCE_NAVIGATION_GUIDANCE)
+            .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SPEECH)
+            .build()
+    }
+    var assistantAudioFocusRequest by remember {
+        mutableStateOf<android.media.AudioFocusRequest?>(null)
+    }
+    fun releaseAssistantAudioFocus() {
+        val request = assistantAudioFocusRequest ?: return
+        try {
+            assistantAudioManager.abandonAudioFocusRequest(request)
+        } catch (error: Exception) {
+            android.util.Log.w("SenshinAudioFocus", "Impossible de libérer le focus audio.", error)
+        } finally {
+            assistantAudioFocusRequest = null
+        }
+    }
+    fun requestAssistantAudioFocus() {
+        releaseAssistantAudioFocus()
+        val request = android.media.AudioFocusRequest.Builder(
+            android.media.AudioManager.AUDIOFOCUS_GAIN_TRANSIENT
+        )
+            .setAudioAttributes(assistantSpeechAudioAttributes)
+            .setAcceptsDelayedFocusGain(false)
+            .setOnAudioFocusChangeListener { focusChange ->
+                if (
+                    focusChange == android.media.AudioManager.AUDIOFOCUS_LOSS ||
+                    focusChange == android.media.AudioManager.AUDIOFOCUS_LOSS_TRANSIENT
+                ) {
+                    android.util.Log.d("SenshinAudioFocus", "Focus vocal interrompu par une autre application.")
+                }
+            }
+            .build()
+        try {
+            val result = assistantAudioManager.requestAudioFocus(request)
+            if (result == android.media.AudioManager.AUDIOFOCUS_REQUEST_GRANTED) {
+                assistantAudioFocusRequest = request
+            } else {
+                android.util.Log.w(
+                    "SenshinAudioFocus",
+                    "Le focus audio vocal n'a pas été accordé (résultat=$result)."
+                )
+            }
+        } catch (error: Exception) {
+            android.util.Log.e("SenshinAudioFocus", "Demande de focus audio impossible.", error)
+        }
+    }
     DisposableEffect(tts) {
-        onDispose { tts.stop(); tts.shutdown(); ttsLanguageReady = false }
+        onDispose {
+            tts.stop()
+            releaseAssistantAudioFocus()
+            tts.shutdown()
+            ttsLanguageReady = false
+        }
     }
     DisposableEffect(localAi) {
         onDispose { localAi.close() }
@@ -561,6 +618,7 @@ private fun SenshinScreen(context: Context) {
         userRequestedSpeechStop = false
         assistantSpeaking = false
         activeUtteranceId = ""
+        releaseAssistantAudioFocus()
         if (interrupted) {
             // A stopped utterance must never execute a deferred action (for example,
             // a pending call). This does not send any media pause command.
@@ -580,6 +638,7 @@ private fun SenshinScreen(context: Context) {
     }
 
     LaunchedEffect(tts) {
+        tts.setAudioAttributes(assistantSpeechAudioAttributes)
         tts.language = Locale.FRANCE
         tts.setOnUtteranceProgressListener(object : android.speech.tts.UtteranceProgressListener() {
             override fun onStart(utteranceId: String?) {
@@ -608,6 +667,10 @@ private fun SenshinScreen(context: Context) {
         })
     }
     fun speak(message: String, keepExternalMusicPlaying: Boolean = false) {
+        releaseAssistantAudioFocus()
+        if (!keepExternalMusicPlaying) {
+            requestAssistantAudioFocus()
+        }
         if (preparingVoiceCommandReply) {
             pendingConversationalVoiceFollowUp = message.trimEnd().endsWith("?")
             preparingVoiceCommandReply = false
