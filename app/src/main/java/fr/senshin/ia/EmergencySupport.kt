@@ -88,11 +88,20 @@ internal object EmergencySupport {
         val label: String
     )
 
+    private data class ArmedDialerCall(
+        val number: String,
+        val label: String,
+        val emergency: Boolean,
+        val expiresAt: Long
+    )
+
     // Deliberately process-memory only: it is never persisted and cannot survive
     // app process death, restart, or package update.
     @Volatile private var armedPhysicalTest: ArmedPhysicalTest? = null
     @Volatile private var lastPhysicalTestHandledAt = 0L
+    @Volatile private var armedDialerCall: ArmedDialerCall? = null
     private const val TEST_DUPLICATE_EVENT_GUARD_MS = 2_500L
+    private const val DIALER_CALL_WINDOW_MS = 12_000L
 
     fun loadConfig(context: Context): EmergencyContactsConfig {
         val encrypted = context.getSharedPreferences(SECURE_PREFS, Context.MODE_PRIVATE).getString(CONFIG_KEY, null)
@@ -215,12 +224,72 @@ internal object EmergencySupport {
     }
 
     fun testCall(context: Context): Boolean {
-        val number = cleanNumber(loadConfig(context).testPhone)
-        if (number.isBlank() || number in emergencyNumbers) {
-            notify(context, "Contact de test manquant", "Enregistre un numéro de test personnel, différent des numéros de secours.")
+        val config = loadConfig(context)
+        val number = cleanNumber(config.testPhone)
+        if (number.filter(Char::isDigit).length < 6 || number in emergencyNumbers) {
+            notify(context, "Contact de test manquant", "Enregistre un numéro personnel valide, différent de tous les numéros de secours.")
             return false
         }
-        return placeCall(context, number)
+        return startAccessibilityDialerCall(context, number, config.testName.ifBlank { "contact de test" }, emergency = false)
+    }
+
+    /**
+     * Opens the user's existing default Phone app and arms a single, short-lived
+     * accessibility click. The click is allowed only after the visible dialer
+     * exposes the exact requested number and a recognizable Call button.
+     * Returning true means the dialer was opened, not that the call connected.
+     */
+    fun startAccessibilityDialerCall(
+        context: Context,
+        number: String,
+        label: String,
+        emergency: Boolean
+    ): Boolean {
+        val safeNumber = cleanNumber(number)
+        val valid = if (emergency) safeNumber in emergencyNumbers
+            else safeNumber.filter(Char::isDigit).length >= 6 && safeNumber !in emergencyNumbers
+        if (!valid || !isEmergencyKeyServiceEnabled(context)) return false
+        armedDialerCall = ArmedDialerCall(
+            number = safeNumber,
+            label = label.ifBlank { safeNumber },
+            emergency = emergency,
+            expiresAt = android.os.SystemClock.elapsedRealtime() + DIALER_CALL_WINDOW_MS
+        )
+        return try {
+            context.startActivity(
+                Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", safeNumber, null))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            )
+            recordHeadsetEvent(context, "Automatisation d'appel armée pour $safeNumber ; attente du bouton Appeler.")
+            true
+        } catch (error: Exception) {
+            armedDialerCall = null
+            Log.e(TAG, "Impossible d'ouvrir le composeur pour l'automatisation d'appel.", error)
+            false
+        }
+    }
+
+    fun pendingDialerAutoCallNumber(context: Context): String? {
+        val pending = armedDialerCall ?: return null
+        if (android.os.SystemClock.elapsedRealtime() > pending.expiresAt) {
+            armedDialerCall = null
+            recordHeadsetEvent(context, "Automatisation d'appel expirée : aucun bouton Appeler sûr n'a été trouvé.")
+            notify(context, "Appel non lancé automatiquement", "Le composeur n'a pas exposé un bouton Appeler vérifiable. Aucun appel n'est confirmé ; utilise le téléphone manuellement.")
+            return null
+        }
+        return pending.number
+    }
+
+    fun completeDialerAutoCall(context: Context, clicked: Boolean, detail: String) {
+        val pending = armedDialerCall ?: return
+        armedDialerCall = null
+        val result = if (clicked) {
+            "Clic d'accessibilité envoyé sur Appeler pour ${pending.label} (${pending.number}). Cela ne confirme ni la connexion ni le décroché."
+        } else {
+            "Automatisation abandonnée pour ${pending.label} (${pending.number}) : $detail. Aucun appel n'est confirmé."
+        }
+        recordHeadsetEvent(context, result)
+        notify(context, if (clicked) "Commande Appeler envoyée" else "Appel automatique non lancé", result)
     }
 
     fun triggerVoiceEmergency(context: Context) {
@@ -467,6 +536,7 @@ internal object EmergencySupport {
     private fun placeCall(context: Context, number: String): Boolean {
         val clean = cleanNumber(number)
         if (clean in emergencyNumbers) {
+            if (startAccessibilityDialerCall(context, clean, "urgence $clean", emergency = true)) return true
             val dialIntent = Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", clean, null))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             return try {
