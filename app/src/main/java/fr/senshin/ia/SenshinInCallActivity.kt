@@ -106,7 +106,8 @@ private fun SenshinInCallScreen(onOpenDialer: () -> Unit, onClose: () -> Unit) {
             horizontalAlignment = Alignment.CenterHorizontally,
             verticalArrangement = Arrangement.Center
         ) {
-            Text("Aucun appel en cours", color = SenshinPalette.text, fontSize = 21.sp, fontWeight = FontWeight.Bold)
+            SenshinEyeOrb(Modifier.size(116.dp))
+            Text("Aucun appel en cours", color = SenshinPalette.text, fontSize = 19.sp, fontWeight = FontWeight.Bold)
             Button(onClick = onClose, modifier = Modifier.padding(top = 18.dp)) { Text("Fermer") }
         }
         return
@@ -123,67 +124,91 @@ private fun SenshinInCallScreen(onOpenDialer: () -> Unit, onClose: () -> Unit) {
     val routeBluetooth = currentRoute == SenshinAudioRoutes.BLUETOOTH
 
     Column(
-        Modifier.fillMaxSize().background(
-            androidx.compose.ui.graphics.Brush.verticalGradient(
-                listOf(SenshinPalette.background, Color(0xFF0D1928), SenshinPalette.background)
+        Modifier.fillMaxSize()
+            .background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    listOf(Color(0xFF080B14), Color(0xFF142237), Color(0xFF080D16))
+                )
             )
-        ).padding(horizontal = 22.dp, vertical = 28.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(20.dp)
+            .padding(horizontal = 24.dp, vertical = 27.dp),
+        horizontalAlignment = Alignment.CenterHorizontally
     ) {
-        Text(if (ringing) "APPEL ENTRANT" else "APPEL", color = SenshinPalette.accentSoft, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 2.sp)
-        Box(Modifier.size(92.dp).background(Color(0xFF25364A), CircleShape), contentAlignment = Alignment.Center) {
-            Text(call.displayName.take(1).uppercase(), color = SenshinPalette.text, fontSize = 36.sp, fontWeight = FontWeight.Bold)
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("SENSHIN", color = SenshinPalette.text, fontSize = 13.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
+            Text(if (ringing) "APPEL ENTRANT" else "TÉLÉPHONE", color = SenshinPalette.accentSoft, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
         }
-        Text(call.displayName, color = SenshinPalette.text, fontSize = 25.sp, fontWeight = FontWeight.Bold, textAlign = TextAlign.Center)
-        Text(call.number.ifBlank { "Numéro masqué" }, color = SenshinPalette.muted, fontSize = 14.sp)
+
+        Spacer(Modifier.weight(0.65f))
+        Box(
+            Modifier.size(124.dp)
+                .background(
+                    androidx.compose.ui.graphics.Brush.radialGradient(listOf(Color(0xFF633044), Color(0xFF1D2A3B), Color(0xFF111B29))),
+                    CircleShape
+                ),
+            contentAlignment = Alignment.Center
+        ) {
+            Box(Modifier.size(108.dp).background(Color(0xFF1B2A3D), CircleShape), contentAlignment = Alignment.Center) {
+                Text(call.displayName.take(1).uppercase().ifBlank { "?" }, color = SenshinPalette.text, fontSize = 42.sp, fontWeight = FontWeight.Bold)
+            }
+        }
+        Spacer(Modifier.height(24.dp))
+        Text(
+            call.displayName.ifBlank { "Numéro inconnu" },
+            color = SenshinPalette.text,
+            fontSize = 27.sp,
+            fontWeight = FontWeight.Bold,
+            textAlign = TextAlign.Center,
+            maxLines = 2
+        )
+        Spacer(Modifier.height(7.dp))
+        Text(call.number.ifBlank { "Numéro masqué" }, color = SenshinPalette.muted, fontSize = 14.sp, letterSpacing = 0.6.sp)
+        Spacer(Modifier.height(17.dp))
         Text(
             when {
-                ringing -> "Sonnerie"
+                ringing -> "Appel entrant"
                 holding -> "En attente"
-                call.state == Call.STATE_CONNECTING || call.state == Call.STATE_DIALING -> "Connexion…"
+                call.state == Call.STATE_CONNECTING || call.state == Call.STATE_DIALING -> "Connexion en cours…"
                 call.state == Call.STATE_ACTIVE -> duration
                 else -> "Appel"
             },
-            color = SenshinPalette.text,
-            fontSize = 16.sp,
-            fontWeight = FontWeight.SemiBold
+            color = if (ringing) SenshinPalette.accentSoft else SenshinPalette.success,
+            fontSize = 13.sp,
+            fontWeight = FontWeight.SemiBold,
+            letterSpacing = 0.8.sp
         )
+        Spacer(Modifier.weight(0.85f))
 
         if (ringing) {
-            Spacer(Modifier.height(20.dp))
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(30.dp), verticalAlignment = Alignment.CenterVertically) {
-                CallActionButton("Refuser", "×", Color(0xFFB52D45), Modifier.weight(1f)) {
-                    SenshinCallController.decline(call.id)
-                    onClose()
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 17.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Box(
+                        Modifier.size(70.dp).background(Color(0xFFB52D45), CircleShape).clickable {
+                            SenshinCallController.decline(call.id)
+                            onClose()
+                        },
+                        contentAlignment = Alignment.Center
+                    ) { Text("×", color = Color.White, fontSize = 34.sp, fontWeight = FontWeight.Light) }
+                    Text("Refuser", color = SenshinPalette.text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
-                CallActionButton("Répondre", "☎", Color(0xFF218C67), Modifier.weight(1f)) {
-                    SenshinCallController.answer(call.id)
+                Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                    Box(
+                        Modifier.size(70.dp).background(Color(0xFF218C67), CircleShape).clickable {
+                            SenshinCallController.answer(call.id)
+                        },
+                        contentAlignment = Alignment.Center
+                    ) { Text("☎", color = Color.White, fontSize = 27.sp) }
+                    Text("Répondre", color = SenshinPalette.text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold)
                 }
             }
         } else {
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                CallActionButton(if (muted) "Micro actif" else "Muet", if (muted) "●" else "◌", SenshinPalette.card, Modifier.weight(1f)) {
-                    SenshinCallController.setMuted(!muted)
-                }
-                CallActionButton("Clavier", "⋮", SenshinPalette.card, Modifier.weight(1f)) {
-                    showKeypad = !showKeypad
-                }
-                CallActionButton(if (routeSpeaker) "Haut-parleur" else "Haut-parleur", "◖", if (routeSpeaker) Color(0xFF4A2534) else SenshinPalette.card, Modifier.weight(1f), enabled = speakerAvailable) {
-                    SenshinCallController.requestAudioEndpoint(if (routeSpeaker) SenshinAudioRoutes.EARPIECE else SenshinAudioRoutes.SPEAKER)
-                }
-            }
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                CallActionButton("Bluetooth", "ᛒ", if (routeBluetooth) Color(0xFF4A2534) else SenshinPalette.card, Modifier.weight(1f), enabled = bluetoothAvailable) {
-                    SenshinCallController.requestAudioEndpoint(if (routeBluetooth) SenshinAudioRoutes.EARPIECE else SenshinAudioRoutes.BLUETOOTH)
-                }
-                CallActionButton(if (holding) "Reprendre" else "Attente", "Ⅱ", SenshinPalette.card, Modifier.weight(1f), enabled = holdSupported) {
-                    SenshinCallController.toggleHold(call.id)
-                }
-                CallActionButton("Ajouter", "+", SenshinPalette.card, Modifier.weight(1f)) {
-                    onOpenDialer()
-                }
-            }
             if (showKeypad) {
                 val digits = listOf("1","2","3","4","5","6","7","8","9","*","0","#")
                 digits.chunked(3).forEach { row ->
@@ -191,29 +216,55 @@ private fun SenshinInCallScreen(onOpenDialer: () -> Unit, onClose: () -> Unit) {
                         row.forEach { digit ->
                             Button(
                                 onClick = { SenshinCallController.sendDtmf(call.id, digit.first()) },
-                                modifier = Modifier.weight(1f).height(44.dp),
-                                shape = RoundedCornerShape(12.dp),
+                                modifier = Modifier.weight(1f).height(42.dp),
+                                shape = CircleShape,
                                 colors = ButtonDefaults.buttonColors(containerColor = SenshinPalette.card, contentColor = SenshinPalette.text)
-                            ) { Text(digit, fontSize = 18.sp) }
+                            ) { Text(digit, fontSize = 17.sp) }
                         }
+                    }
+                }
+            } else {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    CallActionButton(if (muted) "Micro actif" else "Muet", if (muted) "●" else "◌", if (muted) Color(0xFF344A5E) else SenshinPalette.card, Modifier.weight(1f)) {
+                        SenshinCallController.setMuted(!muted)
+                    }
+                    CallActionButton("Clavier", "▦", SenshinPalette.card, Modifier.weight(1f)) {
+                        showKeypad = true
+                    }
+                    CallActionButton("Haut-parleur", "◖", if (routeSpeaker) Color(0xFF4A2534) else SenshinPalette.card, Modifier.weight(1f), enabled = speakerAvailable) {
+                        SenshinCallController.requestAudioEndpoint(if (routeSpeaker) SenshinAudioRoutes.EARPIECE else SenshinAudioRoutes.SPEAKER)
+                    }
+                }
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                    CallActionButton("Bluetooth", "ᛒ", if (routeBluetooth) Color(0xFF4A2534) else SenshinPalette.card, Modifier.weight(1f), enabled = bluetoothAvailable) {
+                        SenshinCallController.requestAudioEndpoint(if (routeBluetooth) SenshinAudioRoutes.EARPIECE else SenshinAudioRoutes.BLUETOOTH)
+                    }
+                    CallActionButton(if (holding) "Reprendre" else "Attente", "Ⅱ", SenshinPalette.card, Modifier.weight(1f), enabled = holdSupported) {
+                        SenshinCallController.toggleHold(call.id)
+                    }
+                    CallActionButton("Ajouter", "+", SenshinPalette.card, Modifier.weight(1f)) {
+                        onOpenDialer()
                     }
                 }
             }
             if (SenshinCallController.lastError.value.isNotBlank()) {
+                Spacer(Modifier.height(10.dp))
                 Text(SenshinCallController.lastError.value, color = SenshinPalette.warning, fontSize = 11.sp, textAlign = TextAlign.Center)
             }
-            Spacer(Modifier.weight(1f))
-            Button(
-                onClick = {
-                    SenshinCallController.disconnect(call.id)
-                    onClose()
-                },
-                modifier = Modifier.size(74.dp),
-                shape = CircleShape,
-                colors = ButtonDefaults.buttonColors(containerColor = SenshinPalette.accent, contentColor = Color.White)
-            ) { Text("☎", fontSize = 28.sp) }
-            Text("Raccrocher", color = SenshinPalette.muted, fontSize = 12.sp)
+            Spacer(Modifier.height(18.dp))
+            Box(
+                Modifier.size(67.dp).background(Brush.linearGradient(listOf(Color(0xFFFF7182), SenshinPalette.accent, Color(0xFFB92342))), CircleShape)
+                    .clickable {
+                        SenshinCallController.disconnect(call.id)
+                        onClose()
+                    },
+                contentAlignment = Alignment.Center
+            ) { Text("☎", color = Color.White, fontSize = 27.sp) }
+            Spacer(Modifier.height(8.dp))
+            Text("Raccrocher", color = SenshinPalette.muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
         }
+        Spacer(Modifier.weight(0.45f))
     }
 }
 
