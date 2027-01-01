@@ -1,3 +1,16 @@
+## Senshinia 1.10.40 — APK de validation Téléphone / Assistant (1 janvier 2027)
+
+- **Branche :** `feature/native-dialer-foundation`. La branche de production `android-native` reste inchangée.
+- **Version :** `1.10.40` / `versionCode 108`. La CI génère un APK Preview et, si le secret de signature est disponible, un APK Release signé avec la clé de l'application.
+- **Visuel :** maquette validée comme référence fixe : noir/bleu nuit, rouge Senshinia, œil central, cartes arrondies, cinq onglets. Pas de nouvelle planche d'images à produire.
+- **Messages :** reste l'application Android existante. Senshinia n'a plus d'onglet, de boîte de réception SMS ni de rôle SMS ; aucune permission READ_SMS/SEND_SMS et aucun intent SMS intercepté. Les boutons ouvrent l'application Messages native. La commande vocale de rédaction préremplit un brouillon natif après confirmation, puis l'utilisateur vérifie et appuie sur Envoyer. La commande de lecture ouvre Messages ; Senshinia ne prétend pas lire le contenu à voix haute.
+- **Téléphone :** ACTION_DIAL transmis au clavier Senshinia ; appels sortants via Telecom seulement si ROLE_DIALER est déjà détenu, sinon repli sur le composeur système ; écran InCall et notification entrante/manquée prévus par le contrôleur ; historique du journal Android avec permission et rappel.
+- **Sécurité :** aucun rôle ROLE_DIALER n'est activé automatiquement. Les notifications InCall ne pourront être validées qu'après attribution du rôle et essais sur l'appareil. Ne pas faire d'appel vers un numéro d'urgence pour tester.
+- **Voix :** l'assistant existant et la détection Vosk restent préservés. Android/HyperOS peut interrompre l'audio ; aucune écoute 24/7 sans interruption n'est garantie.
+- **Validation :** CI Release à contrôler sur le commit courant. Aucun test matériel POCO X7 Pro/HyperOS n'a encore été réalisé. Ce candidat n'est pas encore la validation finale d'un téléphone principal.
+
+---
+
 ## Refonte Senshinia — état de travail du 1 janvier 2027
 
 - **Branche isolée :** `feature/native-dialer-foundation`. La branche de référence `android-native` n'a pas été modifiée.
