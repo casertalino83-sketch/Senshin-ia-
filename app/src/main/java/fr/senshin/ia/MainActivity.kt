@@ -109,7 +109,8 @@ private enum class SenshinTab(val title: String, val symbol: String) {
     ASSISTANT("Assistant", "◉"),
     PHONE("Téléphone", "☎"),
     ACTIVITY("Activité", "▤"),
-    TOOLS("Réglages", "⚙")
+    TOOLS("Réglages", "⚙"),
+    MESSAGES("Messages", "▣")
 }
 private enum class ActivitySection { HOME, ROUNDS, NOTES, RECORDINGS, TASKS }
 
@@ -168,9 +169,15 @@ class MainActivity : ComponentActivity() {
         private set
     var pendingDialNumber by mutableStateOf<String?>(null)
         private set
+    var pendingSmsAddress by mutableStateOf<String?>(null)
+        private set
 
     fun consumePendingDialNumber() {
         pendingDialNumber = null
+    }
+
+    fun consumePendingSmsAddress() {
+        pendingSmsAddress = null
     }
 
     fun shouldReturnToPreviousAppAfterWake(): Boolean = pendingWakeCommandShouldReturn
@@ -305,6 +312,9 @@ class MainActivity : ComponentActivity() {
                 ?.schemeSpecificPart
                 .orEmpty()
         }
+        if (incoming.action == Intent.ACTION_SENDTO) {
+            pendingSmsAddress = incoming.data?.schemeSpecificPart?.substringBefore('?')?.trim().orEmpty()
+        }
         val wakeRequestId = incoming.getLongExtra(EXTRA_WAKE_REQUEST_ID, 0L)
         val isWakeWordRequest = wakeRequestId > 0L
         val wakeCommand = incoming.getStringExtra(EXTRA_WAKE_COMMAND)?.trim().orEmpty()
@@ -366,8 +376,12 @@ private fun SenshinScreen(context: Context) {
     var selectedTab by remember { mutableStateOf(SenshinTab.HOME) }
     val mainActivity = context as? MainActivity
     val pendingDialNumber = mainActivity?.pendingDialNumber
-    LaunchedEffect(pendingDialNumber) {
-        if (pendingDialNumber != null) selectedTab = SenshinTab.PHONE
+    val pendingSmsAddress = mainActivity?.pendingSmsAddress
+    LaunchedEffect(pendingDialNumber, pendingSmsAddress) {
+        when {
+            pendingSmsAddress != null -> selectedTab = SenshinTab.MESSAGES
+            pendingDialNumber != null -> selectedTab = SenshinTab.PHONE
+        }
     }
     var activitySection by remember { mutableStateOf(ActivitySection.HOME) }
     var interval by remember { mutableIntStateOf(prefs.getInt(KEY_INTERVAL, 60)) }
@@ -3361,9 +3375,9 @@ private fun SenshinScreen(context: Context) {
             containerColor = SenshinPalette.background,
             bottomBar = {
                 NavigationBar(containerColor = Color(0xFF0D131D)) {
-                    SenshinTab.values().forEach { tab ->
+                    SenshinTab.values().filterNot { it == SenshinTab.MESSAGES }.forEach { tab ->
                         NavigationBarItem(
-                            selected = selectedTab == tab,
+                            selected = selectedTab == tab || (tab == SenshinTab.PHONE && selectedTab == SenshinTab.MESSAGES),
                             onClick = {
                                 if (tab == SenshinTab.ACTIVITY) {
                                     activitySection = ActivitySection.HOME
@@ -3396,16 +3410,7 @@ private fun SenshinScreen(context: Context) {
                         },
                         onOpenSettings = { selectedTab = SenshinTab.TOOLS },
                         onOpenCalendar = { status = SenshinDeviceActions.openCalendar(context) },
-                        onOpenMessages = {
-                            try {
-                                context.startActivity(
-                                    Intent(Intent.ACTION_MAIN)
-                                        .addCategory(Intent.CATEGORY_APP_MESSAGING)
-                                )
-                            } catch (_: Exception) {
-                                status = "L'application Messages Android est indisponible."
-                            }
-                        },
+                        onOpenMessages = { selectedTab = SenshinTab.MESSAGES },
                         onOpenMusic = { status = SenshinDeviceActions.openSpotify(context) },
                         onOpenEmergency = {
                             selectedTab = SenshinTab.TOOLS
@@ -3433,7 +3438,28 @@ private fun SenshinScreen(context: Context) {
                         contacts = phoneBookContacts.map { SenshinContactRow(it.name, it.phone) },
                         onStatus = { status = it },
                         initialNumber = pendingDialNumber,
-                        onInitialNumberConsumed = { mainActivity?.consumePendingDialNumber() }
+                        onInitialNumberConsumed = { mainActivity?.consumePendingDialNumber() },
+                        onOpenMessages = { selectedTab = SenshinTab.MESSAGES }
+                    )
+                }
+                SenshinTab.MESSAGES -> Box(Modifier.padding(innerPadding)) {
+                    SenshinMessagesDashboard(
+                        context = context,
+                        contacts = phoneBookContacts.map { SenshinContactRow(it.name, it.phone) },
+                        onStatus = { status = it },
+                        onOpenSystemMessages = {
+                            try {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_MAIN)
+                                        .addCategory(Intent.CATEGORY_APP_MESSAGING)
+                                )
+                            } catch (_: Exception) {
+                                status = "L'application Messages Android est indisponible."
+                            }
+                        },
+                        onReadAloud = { text -> speak(text) },
+                        initialRecipient = pendingSmsAddress,
+                        onInitialRecipientConsumed = { mainActivity?.consumePendingSmsAddress() }
                     )
                 }
                 SenshinTab.ACTIVITY -> when (activitySection) {
