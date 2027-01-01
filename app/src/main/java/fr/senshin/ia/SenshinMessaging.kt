@@ -331,11 +331,13 @@ internal fun SenshinMessagesDashboard(
     contacts: List<SenshinContactRow>,
     onStatus: (String) -> Unit,
     onOpenSystemMessages: () -> Unit,
-    onReadAloud: (String) -> Unit
+    onReadAloud: (String) -> Unit,
+    initialRecipient: String? = null,
+    onInitialRecipientConsumed: () -> Unit = {}
 ) {
     var permissionRevision by remember { mutableIntStateOf(0) }
     var messages by remember { mutableStateOf<List<SenshinSmsMessage>>(emptyList()) }
-    var recipient by remember { mutableStateOf("") }
+    var recipient by remember { mutableStateOf(initialRecipient.orEmpty()) }
     var body by remember { mutableStateOf("") }
     var selectedAddress by remember { mutableStateOf<String?>(null) }
     var composing by remember { mutableStateOf(false) }
@@ -343,6 +345,13 @@ internal fun SenshinMessagesDashboard(
         ActivityResultContracts.RequestMultiplePermissions()
     ) {
         permissionRevision++
+    }
+    LaunchedEffect(initialRecipient) {
+        if (initialRecipient != null) {
+            recipient = initialRecipient
+            composing = true
+            onInitialRecipientConsumed()
+        }
     }
     val hasRead = SenshinMessagesRepository.canRead(context)
     val hasSend = SenshinMessagesRepository.canSend(context)
