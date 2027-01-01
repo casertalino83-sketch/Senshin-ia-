@@ -127,6 +127,11 @@ class MainActivity : ComponentActivity() {
         @Volatile private var lastHandledWakeRequestId = 0L
         @Volatile private var foregroundActivity: MainActivity? = null
 
+        fun isForegroundVisible(): Boolean {
+            val activity = foregroundActivity ?: return false
+            return !activity.isFinishing && activity.hasWindowFocus()
+        }
+
         /**
          * When Senshinia is already visible, deliver the wake directly to that Activity.
          * This avoids asking Android to create a second VoiceInteraction task just to
