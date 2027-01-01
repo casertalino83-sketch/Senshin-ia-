@@ -33,6 +33,7 @@ import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -221,10 +222,25 @@ private fun SenshinQuickAction(label: String, symbol: String, modifier: Modifier
 }
 
 @Composable
-internal fun SenshinPhoneDashboard(context: Context, contacts: List<SenshinContactRow>, onStatus: (String) -> Unit) {
+internal fun SenshinPhoneDashboard(
+    context: Context,
+    contacts: List<SenshinContactRow>,
+    onStatus: (String) -> Unit,
+    initialNumber: String? = null,
+    onInitialNumberConsumed: () -> Unit = {}
+) {
     val prefs = remember { context.getSharedPreferences("senshin_phone_ui", Context.MODE_PRIVATE) }
     var section by remember { mutableStateOf(PhoneHomeSection.FAVORITES) }
     var dialedNumber by remember { mutableStateOf("") }
+    LaunchedEffect(initialNumber) {
+        if (initialNumber != null) {
+            if (initialNumber.isNotBlank()) {
+                dialedNumber = initialNumber
+                section = PhoneHomeSection.FAVORITES
+            }
+            onInitialNumberConsumed()
+        }
+    }
     var favoriteNumbers by remember { mutableStateOf(prefs.getStringSet("favorite_numbers", emptySet())?.toSet().orEmpty()) }
     var search by remember { mutableStateOf("") }
 
