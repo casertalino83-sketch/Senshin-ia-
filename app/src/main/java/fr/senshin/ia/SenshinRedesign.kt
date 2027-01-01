@@ -4,6 +4,7 @@ import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.provider.ContactsContract
+import android.provider.CallLog
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -285,12 +286,7 @@ internal fun SenshinPhoneDashboard(
         }
 
         if (section == PhoneHomeSection.RECENTS) {
-            Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = SenshinPalette.surface), shape = RoundedCornerShape(18.dp)) {
-                Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                    Text("Appels récents", color = SenshinPalette.text, fontWeight = FontWeight.Bold, fontSize = 17.sp)
-                    Text("L'historique complet et les notifications d'appels manqués seront fournis par le service Téléphone Senshinia avant son activation comme composeur principal.", color = SenshinPalette.muted, fontSize = 13.sp)
-                }
-            }
+            SenshinRecentCallsPage(context = context, onDial = { number -> startSystemDialer(number) })
         } else if (section == PhoneHomeSection.CONTACTS || section == PhoneHomeSection.FAVORITES) {
             OutlinedTextField(
                 value = search, onValueChange = { search = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
@@ -610,6 +606,175 @@ internal fun SenshinAssistantPage(
         if (speaking) {
             OutlinedButton(onClick = onStopSpeaking, modifier = Modifier.fillMaxWidth()) {
                 Text("Arrêter la réponse vocale", color = SenshinPalette.text)
+            }
+        }
+    }
+}
+
+
+private data class SenshinRecentCallRow(
+    val id: Long,
+    val number: String,
+    val cachedName: String,
+    val date: Long,
+    val durationSeconds: Long,
+    val type: Int
+)
+
+private fun loadSenshinRecentCalls(context: Context, limit: Int = 60): List<SenshinRecentCallRow> {
+    if (
+        androidx.core.content.ContextCompat.checkSelfPermission(
+            context,
+            android.Manifest.permission.READ_CALL_LOG
+        ) != android.content.pm.PackageManager.PERMISSION_GRANTED
+    ) return emptyList()
+
+    val result = mutableListOf<SenshinRecentCallRow>()
+    val projection = arrayOf(
+        CallLog.Calls._ID,
+        CallLog.Calls.NUMBER,
+        CallLog.Calls.CACHED_NAME,
+        CallLog.Calls.DATE,
+        CallLog.Calls.DURATION,
+        CallLog.Calls.TYPE
+    )
+    try {
+        context.contentResolver.query(
+            CallLog.Calls.CONTENT_URI,
+            projection,
+            null,
+            null,
+            "${CallLog.Calls.DATE} DESC"
+        )?.use { cursor ->
+            val idIndex = cursor.getColumnIndex(CallLog.Calls._ID)
+            val numberIndex = cursor.getColumnIndex(CallLog.Calls.NUMBER)
+            val nameIndex = cursor.getColumnIndex(CallLog.Calls.CACHED_NAME)
+            val dateIndex = cursor.getColumnIndex(CallLog.Calls.DATE)
+            val durationIndex = cursor.getColumnIndex(CallLog.Calls.DURATION)
+            val typeIndex = cursor.getColumnIndex(CallLog.Calls.TYPE)
+            while (cursor.moveToNext() && result.size < limit) {
+                result += SenshinRecentCallRow(
+                    id = if (idIndex >= 0) cursor.getLong(idIndex) else result.size.toLong(),
+                    number = if (numberIndex >= 0) cursor.getString(numberIndex).orEmpty() else "",
+                    cachedName = if (nameIndex >= 0) cursor.getString(nameIndex).orEmpty() else "",
+                    date = if (dateIndex >= 0) cursor.getLong(dateIndex) else 0L,
+                    durationSeconds = if (durationIndex >= 0) cursor.getLong(durationIndex) else 0L,
+                    type = if (typeIndex >= 0) cursor.getInt(typeIndex) else 0
+                )
+            }
+        }
+    } catch (error: SecurityException) {
+        android.util.Log.w("SenshinCallLog", "Lecture du journal d'appels refusée.", error)
+    } catch (error: Exception) {
+        android.util.Log.e("SenshinCallLog", "Impossible de lire l'historique d'appels.", error)
+    }
+    return result
+}
+
+@Composable
+private fun SenshinRecentCallsPage(
+    context: Context,
+    onDial: (String) -> Unit
+) {
+    var refresh by remember { mutableStateOf(0) }
+    var calls by remember { mutableStateOf<List<SenshinRecentCallRow>>(emptyList()) }
+    val hasPermission = androidx.core.content.ContextCompat.checkSelfPermission(
+        context,
+        android.Manifest.permission.READ_CALL_LOG
+    ) == android.content.pm.PackageManager.PERMISSION_GRANTED
+    val permissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission()
+    ) {
+        refresh++
+    }
+
+    androidx.compose.runtime.LaunchedEffect(refresh, hasPermission) {
+        calls = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+            loadSenshinRecentCalls(context)
+        }
+    }
+
+    Column(
+        Modifier.fillMaxWidth(),
+        verticalArrangement = Arrangement.spacedBy(9.dp)
+    ) {
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text("Historique des appels", color = SenshinPalette.text, fontSize = 15.sp, fontWeight = FontWeight.Bold)
+            TextButton(onClick = { refresh++ }, enabled = hasPermission) {
+                Text("Actualiser", color = SenshinPalette.accentSoft, fontSize = 10.sp)
+            }
+        }
+        if (!hasPermission) {
+            Card(
+                Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = SenshinPalette.surface),
+                shape = RoundedCornerShape(14.dp),
+                border = androidx.compose.foundation.BorderStroke(1.dp, SenshinPalette.border)
+            ) {
+                Column(Modifier.fillMaxWidth().padding(13.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Text("Autorisation nécessaire", color = SenshinPalette.text, fontSize = 13.sp, fontWeight = FontWeight.Bold)
+                    Text(
+                        "Autorise l'accès au journal des appels pour afficher les appels entrants, sortants et manqués.",
+                        color = SenshinPalette.muted,
+                        fontSize = 11.sp
+                    )
+                    Button(
+                        onClick = { permissionLauncher.launch(android.Manifest.permission.READ_CALL_LOG) },
+                        modifier = Modifier.fillMaxWidth(),
+                        colors = ButtonDefaults.buttonColors(containerColor = SenshinPalette.accent),
+                        shape = RoundedCornerShape(12.dp)
+                    ) { Text("Autoriser l'historique", color = Color.White) }
+                }
+            }
+        } else if (calls.isEmpty()) {
+            Text("Aucun appel récent à afficher.", color = SenshinPalette.muted, fontSize = 12.sp)
+        } else {
+            calls.forEach { call ->
+                val typeLabel = when (call.type) {
+                    CallLog.Calls.INCOMING_TYPE -> "Entrant"
+                    CallLog.Calls.OUTGOING_TYPE -> "Sortant"
+                    CallLog.Calls.MISSED_TYPE -> "Manqué"
+                    CallLog.Calls.REJECTED_TYPE -> "Refusé"
+                    CallLog.Calls.BLOCKED_TYPE -> "Bloqué"
+                    else -> "Appel"
+                }
+                val title = call.cachedName.ifBlank { call.number.ifBlank { "Numéro privé" } }
+                val dateText = java.text.SimpleDateFormat("dd/MM · HH:mm", java.util.Locale.FRANCE)
+                    .format(java.util.Date(call.date))
+                val durationText = if (call.durationSeconds > 0) {
+                    val mins = call.durationSeconds / 60
+                    val secs = call.durationSeconds % 60
+                    if (mins > 0) "${mins} min ${secs}s" else "${secs}s"
+                } else "—"
+                Card(
+                    Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = SenshinPalette.card),
+                    shape = RoundedCornerShape(14.dp),
+                    border = androidx.compose.foundation.BorderStroke(
+                        1.dp,
+                        if (call.type == CallLog.Calls.MISSED_TYPE) SenshinPalette.accent.copy(alpha = 0.55f) else SenshinPalette.border
+                    )
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 10.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(9.dp)
+                    ) {
+                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                            Text(title, color = SenshinPalette.text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            Text("$typeLabel · $dateText · $durationText", color = SenshinPalette.muted, fontSize = 9.sp)
+                        }
+                        if (call.number.isNotBlank()) {
+                            TextButton(onClick = { onDial(call.number) }) {
+                                Text("Rappeler", color = SenshinPalette.accentSoft, fontSize = 10.sp)
+                            }
+                        }
+                    }
+                }
             }
         }
     }
