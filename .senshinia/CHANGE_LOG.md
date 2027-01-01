@@ -1,3 +1,15 @@
+## 1 janvier 2027 — Senshinia 1.10.40 : Messages natif et candidat Release
+
+- Bump `versionCode 108` / `versionName 1.10.40`.
+- Suppression du sous-écran Messages dans Senshinia et de `SenshinMessaging.kt`; suppression des permissions READ_SMS/SEND_SMS, du receiver de statut SMS et du filtre ACTION_SENDTO de MainActivity.
+- Ajout de `SenshinMessagesLauncher` : ouverture de l'application Messages native ou préparation d'un brouillon via `ACTION_SENDTO` ; Senshinia n'envoie plus de SMS elle-même. La lecture vocale ouvre l'application Messages et ne prétend pas lire les messages au sein de Senshinia.
+- Les boutons Messages de l'accueil et du téléphone pointent vers l'application Android existante.
+- Écran Récents branché sur `CallLog.Calls`, avec appels entrants/sortants/manqués, date, durée et rappel après permission.
+- Le workflow permet maintenant la construction de l'APK Release signé sur la branche de validation. Artefact à contrôler avant partage.
+- Aucun rôle par défaut modifié, aucun essai réel vers numéro d'urgence, aucun test matériel encore réalisé.
+
+---
+
 ## 1 janvier 2027 — refonte visuelle et fondations Télécom (branche feature/native-dialer-foundation)
 
 - Alignement du tableau de bord sur la maquette choisie : SENSHIN blanc / IA rouge, même palette sombre, raccourcis Appeler, Messages, Agenda, Musique.
