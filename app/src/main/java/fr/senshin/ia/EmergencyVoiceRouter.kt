@@ -78,12 +78,15 @@ internal object EmergencyVoiceRouter {
 
         while (target.startsWith("les ") || target.startsWith("des ") ||
             target.startsWith("le ") || target.startsWith("la ") ||
+            target.startsWith("un ") || target.startsWith("une ") ||
             target.startsWith("l ")) {
             target = when {
                 target.startsWith("les ") -> target.removePrefix("les ")
                 target.startsWith("des ") -> target.removePrefix("des ")
                 target.startsWith("le ") -> target.removePrefix("le ")
                 target.startsWith("la ") -> target.removePrefix("la ")
+                target.startsWith("un ") -> target.removePrefix("un ")
+                target.startsWith("une ") -> target.removePrefix("une ")
                 else -> target.removePrefix("l ")
             }.trim()
         }
