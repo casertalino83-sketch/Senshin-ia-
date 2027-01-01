@@ -1,3 +1,16 @@
+## Continuité 1.10.40 — Messages natif et APK signé
+
+- Tous les nouveaux changements restent sur `feature/native-dialer-foundation`, sans modification de `android-native`.
+- Version de build : `1.10.40` / versionCode 108. La CI est ajustée pour signer un APK Release sur cette branche avec la clé privée configurée ; vérifier l'artefact final.
+- Les SMS restent exclusivement dans l'application Messages Android. Senshinia n'a plus de boîte de réception ni d'envoi SMS direct, ne demande pas READ_SMS/SEND_SMS, et ne capte plus ACTION_SENDTO. Les commandes vocales de rédaction préparent un brouillon dans Messages après confirmation ; l'utilisateur envoie depuis Messages. Lire/écouter ses conversations ouvre Messages.
+- La navigation Senshinia reste à cinq onglets : Accueil, Assistant, Téléphone, Activité, Réglages.
+- Le journal d'appels utilise CallLog Android et demande READ_CALL_LOG à l'ouverture. Les appels actifs et notifications d'appel manqué passent par le contrôleur InCall lorsque ROLE_DIALER est attribué.
+- Ne pas attribuer automatiquement ROLE_DIALER ou ROLE_SMS. Le rôle téléphone est à demander seulement après installation, essais entrants/sortants, essais d'appel manqué, écran verrouillé, multi-SIM, audio Bluetooth, reprise après redémarrage et validation sur le POCO X7 Pro.
+- Le microphone Vosk/SpeechRecognizer reste soumis aux règles et interruptions Android/HyperOS ; ne pas annoncer une disponibilité permanente garantie.
+- Les fonctionnalités historiques doivent rester testées : Spotify, Waze/Maps, agenda, tâches, rondes, notes, enregistrements, SOS et contacts d'urgence. Aucun numéro d'urgence réel ne doit être utilisé pour les essais.
+
+---
+
 ## Continuité — refonte Senshinia du 1 janvier 2027
 
 La refonte se poursuit uniquement sur `feature/native-dialer-foundation`. La branche `android-native` reste intacte.
