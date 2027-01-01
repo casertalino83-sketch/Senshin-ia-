@@ -1,3 +1,16 @@
+## Refonte visuelle et fondations Télécom — 1 janvier 2027
+
+- Branche de travail : `feature/native-dialer-foundation`, indépendante de `android-native`.
+- Maquette approuvée conservée comme référence visuelle : thème noir bleuté, cartes bleu nuit, rouge Senshinia, identité œil et cinq onglets.
+- Accueil mis en cohérence avec la maquette et raccourci Messages ajouté ; l'espace Assistant utilise maintenant le fil de conversation écrit/vocal existant.
+- Le clavier traite maintenant ACTION_DIAL et préremplit le numéro reçu.
+- Les composants `SenshinInCallService`, `SenshinInCallActivity` et le récepteur des actions d'appel sont déclarés dans AndroidManifest. Les notifications entrantes et manquées du contrôleur Telecom sont ainsi raccordées au manifeste.
+- Les appels sortants passent par Telecom seulement si ROLE_DIALER est déjà détenu ; repli sur le composeur Android sinon.
+- **Aucune demande ni activation ROLE_DIALER.** L'historique complet, multi-appels, SMS/MMS et ROLE_SMS, commandes SMS vocales, microphone continu, compatibilité POCO X7 Pro/HyperOS et validation physique restent à faire.
+- GitHub Actions run 53098157494 (#721) est en attente au moment de ce point de situation. Ne pas annoncer de build vert avant la conclusion réelle.
+
+---
+
 # État courant — refonte finale Senshinia (1 janvier 2027)
 
 - **Statut :** cahier des charges validé par l'utilisateur ; développement en cours sur la branche isolée feature/native-dialer-foundation.
