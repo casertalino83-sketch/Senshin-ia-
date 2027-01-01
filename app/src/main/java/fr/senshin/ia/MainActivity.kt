@@ -916,7 +916,7 @@ private fun SenshinScreen(context: Context) {
             speak(status)
             return
         }
-        val emergency = digits in setOf("15", "17", "18", "112", "114", "115", "119", "191", "196", "197")
+        val emergency = digits in setOf("15", "17", "18", "112", "114", "115", "119", "191", "196", "197", "116000", "116117")
         if (digits == "114") {
             pendingCall = null
             voiceSessionActive = false
