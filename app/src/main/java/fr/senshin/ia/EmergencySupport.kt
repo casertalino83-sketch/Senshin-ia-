@@ -101,7 +101,7 @@ internal object EmergencySupport {
     @Volatile private var lastPhysicalTestHandledAt = 0L
     @Volatile private var armedDialerCall: ArmedDialerCall? = null
     private const val TEST_DUPLICATE_EVENT_GUARD_MS = 2_500L
-    private const val DIALER_CALL_WINDOW_MS = 12_000L
+    private const val DIALER_CALL_WINDOW_MS = 30_000L
 
     fun loadConfig(context: Context): EmergencyContactsConfig {
         val encrypted = context.getSharedPreferences(SECURE_PREFS, Context.MODE_PRIVATE).getString(CONFIG_KEY, null)

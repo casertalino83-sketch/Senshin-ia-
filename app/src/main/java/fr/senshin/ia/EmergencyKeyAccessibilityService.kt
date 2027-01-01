@@ -212,10 +212,17 @@ class EmergencyKeyAccessibilityService : AccessibilityService() {
                     node.actionList.any { it.id == AccessibilityNodeInfo.ACTION_CLICK })) return@findNode false
             val label = nodeLabel(node)
             val id = resourceLabel(node)
-            label in setOf("appeler", "call", "lancer appel", "passer appel") ||
+            label in setOf(
+                "appeler", "appel", "call", "make call", "call now",
+                "lancer appel", "lancer l appel", "passer appel", "passer l appel"
+            ) || label.startsWith("appeler ") ||
                 id.contains("dialpad_floating_action_button") ||
                 id.endsWith("dial_button") ||
-                id.contains("call_button")
+                id.contains("call_button") ||
+                id.contains("button_call") ||
+                id.contains("btn_call") ||
+                id.contains("fab_call") ||
+                id.contains("call_action")
         }
         if (callButton != null && clickNodeOrClickableParent(callButton)) {
             EmergencySupport.completeDialerAutoCall(
@@ -231,7 +238,7 @@ class EmergencyKeyAccessibilityService : AccessibilityService() {
     }
 
     private fun scheduleDialerClickRetry(expectedNumber: String, reason: String) {
-        if (dialerClickAttempts >= 12) {
+        if (dialerClickAttempts >= 30) {
             EmergencySupport.completeDialerAutoCall(this, clicked = false, detail = reason)
             resetDialerClickAutomation()
             return

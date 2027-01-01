@@ -594,6 +594,7 @@ class WakeWordService : Service() {
             var utteranceAudioBytes = 0L
             var previousPartialWakeText = ""
             var stablePartialWakeReads = 0
+            var wakeWordPartialDetected = false
             var recorderWakeHeardAtMs = 0L
             var lastAudioFrameAtMs = android.os.SystemClock.elapsedRealtime()
             while (running.get()) {
@@ -676,9 +677,9 @@ class WakeWordService : Service() {
                         utteranceAudioBytes * 1_000L / (SAMPLE_RATE.toLong() * 2L)
                     ).toInt()
 
-                    // Wake-word matching uses partial hypotheses for low latency.
-                    // Exact "Senshin" hypotheses need one stable read; phonetic aliases
-                    // need two stable reads to limit false activations.
+                    // A partial "Senshin" is not enough to transfer microphone ownership:
+                    // the following words may be the emergency command itself. Keep recording
+                    // until Vosk closes the complete utterance, then hand over the full text.
                     val isFastExactPartial = normalizedPartial in fastPartialWakeAliases &&
                         normalizedPartial in setOf("senshin", "senshine", "senshinia", "shenzhen", "shen zhen", "hey senshin", "hey senshine")
                     val requiredStableReads = if (isFastExactPartial) 1 else 2
@@ -691,18 +692,9 @@ class WakeWordService : Service() {
                             // During an OEM recording session, keep listening locally instead
                             // of opening Senshinia over the Dictaphone and stealing the mic.
                             recorderWakeHeardAtMs = android.os.SystemClock.elapsedRealtime()
-                        } else {
-                            // Vosk detects only "Senshin". Release its microphone, then hand
-                            // control directly to Android SpeechRecognizer without TTS or beep.
-                            updateNotification("« Senshin » détecté. Transfert direct du microphone…")
-                            if (requestWakeConversation(
-                                    SpeechCandidate(partial, null),
-                                    partialDurationMs,
-                                    ""
-                                )
-                            ) {
-                                break
-                            }
+                        } else if (!wakeWordPartialDetected) {
+                            wakeWordPartialDetected = true
+                            updateNotification("« Senshin » détecté. Je garde le micro ouvert pour entendre toute ta phrase…")
                         }
                     }
                     continue
@@ -710,13 +702,15 @@ class WakeWordService : Service() {
 
                 previousPartialWakeText = ""
                 stablePartialWakeReads = 0
+                wakeWordPartialDetected = false
                 val utteranceDurationMs = (
                     utteranceAudioBytes * 1_000L / (SAMPLE_RATE.toLong() * 2L)
                 ).toInt()
                 utteranceAudioBytes = 0L
 
-                // Never activate from a partial hypothesis: wait until the complete short
-                // utterance is closed, then inspect all decoder alternatives and confidences.
+                // The complete utterance is now available. If it contains "Senshin"
+                // followed by a command, preserve that command for MainActivity instead of
+                // discarding it while the Android recognizer is starting.
                 val candidates = extractSpeechCandidates(recognizer.result)
                 // The normal assistant command is deliberately NOT parsed here.
                 // Vosk owns only the wake word; MainActivity opens SpeechRecognizer
@@ -767,8 +761,15 @@ class WakeWordService : Service() {
                         isWakePhrase(candidate.text, candidate.confidence, utteranceDurationMs, index == 0, false)
                     }?.value
                     if (finalWakeMatch != null) {
-                        updateNotification("« Senshin » détecté. Transfert direct du microphone…")
-                        if (requestWakeConversation(finalWakeMatch, utteranceDurationMs, "")) break
+                        val firstCommand = extractCommandAfterWake(finalWakeMatch.text)
+                        updateNotification(
+                            if (firstCommand.isNotBlank()) {
+                                "« Senshin » et commande reconnus. Transfert du message complet…"
+                            } else {
+                                "« Senshin » détecté. Ouverture de la conversation…"
+                            }
+                        )
+                        if (requestWakeConversation(finalWakeMatch, utteranceDurationMs, firstCommand)) break
                     }
                 }
             }
@@ -947,7 +948,7 @@ class WakeWordService : Service() {
     /** Removes the spoken wake word while preserving the original French command text. */
     private fun extractCommandAfterWake(value: String): String {
         val prefix = Regex(
-            """(?i)^\s*(?:(?:hey|hé)\s+)?(?:(?:senshin(?:\s+ia|ia|e)?)|shenzhen|shen\s+zhen|sen\s+shin|san\s+shin|sain\s+shin|sein\s+shin|sin\s+shin|sun\s+shin|une\s+scene|sunshine|sun\s+shine|la\s+sunshine)\b[\s,;:!?.,\-–—]*"""
+            """(?i)^\s*(?:(?:hey|hé)\s+)?(?:(?:senshin(?:\s+ia|ia|e)?)|shenzhen|shen\s+zhen|sen\s+shin|san\s+shin|sain\s+shin|sein\s+shin|sin\s+shin|sun\s+shin|une\s+scene|une\s+chine|scene\s+chine|sunshine|sun\s+shine|la\s+sunshine)\b[\s,;:!?.,\-–—]*"""
         )
         return value.replaceFirst(prefix, "").trim()
     }
@@ -978,14 +979,17 @@ class WakeWordService : Service() {
             return isPrimaryHypothesis
         }
 
-        if (tokens.size > 4) return false
         val observedMisrecognitions = setOf(
             "une scene", "une chine", "scene chine",
             "sunshine", "la sunshine", "sun shine", "la sun shine"
         )
-        if (normalized in observedMisrecognitions) {
+        val misrecognizedWakePrefix = observedMisrecognitions.firstOrNull {
+            normalized == it || normalized.startsWith("$it ")
+        }
+        if (misrecognizedWakePrefix != null) {
             return isPrimaryHypothesis || (confidence != null && confidence >= 0.30f)
         }
+        if (tokens.size > 4) return false
         return !partial && normalized in generatedPhoneticAliases &&
             confidence != null && confidence >= 0.42f
     }

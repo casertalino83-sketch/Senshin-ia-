@@ -1,3 +1,16 @@
+## SenshinIA 1.10.38 — correction du transfert micro et routage des secours (1 janvier 2027)
+
+- **Version source :** 1.10.38 / `versionCode 106`, branche `android-native`.
+- **Commande dans la phrase de réveil :** le détecteur Vosk ne transfère plus le microphone sur une hypothèse partielle « Senshin ». Il attend la fin de l'énoncé, extrait la commande qui suit le mot de réveil et la transmet directement à MainActivity. « Senshin, appelle les pompiers » ne doit plus perdre les mots prononcés après « Senshin » pendant le transfert vers Android SpeechRecognizer.
+- **Routage des secours avant les contacts :** les formulations explicites pompiers / sapeurs-pompiers, SAMU, police / gendarmerie, secours et numéros 15, 17, 18, 112, 114, 115, 119, 191 et 196 sont résolus par `EmergencyVoiceRouter` avant toute recherche dans le répertoire. « Pompiers » ne peut donc plus être détourné vers un contact enregistré sous ce nom. La police municipale reste un cas local séparé.
+- **Micro de conversation :** délai de fin de phrase demandé au moteur Android réduit, vocabulaire des secours ajouté aux termes de biais linguistique, reprises du moteur existantes conservées.
+- **Appel après « oui » :** la tentative d'accessibilité vérifie toujours le numéro exact et un bouton Appeler du composeur natif ; la fenêtre de recherche et le nombre de tentatives sont élargis pour les transitions lentes d'HyperOS. Senshin IA ne devient pas l'application Téléphone par défaut.
+- **Limite non masquée :** un build ou un clic d'accessibilité ne prouve pas qu'un appel a été établi. Android réserve l'appel d'urgence direct via TelecomManager au composeur par défaut ou à une application système préinstallée ; le chemin Senshin sans remplacement du composeur reste une tentative contrôlée, pas une garantie à 100 %.
+- **Tests automatisés :** ajout de tests unitaires des routages 15/17/18/112/114/115/119/191/196, des formulations de secours et de la priorité sur le répertoire ; le workflow CI exécute maintenant `testDebugUnitTest` avant `assembleDebug`.
+- **Préservation :** l'application Téléphone habituelle, la SIM et la ligne de l'utilisateur restent inchangées ; aucun appel de secours réel n'est utilisé pour les tests.
+
+---
+
 ## SenshinIA 1.10.37 — nettoyage du téléphone et restauration du mode urgence (1 janvier 2027)
 
 - **Version source :** 1.10.37 / `versionCode 105`, branche `android-native`.

@@ -11,8 +11,8 @@ android {
         applicationId = "fr.senshin.ia"
         minSdk = 26
         targetSdk = 35
-        versionCode = 105
-        versionName = "1.10.37"
+        versionCode = 106
+        versionName = "1.10.38"
         manifestPlaceholders["appLabel"] = "Senshin IA"
     }
     signingConfigs {
@@ -61,5 +61,6 @@ dependencies {
     implementation("com.google.mlkit:genai-prompt:1.0.0")
     implementation(files("libs/spotify-app-remote-release-0.8.0.aar"))
     implementation("com.google.code.gson:gson:2.10.1")
+    testImplementation("junit:junit:4.13.2")
 }
 

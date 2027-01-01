@@ -1120,52 +1120,9 @@ private fun SenshinScreen(context: Context) {
             return normalized.removePrefix(prefix).trim().takeIf { it.isNotBlank() }
         }
 
-        fun isExplicitForcesDeLOrdreTarget(candidate: String): Boolean {
-            var normalized = normalizeContactName(candidate)
-                .replace(Regex("^(?:(?:hey )?senshin(?: ia)?|shenzhen|shen zhen) "), "")
-                .trim()
-
-            // Speech recognition often keeps a polite ending or joins "appelle-moi".
-            // Normalize those common forms before deciding whether this is an actual
-            // request to call the police/gendarmerie.
-            normalized = normalized
-                .replace(Regex("\\s+(?:s il te plait|s il vous plait|stp|svp|merci)$"), "")
-                .trim()
-
-            val prefixes = listOf(
-                "je voudrais que tu appelles ", "je veux que tu appelles ",
-                "je voudrais surtout appeler ", "je veux surtout appeler ",
-                "je veux juste appeler ", "je veux bien appeler ",
-                "je veux appeler ", "je voudrais appeler ", "je souhaite appeler ",
-                "est ce que tu peux appeler ", "est ce que tu pourrais appeler ",
-                "tu peux appeler ", "peux tu appeler ", "pourrais tu appeler ",
-                "appelle moi ", "appelle ", "appel moi ", "appel ",
-                "j appelle ", "j aimerais appeler ", "je veux contacter ",
-                "je voudrais contacter ", "contacte ", "contacter ",
-                "mets moi en relation avec ", "joins moi aux ", "joindre ",
-                "appeler "
-            )
-
-            // "Les forces de l'ordre" is a dedicated emergency target, never a
-            // phone-book search. Also accept the target alone as shorthand.
-            val prefixedTarget = prefixes.firstOrNull { normalized.startsWith(it) }
-                ?.let { normalized.removePrefix(it).trim() }
-            var target = (prefixedTarget ?: normalized).trim()
-            target = target
-                .removePrefix("les ").removePrefix("la ")
-                .removePrefix("le ").removePrefix("des ").trim()
-            val emergencyTargets = setOf(
-                "forces de l ordre", "force de l ordre", "forces de police",
-                "police", "police nationale", "police secours",
-                "flic", "flics", "policier", "policiers",
-                "gendarmerie", "gendarme", "gendarmes",
-                "17", "numero 17"
-            )
-            return target in emergencyTargets
-        }
-
-        val forcesDeLOrdreRequest = (listOf(rawMessage) + alternatives)
-            .any { isExplicitForcesDeLOrdreTarget(it) }
+        val explicitEmergencyTarget = (listOf(rawMessage) + alternatives)
+            .firstNotNullOfOrNull { EmergencyVoiceRouter.resolve(it) }
+        val forcesDeLOrdreRequest = explicitEmergencyTarget?.number == "17"
 
         fun resolveCallContact(candidate: String) = extractSpokenCallTarget(candidate)?.let { requested ->
             phoneBookContacts.firstOrNull { contactNameMatches(requested, it.name) }
@@ -1176,11 +1133,11 @@ private fun SenshinScreen(context: Context) {
                 } else null
         }
 
-        val matchedContactAlternative = if (!forcesDeLOrdreRequest && fromVoice && phoneContactsAccessGranted) {
+        val matchedContactAlternative = if (explicitEmergencyTarget == null && fromVoice && phoneContactsAccessGranted) {
             alternatives.firstNotNullOfOrNull { resolveCallContact(it) }
         } else null
         val message = when {
-            forcesDeLOrdreRequest -> "appelle les forces de l'ordre"
+            explicitEmergencyTarget != null -> explicitEmergencyTarget.command
             matchedContactAlternative != null -> "appelle ${matchedContactAlternative.name}"
             else -> rawMessage
         }
@@ -1672,6 +1629,11 @@ private fun SenshinScreen(context: Context) {
             }
             return
         }
+        if (explicitEmergencyTarget != null) {
+            requestCall(explicitEmergencyTarget.number, explicitEmergencyTarget.label)
+            return
+        }
+
         val requestedContactName = if (command.startsWith("appelle ")) {
             command.removePrefix("appelle").trim()
                 .replace(Regex("""^(?:moi |mon |ma |mes |le |la |les )"""), "")
@@ -1722,39 +1684,6 @@ private fun SenshinScreen(context: Context) {
                 chat.add(ChatMessage(false, status))
                 speak(status)
             }
-            return
-        }
-
-        val asksEmergencyServices = command.startsWith("appelle ") && (
-            explicitForcesDeLOrdreRequest ||
-                normalizedQuestion.contains("police nationale") ||
-                normalizedQuestion.contains("police") ||
-                normalizedQuestion.contains("flics") ||
-                normalizedQuestion.contains("gendarmerie") ||
-                normalizedQuestion.contains("gendarmes") ||
-                normalizedQuestion.contains("le 17") ||
-                normalizedQuestion.contains("numero 17")
-        )
-        val asksFirefighters = command.startsWith("appelle ") &&
-            (command.contains("pompiers") || command.contains("sapeurs pompiers") || command.contains("le 18"))
-        val asksSamu = command.startsWith("appelle ") &&
-            (command.contains("samu") || command.contains("le 15"))
-        val asksEuropeanEmergency = command.startsWith("appelle ") &&
-            (command.contains("112") || command.contains("urgence européenne") || command.contains("urgence europeenne"))
-        if (asksEmergencyServices || asksFirefighters || asksSamu || asksEuropeanEmergency) {
-            val number = when {
-                asksFirefighters -> "18"
-                asksSamu -> "15"
-                asksEuropeanEmergency -> "112"
-                else -> "17"
-            }
-            val label = when (number) {
-                "17" -> "la police nationale / gendarmerie, 17"
-                "18" -> "les pompiers, 18"
-                "15" -> "le SAMU, 15"
-                else -> "les urgences, 112"
-            }
-            requestCall(number, label)
             return
         }
 
@@ -3314,15 +3243,24 @@ private fun SenshinScreen(context: Context) {
             if (forceStart) {
                 returnToPreviousAppAfterVoiceTurn = activity?.shouldReturnToPreviousAppAfterWake() == true
             }
-            // Consume and deliberately discard any transcript saved by an older build.
-            // Vosk is now only the wake detector; no Vosk text can be submitted as a command.
-            activity?.consumePendingWakeCommand()
+            val firstWakeCommand = activity?.consumePendingWakeCommand()?.trim().orEmpty()
             if (forceStart) {
-                // Senshinia remains open after commands. A completed turn returns only
-                // the microphone to hotword standby; it never closes this Activity.
-                // Keep the handoff pending until SpeechRecognizer.onReadyForSpeech.
-                // startListening must see the pending ID so it does not send a second PAUSE.
-                if (!voiceSessionActive && !isListening) startListening("command")
+                returnToPreviousAppAfterVoiceTurn = activity?.shouldReturnToPreviousAppAfterWake() == true
+                if (firstWakeCommand.isNotBlank()) {
+                    // Vosk transfers the complete wake-word utterance, not only the
+                    // wake syllable. Process it now so the command is not lost while
+                    // Android SpeechRecognizer takes ownership of the microphone.
+                    activity?.acknowledgePendingWakeConversation()
+                    voiceSessionActive = true
+                    pendingMicrophoneMode = "command"
+                    automaticSpeechRetryCount = 0
+                    latestProcessMessage(firstWakeCommand, true, listOf(firstWakeCommand), null)
+                    voiceSessionActive = voiceSessionActive || hasPendingVoiceFollowUp()
+                } else if (!voiceSessionActive && !isListening) {
+                    // If the user only said the wake word, start a fresh Android capture.
+                    // The handoff remains pending until SpeechRecognizer confirms readiness.
+                    startListening("command")
+                }
             } else if (voiceSessionActive || isListening) {
                 // Physical double tap keeps its existing toggle-to-stop behavior.
                 stopVoiceSession()
@@ -4281,8 +4219,8 @@ private fun speechIntent() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).ap
     // Give the driver enough time to finish a natural sentence, including a pause
     // before a place name or playlist. Engines may clamp these optional values.
     putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 1_000L)
-    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 15_000L)
-    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 12_000L)
+    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 3_000L)
+    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1_800L)
     putExtra(RecognizerIntent.EXTRA_PROMPT, "Parle naturellement à Senshin")
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         putStringArrayListExtra(
@@ -4295,7 +4233,9 @@ private fun speechIntent() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).ap
                 "navigue vers", "itinéraire", "conduis-moi", "emmène-moi",
                 "Spotify", "playlist", "lance ma playlist", "joue ma playlist",
                 "monte le son", "baisse le son", "volume", "morceau suivant",
-                "appelle", "appelle Anna", "main courante", "ronde", "sécurité",
+                "appelle", "appelle Anna", "appelle les pompiers", "sapeurs-pompiers", "pompiers", "18",
+                "SAMU", "15", "police", "forces de l'ordre", "gendarmerie", "17", "secours", "112",
+                "114", "115", "119", "191", "196", "main courante", "ronde", "sécurité",
                 "Carnoules", "La Garde", "Cuers", "Brignoles", "Puget-Ville"
             )
         )
