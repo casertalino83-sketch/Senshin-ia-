@@ -6,7 +6,10 @@
 - **Fonctions incluses :** correction 1.10.35 de la reconnaissance des demandes d'appel à la police/gendarmerie, et automatisation d'accessibilité 1.10.34.
 - **Téléphone par défaut :** Senshinia Preview ne demande pas le rôle `ROLE_DIALER` et ne remplace pas l'application Téléphone Android.
 - **Confirmation :** l'appel vers les secours reste soumis à « oui/non ». Après « oui », ouverture du composeur natif et tentative d'action Appeler si le numéro exact et le bouton sont accessibles.
-- **Validation :** compilation CI à effectuer pour 1.10.36. Essai sur POCO X7 Pro/HyperOS toujours indispensable ; aucun appel vers un numéro d'urgence ne doit être utilisé pour tester.
+- **Build CI vérifié :** GitHub Actions #653, run `53080161174`, conclusion **success**, commit `91324c61fa92b316189eb2de2565061cf3d2a886`, branche `android-native`. `assembleDebug` et téléversement de l'artefact réussis.
+- **Artefact Preview :** ID `18377862598`, ZIP 26 878 718 octets ; SHA-256 ZIP `40fa47e000d6f7866e47adc7eb38eaf548696e556612698ae40f611d87752c68`.
+- **APK Preview extraite :** `Senshinia-Preview-1.10.36.apk`, 54 315 966 octets ; SHA-256 `8261a46a412021e768b3e6ce19cbe350173e8c98f9a64487034c579fe2e708ae`. ZIP et APK passent `unzip -t`, sans erreur.
+- **Limite de validation matérielle :** la reconnaissance et le clic d'accessibilité restent à tester sur le POCO X7 Pro/HyperOS. Aucun appel vers un numéro d'urgence n'a été utilisé pour tester.
 - **Préservation :** rondes, sons et vibrations non modifiés.
 
 ---
