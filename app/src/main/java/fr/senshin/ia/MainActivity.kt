@@ -166,6 +166,12 @@ class MainActivity : ComponentActivity() {
         private set
     var pendingWakeCommandShouldReturn by mutableStateOf(false)
         private set
+    var pendingDialNumber by mutableStateOf<String?>(null)
+        private set
+
+    fun consumePendingDialNumber() {
+        pendingDialNumber = null
+    }
 
     fun shouldReturnToPreviousAppAfterWake(): Boolean = pendingWakeCommandShouldReturn
 
@@ -293,6 +299,12 @@ class MainActivity : ComponentActivity() {
 
     private fun handleVoiceLaunchIntent(incoming: Intent?) {
         incoming ?: return
+        if (incoming.action == Intent.ACTION_DIAL) {
+            pendingDialNumber = incoming.data
+                ?.takeIf { it.scheme.equals("tel", ignoreCase = true) }
+                ?.schemeSpecificPart
+                .orEmpty()
+        }
         val wakeRequestId = incoming.getLongExtra(EXTRA_WAKE_REQUEST_ID, 0L)
         val isWakeWordRequest = wakeRequestId > 0L
         val wakeCommand = incoming.getStringExtra(EXTRA_WAKE_COMMAND)?.trim().orEmpty()
@@ -352,6 +364,11 @@ private fun SenshinScreen(context: Context) {
     val resumeCounter = (context as? MainActivity)?.resumeCounter ?: 0
     val prefs = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
     var selectedTab by remember { mutableStateOf(SenshinTab.HOME) }
+    val mainActivity = context as? MainActivity
+    val pendingDialNumber = mainActivity?.pendingDialNumber
+    LaunchedEffect(pendingDialNumber) {
+        if (pendingDialNumber != null) selectedTab = SenshinTab.PHONE
+    }
     var activitySection by remember { mutableStateOf(ActivitySection.HOME) }
     var interval by remember { mutableIntStateOf(prefs.getInt(KEY_INTERVAL, 60)) }
     var advance by remember { mutableIntStateOf(prefs.getInt(KEY_ADVANCE, 0)) }
@@ -3414,7 +3431,9 @@ private fun SenshinScreen(context: Context) {
                     SenshinPhoneDashboard(
                         context = context,
                         contacts = phoneBookContacts.map { SenshinContactRow(it.name, it.phone) },
-                        onStatus = { status = it }
+                        onStatus = { status = it },
+                        initialNumber = pendingDialNumber,
+                        onInitialNumberConsumed = { mainActivity?.consumePendingDialNumber() }
                     )
                 }
                 SenshinTab.ACTIVITY -> when (activitySection) {
