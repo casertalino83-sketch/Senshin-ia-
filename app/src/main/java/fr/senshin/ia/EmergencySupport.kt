@@ -231,7 +231,7 @@ internal object EmergencySupport {
             return false
         }
         if (!isEmergencyKeyServiceEnabled(context)) {
-            notify(context, "Accessibilité nécessaire", "Active d'abord le service « Senshinia — bouton d'urgence » dans Accessibilité. Le test doit vérifier le clic automatique.")
+            notify(context, "Accessibilité nécessaire", "Active d'abord le service « Senshin IA — bouton d'urgence » dans Accessibilité. Le test doit vérifier le clic automatique.")
             return false
         }
         return startAccessibilityDialerCall(context, number, config.testName.ifBlank { "contact de test" }, emergency = false)
@@ -540,7 +540,9 @@ internal object EmergencySupport {
     private fun placeCall(context: Context, number: String): Boolean {
         val clean = cleanNumber(number)
         if (clean in emergencyNumbers) {
-            if (startAccessibilityDialerCall(context, clean, "urgence $clean", emergency = true)) return true
+            // Preserve the established emergency-mode behavior: hand off to the
+            // user's real default Phone app. The separate confirmed voice-call
+            // path uses the bounded accessibility click only after an explicit "yes".
             val dialIntent = Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", clean, null))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             return try {
@@ -692,7 +694,7 @@ internal fun EmergencySettingsCard(context: Context) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Text("MODE URGENCE", color = Color.White, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             Text(
-                "Application de test : Senshinia Preview · version 1.10.36-preview",
+                "Senshin IA · version ${BuildConfig.VERSION_NAME}",
                 color = Color(0xFF8DBBFF),
                 style = MaterialTheme.typography.labelMedium
             )
@@ -838,7 +840,7 @@ internal fun EmergencySettingsCard(context: Context) {
 
             Text(
                 if (EmergencySupport.isEmergencyKeyServiceEnabled(context))
-                    "Accessibilité active : nécessaire au clic automatique sur Appeler et au raccourci Volume +. Le maintien long des écouteurs ne déclenche pas l'urgence."
+                    "Accessibilité active : nécessaire au clic automatique après confirmation vocale et au raccourci Volume +."
                 else
                     "Accessibilité inactive : active ce service pour que Senshin puisse tenter le clic automatique sur Appeler. Il sert aussi au raccourci Volume +.",
                 color = if (EmergencySupport.isEmergencyKeyServiceEnabled(context)) Color(0xFF42C982) else Color(0xFFFFC46B),
@@ -861,7 +863,7 @@ internal fun EmergencySettingsCard(context: Context) {
                     status = if (openedDirectly) {
                         "Écran d'accessibilité Senshinia ouvert. Active « Utiliser le service », puis confirme. Cette autorisation permet aussi à Senshin de tenter le clic automatique sur Appeler dans ton composeur habituel."
                     } else {
-                        "Dans Accessibilité > Applications installées, ouvre « Senshinia — bouton d'urgence », active « Utiliser le service », puis confirme. Reviens ici et relance le test d'appel personnel."
+                        "Dans Accessibilité > Applications installées, ouvre « Senshin IA — bouton d'urgence », active « Utiliser le service », puis confirme. Reviens ici et relance le test d'appel personnel."
                     }
                 },
                 modifier = Modifier.fillMaxWidth()
