@@ -874,7 +874,7 @@ internal fun EmergencySettingsCard(context: Context) {
                     status = if (EmergencySupport.isEmergencyKeyServiceEnabled(context))
                         "Le filtre d'accessibilité est actif. Il surveille le maintien de Volume + du téléphone pendant cinq secondes. Les écouteurs ne déclenchent plus le mode urgence."
                     else
-                        "Le service n’est pas activé. Ouvre Accessibilité > Applications installées > Senshinia — bouton d’urgence, puis active « Utiliser le service »."
+                        "Le service n’est pas activé. Ouvre Accessibilité > Applications installées > Senshin IA — bouton d’urgence, puis active « Utiliser le service »."
                 },
                 modifier = Modifier.fillMaxWidth()
             ) { Text("Vérifier l'activation de Volume +") }
