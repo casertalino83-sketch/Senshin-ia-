@@ -1,3 +1,16 @@
+## 1 janvier 2027 — refonte visuelle et fondations Télécom (branche feature/native-dialer-foundation)
+
+- Alignement du tableau de bord sur la maquette choisie : SENSHIN blanc / IA rouge, même palette sombre, raccourcis Appeler, Messages, Agenda, Musique.
+- Ajout de l'écran Assistant conversationnel : affichage de l'historique, saisie écrite, démarrage/arrêt micro et arrêt TTS, en réutilisant `processMessage`, le moteur vocal et la synthèse existants.
+- Ajout de la réception d'intents `ACTION_DIAL` : ouverture de l'onglet Téléphone et préremplissage du numéro demandé.
+- Enregistrement des composants `SenshinInCallService`, `SenshinInCallActivity` et `SenshinCallActionReceiver` dans le manifeste ; le contrôleur Telecom existant gère états d'appel, commandes, audio et notifications entrantes/manquées.
+- Le clavier choisit Telecom seulement si le rôle téléphone est détenu, et garde le composeur Android comme repli.
+- Icône adaptive : fond plus profond et monochrome aligné à l'œil rouge ; l'illustration foreground WebP déjà utilisée par l'icône est conservée.
+- Nettoyage du fichier UI et du document de refonte provisoires qui faisaient doublon ; le cahier des charges principal `docs/SENSHINIA_FINAL_REDESIGN_SPEC.md` reste la référence.
+- Validation : tests/compilation CI pas encore confirmés au moment du commit ; appareil POCO X7 Pro non testé. Aucun rôle Téléphone ou SMS demandé, aucune urgence réelle testée.
+
+---
+
 ## SenshinIA 1.10.39 — appels d'urgence vocaux immédiats et transfert micro sécurisé (1 janvier 2027)
 
 - **Version source :** 1.10.39 / `versionCode 107`, branche `android-native`.
