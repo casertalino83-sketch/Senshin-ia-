@@ -692,7 +692,7 @@ internal fun EmergencySettingsCard(context: Context) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Text("MODE URGENCE", color = Color.White, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             Text(
-                "Enregistre les trois contacts qui recevront ta position. En urgence silencieuse, Senshinia tente aussi un SMS au 114 et des SMS aux proches avec la position GPS si elle est disponible. Après confirmation vocale, Senshinia transmet l'appel au service Télécom Android lorsque Senshinia est l'application Téléphone par défaut.",
+                "Enregistre les contacts qui recevront ta position. Après une demande vocale d'appel aux secours, Senshin demande toujours « oui » ou « non ». Après « oui », elle ouvre ton application Téléphone habituelle et tente d'activer automatiquement le bouton Appeler avec l'accessibilité. Senshinia ne devient pas l'application Téléphone par défaut.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall
             )
