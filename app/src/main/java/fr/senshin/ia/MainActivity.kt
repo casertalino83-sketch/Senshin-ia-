@@ -906,7 +906,7 @@ private fun SenshinScreen(context: Context) {
         // Do not play TTS over an emergency call being started.
         if (!target.emergency) speak(status) else spokenReply = status
     }
-    fun requestCall(number: String, label: String) {
+    fun requestCall(number: String, label: String, immediateEmergency: Boolean = false) {
         voiceSessionActive = true
         voiceRecognitionFailures = 0
         val digits = number.filter(Char::isDigit)
@@ -917,8 +917,17 @@ private fun SenshinScreen(context: Context) {
             return
         }
         val emergency = digits in setOf("15", "17", "18", "112", "114", "115", "119", "191", "196")
-        // Keep the explicit spoken confirmation for every emergency call.
-        // After "oui", use the accessibility bridge in the user's existing Phone app.
+        if (emergency && immediateEmergency) {
+            // An explicit spoken emergency request is already the user's instruction.
+            // Do not add a second "oui" step; pass it to the native phone flow now.
+            pendingCall = null
+            voiceSessionActive = false
+            confirmedCall = PendingCall(number, label, emergency = true)
+            status = "Demande vocale d'urgence reconnue : $label. Je transmets immédiatement au téléphone Android."
+            chat.add(ChatMessage(false, status))
+            return
+        }
+        // Typed emergency requests and ordinary contact calls retain yes/no confirmation.
         // Senshin IA never requests or owns the default Phone role.
         pendingCall = PendingCall(number, label, emergency)
         status = if (emergency) {
@@ -1609,6 +1618,16 @@ private fun SenshinScreen(context: Context) {
             spokenReply = status
             return
         }
+        // A fresh, explicit emergency request takes priority over an older pending
+        // contact confirmation and is dispatched immediately when spoken.
+        if (explicitEmergencyTarget != null) {
+            requestCall(
+                explicitEmergencyTarget.number,
+                explicitEmergencyTarget.label,
+                immediateEmergency = fromVoice
+            )
+            return
+        }
         if (pendingCall != null) {
             when {
                 isNegativeCallConfirmation(command) -> {
@@ -1627,10 +1646,6 @@ private fun SenshinScreen(context: Context) {
                     if (!fromVoice) speak(status)
                 }
             }
-            return
-        }
-        if (explicitEmergencyTarget != null) {
-            requestCall(explicitEmergencyTarget.number, explicitEmergencyTarget.label)
             return
         }
 
@@ -3092,26 +3107,51 @@ private fun SenshinScreen(context: Context) {
                 // closed AudioRecord and published that ownership has been released.
                 aiScope.launch {
                     val audioPrefs = context.getSharedPreferences("senshin_local_data", Context.MODE_PRIVATE)
-                    val deadline = android.os.SystemClock.elapsedRealtime() + 2_500L
-                    while (
-                        !audioPrefs.getBoolean(MainActivity.PREF_WAKE_AUDIO_RELEASED, false) &&
-                        android.os.SystemClock.elapsedRealtime() < deadline
-                    ) {
-                        kotlinx.coroutines.delay(40L)
+                    var released = audioPrefs.getBoolean(MainActivity.PREF_WAKE_AUDIO_RELEASED, false)
+
+                    // Never let Vosk and Android SpeechRecognizer compete for the same input.
+                    // Give HyperOS time to close AudioRecord, then send one bounded pause retry.
+                    repeat(2) { attempt ->
+                        if (!released && voiceSessionActive && !isListening) {
+                            val timeoutMs = if (attempt == 0) 6_000L else 3_500L
+                            val deadline = android.os.SystemClock.elapsedRealtime() + timeoutMs
+                            while (
+                                voiceSessionActive &&
+                                !released &&
+                                android.os.SystemClock.elapsedRealtime() < deadline
+                            ) {
+                                kotlinx.coroutines.delay(50L)
+                                released = audioPrefs.getBoolean(MainActivity.PREF_WAKE_AUDIO_RELEASED, false)
+                            }
+                            if (!released && attempt == 0 && voiceSessionActive) {
+                                android.util.Log.w(
+                                    "SenshinSpeech",
+                                    "Le micro de veille n'a pas confirmé sa libération après 6 secondes ; nouvelle demande de pause."
+                                )
+                                WakeWordService.pause(context)
+                            }
+                        }
                     }
-                    val released = audioPrefs.getBoolean(MainActivity.PREF_WAKE_AUDIO_RELEASED, false)
+
+                    if (!voiceSessionActive) return@launch
                     if (!released) {
-                        android.util.Log.w(
-                            "SenshinSpeech",
-                            "Le délai d'attente du microphone Vosk a expiré ; tentative de reprise de SpeechRecognizer."
-                        )
-                    } else {
-                        android.util.Log.i(
-                            "SenshinSpeech",
-                            "Microphone de réveil confirmé libéré ; transfert à SpeechRecognizer."
-                        )
+                        activeSpeechCaptureGeneration += 1
+                        speechWatchdogToken += 1
+                        isListening = false
+                        voiceSessionActive = false
+                        val failure = "Le micro de veille n'a pas confirmé sa libération. Je n'ouvre pas une deuxième écoute pour éviter un conflit audio. Relance Senshin avec tes écouteurs ou depuis l'application."
+                        status = failure
+                        chat.add(ChatMessage(false, failure))
+                        (context as? MainActivity)?.failPendingWakeConversation(failure)
+                        android.util.Log.e("SenshinSpeech", failure)
+                        return@launch
                     }
-                    kotlinx.coroutines.delay(120L)
+
+                    android.util.Log.i(
+                        "SenshinSpeech",
+                        "Microphone de veille confirmé libéré ; transfert à SpeechRecognizer."
+                    )
+                    kotlinx.coroutines.delay(180L)
                     if (voiceSessionActive && !isListening) listenNow()
                 }
             } else {
@@ -4216,11 +4256,11 @@ private fun speechIntent() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).ap
     putExtra(RecognizerIntent.EXTRA_PREFER_OFFLINE, false)
     putExtra(RecognizerIntent.EXTRA_PARTIAL_RESULTS, true)
     putExtra(RecognizerIntent.EXTRA_MAX_RESULTS, 7)
-    // Give the driver enough time to finish a natural sentence, including a pause
-    // before a place name or playlist. Engines may clamp these optional values.
+    // Leave room for a stressed speaker to pause mid-command; recognition engines
+    // may clamp these optional values, so the app also retries bounded capture failures.
     putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_MINIMUM_LENGTH_MILLIS, 1_000L)
-    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 3_000L)
-    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 1_800L)
+    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_COMPLETE_SILENCE_LENGTH_MILLIS, 5_000L)
+    putExtra(RecognizerIntent.EXTRA_SPEECH_INPUT_POSSIBLY_COMPLETE_SILENCE_LENGTH_MILLIS, 3_000L)
     putExtra(RecognizerIntent.EXTRA_PROMPT, "Parle naturellement à Senshin")
     if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
         putStringArrayListExtra(
@@ -4233,8 +4273,11 @@ private fun speechIntent() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).ap
                 "navigue vers", "itinéraire", "conduis-moi", "emmène-moi",
                 "Spotify", "playlist", "lance ma playlist", "joue ma playlist",
                 "monte le son", "baisse le son", "volume", "morceau suivant",
-                "appelle", "appelle Anna", "appelle les pompiers", "sapeurs-pompiers", "pompiers", "18",
-                "SAMU", "15", "police", "forces de l'ordre", "gendarmerie", "17", "secours", "112",
+                "appelle", "appelle Anna", "appelle le pompier", "appelle les pompiers",
+                "appelle les sapeurs-pompiers", "pompiers", "sapeurs-pompiers", "18",
+                "appelle le SAMU", "SAMU", "15", "appelle la police", "police",
+                "appelle les forces de l'ordre", "forces de l'ordre", "appelle la gendarmerie",
+                "gendarmerie", "17", "appelle les secours", "secours", "112",
                 "114", "115", "119", "191", "196", "main courante", "ronde", "sécurité",
                 "Carnoules", "La Garde", "Cuers", "Brignoles", "Puget-Ville"
             )
