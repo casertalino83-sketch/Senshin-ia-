@@ -227,7 +227,8 @@ internal fun SenshinPhoneDashboard(
     contacts: List<SenshinContactRow>,
     onStatus: (String) -> Unit,
     initialNumber: String? = null,
-    onInitialNumberConsumed: () -> Unit = {}
+    onInitialNumberConsumed: () -> Unit = {},
+    onOpenMessages: () -> Unit = {}
 ) {
     val prefs = remember { context.getSharedPreferences("senshin_phone_ui", Context.MODE_PRIVATE) }
     var section by remember { mutableStateOf(PhoneHomeSection.FAVORITES) }
@@ -267,24 +268,10 @@ internal fun SenshinPhoneDashboard(
             onStatus("Le composeur Android n'a pas pu être ouvert.")
         }
     }
-    fun openMessages() {
-        val launch = Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_APP_MESSAGING)
-        try {
-            launch.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-            context.startActivity(launch)
-        } catch (_: Exception) {
-            try {
-                context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("content://sms/")).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-            } catch (_: Exception) {
-                onStatus("L'application Messages Android est indisponible.")
-            }
-        }
-    }
-
     Column(Modifier.fillMaxSize().background(SenshinPalette.background).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
             Text("Téléphone", color = SenshinPalette.text, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-            TextButton(onClick = { openMessages() }) { Text("▣  Messages", color = SenshinPalette.accentSoft, fontWeight = FontWeight.SemiBold) }
+            TextButton(onClick = onOpenMessages) { Text("▣  Messages", color = SenshinPalette.accentSoft, fontWeight = FontWeight.SemiBold) }
         }
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
             PhoneHomeSection.values().forEach { item ->
