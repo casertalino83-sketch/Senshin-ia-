@@ -1,3 +1,19 @@
+## SenshinIA 1.10.39 — appels d'urgence vocaux immédiats et transfert micro sécurisé (1 janvier 2027)
+
+- **Version source :** 1.10.39 / `versionCode 107`, branche `android-native`.
+- **Commande vocale d'urgence :** une demande explicite reconnue à la voix pour les pompiers (18), le SAMU (15), la police/gendarmerie (17), le 112 ou les numéros d'urgence déjà pris en charge est transmise immédiatement au parcours d'appel ; aucun deuxième « oui » n'est demandé. Une demande écrite et un appel ordinaire à un contact conservent leur confirmation.
+- **Priorité aux secours :** le routage des services d'urgence est évalué avant une confirmation de contact en attente et avant la recherche dans le répertoire. Les variantes reconnues comme « appelle le pompier maintenant », « appelle la police tout de suite » ou « appelle les gendarmes » ne doivent pas être détournées vers un contact enregistré. La police municipale reste un cas local distinct.
+- **Limite Android / appel sans toucher l'écran :** Senshin ne remplace toujours pas l'application Téléphone. Si le service « Senshin IA — bouton d'urgence » est activé dans Accessibilité, Senshin ouvre le composeur natif et tente de sélectionner le bouton Appeler après vérification du numéro exact. HyperOS ou l'interface du composeur peut empêcher ce clic ; dans ce cas le composeur reste ouvert et l'appel doit être lancé manuellement. Un clic envoyé ne prouve pas que l'appel est connecté.
+- **Appel réellement mains libres :** sans dépendre de l'accessibilité du composeur, il faudrait faire de Senshin une application Téléphone Android complète et demander à l'utilisateur le rôle système Téléphone par défaut. Cela remplace la gestion actuelle des appels entrants/sortants et exige une vraie interface d'appel ; ce changement n'est pas activé dans cette version.
+- **Solution de secours du téléphone :** configurer séparément le SOS d'urgence intégré à Android/HyperOS (réglages Sécurité et urgence, raccourci par cinq pressions rapides sur Alimentation, actions automatiques disponibles selon le modèle). Cette voie ne dépend pas du micro de Senshin.
+- **Transfert du microphone :** Senshin attend maintenant une confirmation réelle de libération du micro Vosk/AudioRecord avant de démarrer SpeechRecognizer. Après 6 secondes, une seconde demande de pause est envoyée et l'application attend encore 3,5 secondes. Si la libération n'est toujours pas confirmée, la capture concurrente est bloquée et un état d'échec est affiché au lieu de lancer deux moteurs micro en même temps.
+- **Reconnaissance française :** le temps de silence de fin de phrase demandé au moteur passe à 5 secondes (silence partiel : 3 secondes) et les formulations des secours sont ajoutées au vocabulaire de biaisage Android. Les moteurs Android peuvent ignorer ou limiter ces paramètres ; aucune application ne peut garantir la bonne transcription dans tout bruit ambiant.
+- **Tests :** tests unitaires supplémentaires pour les variantes « pompier », « police » et « gendarmes ». Aucun numéro d'urgence réel n'est utilisé pour les essais automatisés.
+- **Validation appareil :** le build et les tests automatisés doivent réussir dans GitHub Actions. Le microphone physique, la détection depuis les écouteurs et le clic du composeur restent à valider sur le POCO X7 Pro / HyperOS ; ne pas annoncer ce comportement matériel comme validé avant essai réel.
+- **Préservation :** l'application Téléphone habituelle, la SIM, les rondes, les alertes sonores/vibrations, les contacts, les notes et les autres commandes ne sont pas remplacés.
+
+---
+
 ## SenshinIA 1.10.38 — correction du transfert micro et routage des secours (1 janvier 2027)
 
 - **Version source :** 1.10.38 / `versionCode 106`, branche `android-native`.
