@@ -1,3 +1,16 @@
+## SenshinIA 1.10.36 — aperçu clairement séparé de l'application principale (1 janvier 2027)
+
+- **Version source :** 1.10.36 / `versionCode 104`, branche `android-native`.
+- **Nom du build Preview :** le nom affiché dans le lanceur Android devient « Senshinia Preview » au lieu de « Senshinia » pour distinguer l'APK de test de l'application standard.
+- **Package :** le build Preview reste `fr.senshin.ia.preview`, indépendant de l'application principale `fr.senshin.ia`. Installer cette Preview ne remplace pas l'application standard.
+- **Fonctions incluses :** correction 1.10.35 de la reconnaissance des demandes d'appel à la police/gendarmerie, et automatisation d'accessibilité 1.10.34.
+- **Téléphone par défaut :** Senshinia Preview ne demande pas le rôle `ROLE_DIALER` et ne remplace pas l'application Téléphone Android.
+- **Confirmation :** l'appel vers les secours reste soumis à « oui/non ». Après « oui », ouverture du composeur natif et tentative d'action Appeler si le numéro exact et le bouton sont accessibles.
+- **Validation :** compilation CI à effectuer pour 1.10.36. Essai sur POCO X7 Pro/HyperOS toujours indispensable ; aucun appel vers un numéro d'urgence ne doit être utilisé pour tester.
+- **Préservation :** rondes, sons et vibrations non modifiés.
+
+---
+
 ## SenshinIA 1.10.35 — correction de la reconnaissance vocale des appels police/gendarmerie (1 janvier 2027)
 
 - **Version source :** 1.10.35 / `versionCode 103`, branche `android-native`.
