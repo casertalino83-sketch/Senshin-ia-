@@ -19,7 +19,6 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.weight
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -333,7 +332,7 @@ internal fun SenshinPhoneDashboard(context: Context, contacts: List<SenshinConta
                 onClick = {
                     try {
                         val insert = Intent(ContactsContract.Intents.Insert.ACTION).apply {
-                            type = ContactsContract.RawContacts.CONTENT_TYPE
+                            type = ContactsContract.Contacts.CONTENT_TYPE
                             putExtra(ContactsContract.Intents.Insert.PHONE, dialedNumber)
                             addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         }
