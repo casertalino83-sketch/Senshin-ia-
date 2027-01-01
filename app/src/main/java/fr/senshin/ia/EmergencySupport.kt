@@ -785,7 +785,7 @@ internal fun EmergencySettingsCard(context: Context) {
             }
 
             Text(
-                "Senshinia ne demande pas le rôle Téléphone et ne remplace pas ton application Téléphone. Après ta confirmation vocale, elle ouvre le composeur habituel et tente un clic d'accessibilité uniquement si le numéro exact et le bouton Appeler sont visibles.",
+                "Senshin IA ne demande pas le rôle Téléphone et ne remplace pas ton application Téléphone. Après ta confirmation vocale « oui », elle ouvre ton composeur habituel et tente le clic Appeler uniquement si le numéro exact et le bouton sont visibles. Le mode urgence physique conserve son comportement habituel.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall
             )
@@ -833,7 +833,7 @@ internal fun EmergencySettingsCard(context: Context) {
             ) { Text("Tester un appel vers le contact personnel") }
 
             Text(
-                "Important : Senshinia ne remplace pas ton application Téléphone. Le test ci-dessous ouvre le composeur habituel et tente le clic Appeler après vérification du numéro exact. Un clic envoyé ne prouve pas que l'appel est connecté ; l'accessibilité peut échouer selon HyperOS ou l'écran affiché. Les appels d'urgence ne doivent pas dépendre de cette automatisation tant qu'elle n'a pas été testée sur ton téléphone.",
+                "Important : Senshinia ne remplace pas ton application Téléphone. Le test personnel ci-dessous ouvre ton composeur habituel et vérifie le clic d'accessibilité. Un clic envoyé ne prouve pas que l'appel est connecté ; la compatibilité dépend de l'interface Android/HyperOS. Le mode urgence physique reste indépendant de cette automatisation.",
                 color = Color(0xFFFFC46B),
                 style = MaterialTheme.typography.bodySmall
             )
