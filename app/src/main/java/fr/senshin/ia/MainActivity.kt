@@ -3379,9 +3379,15 @@ private fun SenshinScreen(context: Context) {
                         },
                         onOpenSettings = { selectedTab = SenshinTab.TOOLS },
                         onOpenCalendar = { status = SenshinDeviceActions.openCalendar(context) },
-                        onOpenNotes = {
-                            selectedTab = SenshinTab.ACTIVITY
-                            activitySection = ActivitySection.NOTES
+                        onOpenMessages = {
+                            try {
+                                context.startActivity(
+                                    Intent(Intent.ACTION_MAIN)
+                                        .addCategory(Intent.CATEGORY_APP_MESSAGING)
+                                )
+                            } catch (_: Exception) {
+                                status = "L'application Messages Android est indisponible."
+                            }
                         },
                         onOpenMusic = { status = SenshinDeviceActions.openSpotify(context) },
                         onOpenEmergency = {
@@ -3390,19 +3396,19 @@ private fun SenshinScreen(context: Context) {
                         }
                     )
                 }
-                SenshinTab.ASSISTANT -> HomePage(
-                    modifier = Modifier.padding(innerPadding),
-                    assistantSpeech = spokenReply,
+                SenshinTab.ASSISTANT -> SenshinAssistantPage(
+                    messages = chat.map { it.fromUser to it.text },
+                    status = status,
+                    listening = isListening || voiceSessionActive,
+                    speaking = assistantSpeaking,
+                    onSendMessage = { message ->
+                        latestProcessMessage(message, false, emptyList(), null)
+                    },
                     onToggleVoice = {
                         if (voiceSessionActive || isListening) stopVoiceSession()
                         else startListening("command")
                     },
-                    voiceSessionActive = voiceSessionActive,
-                    microphoneManuallyDisabled = microphoneManuallyDisabled,
-                    wakeWordEnabled = wakeWordEnabled,
-                    assistantSpeaking = assistantSpeaking,
-                    onStopSpeaking = { stopAssistantSpeech() },
-                    status = status
+                    onStopSpeaking = { stopAssistantSpeech() }
                 )
                 SenshinTab.PHONE -> Box(Modifier.padding(innerPadding)) {
                     SenshinPhoneDashboard(
