@@ -131,7 +131,7 @@ internal object SenshinCallController {
                 CallEndpoint.TYPE_SPEAKER -> SenshinAudioRoutes.SPEAKER
                 else -> null
             }
-            routeType?.let { SenshinAudioEndpoint(endpoint.identifier, endpoint.endpointName.toString(), it) }
+            routeType?.let { SenshinAudioEndpoint(endpoint.identifier.toString(), endpoint.endpointName.toString(), it) }
         }
     }
 
@@ -251,6 +251,8 @@ internal object SenshinCallController {
 }
 
 class SenshinInCallService : InCallService() {
+    private var availableEndpointsSnapshot: List<CallEndpoint> = emptyList()
+
     override fun onCreate() {
         super.onCreate()
         SenshinCallController.attachService(this)
@@ -279,7 +281,8 @@ class SenshinInCallService : InCallService() {
     @RequiresApi(34)
     override fun onAvailableCallEndpointsChanged(availableEndpoints: MutableList<CallEndpoint>) {
         super.onAvailableCallEndpointsChanged(availableEndpoints)
-        SenshinCallController.onAvailableEndpointsChanged(availableEndpoints)
+        availableEndpointsSnapshot = availableEndpoints.toList()
+        SenshinCallController.onAvailableEndpointsChanged(availableEndpointsSnapshot)
     }
 
     @RequiresApi(34)
@@ -297,7 +300,7 @@ class SenshinInCallService : InCallService() {
             SenshinAudioRoutes.SPEAKER -> CallEndpoint.TYPE_SPEAKER
             else -> CallEndpoint.TYPE_EARPIECE
         }
-        val endpoint = availableCallEndpoints.firstOrNull { it.endpointType == nativeType }
+        val endpoint = availableEndpointsSnapshot.firstOrNull { it.endpointType == nativeType }
         if (endpoint == null) {
             SenshinCallController.lastError.value = "Cette sortie audio n'est pas disponible pour cet appel."
             return
@@ -318,7 +321,7 @@ class SenshinInCallService : InCallService() {
 
     internal fun updateAudioSnapshot() {
         if (Build.VERSION.SDK_INT >= 34) {
-            SenshinCallController.onAvailableEndpointsChanged(availableCallEndpoints)
+            SenshinCallController.onAvailableEndpointsChanged(availableEndpointsSnapshot)
             currentCallEndpoint?.let(SenshinCallController::onEndpointChanged)
         } else {
             callAudioState?.let(SenshinCallController::onAudioStateChanged)
