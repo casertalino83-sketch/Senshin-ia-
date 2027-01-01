@@ -779,8 +779,8 @@ internal fun EmergencySettingsCard(context: Context) {
             ) {
                 Text(
                     if (ContextCompat.checkSelfPermission(context, Manifest.permission.CALL_PHONE) == PackageManager.PERMISSION_GRANTED)
-                        "Appels sortants : autorisés"
-                    else "Autoriser les appels d'urgence"
+                        "Appels aux contacts : autorisés"
+                    else "Autoriser les appels aux contacts"
                 )
             }
 
@@ -834,6 +834,12 @@ internal fun EmergencySettingsCard(context: Context) {
 
             Text(
                 "Important : le test ci-dessous doit utiliser un numéro personnel, jamais un numéro d'urgence. Il vérifie le parcours du composeur sans appeler les secours. Un clic envoyé ne prouve pas que l'appel est connecté ; la compatibilité dépend de l'interface Android/HyperOS. Configure aussi le SOS d'urgence intégré au téléphone comme solution indépendante.",
+                color = Color(0xFFFFC46B),
+                style = MaterialTheme.typography.bodySmall
+            )
+
+            Text(
+                "SOS natif du POCO : dans Paramètres > Sécurité et urgence > SOS d'urgence, configure « Appeler les services d'urgence » et, si proposé, « Démarrer les actions automatiquement ». Ce SOS se déclenche par cinq pressions rapides sur Alimentation et reste indépendant de Senshin.",
                 color = Color(0xFFFFC46B),
                 style = MaterialTheme.typography.bodySmall
             )
