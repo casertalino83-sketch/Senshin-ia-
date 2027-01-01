@@ -40,7 +40,7 @@ android {
         }
         getByName("release") {
             signingConfig = signingConfigs.getByName("release")
-            manifestPlaceholders["appLabel"] = "Senshinia"
+            manifestPlaceholders["appLabel"] = "Senshin IA"
             isMinifyEnabled = false
         }
     }
