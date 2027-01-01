@@ -1,6 +1,5 @@
 // PROJECT CONTINUITY — before modifying this file, read SENSHINIA_START_HERE.md.
-// This file only hands ordinary calls to Android Telecom. The native Phone app
-// owns the call screen, incoming-call UI, audio route, speaker and Bluetooth state.
+// Senshin never owns the phone role. Android's existing default Phone app owns all call UI.
 package fr.senshin.ia
 
 import android.content.Context
@@ -10,25 +9,10 @@ import android.telecom.TelecomManager
 import android.util.Log
 
 /**
- * Starts an ordinary outgoing call through Android's Telecom service.
- *
- * Emergency numbers are deliberately handed to the native dialer instead.
- * Android requires a preloaded/default dialer for direct emergency placement.
- * The system dialer may require the user to confirm the emergency call.
- */
-internal fun isSenshinDefaultDialer(context: Context): Boolean {
-    return try {
-        context.getSystemService(TelecomManager::class.java)?.defaultDialerPackage == context.packageName
-    } catch (error: Exception) {
-        Log.e("SenshinPhone", "Impossible de vérifier le rôle Téléphone par défaut.", error)
-        false
-    }
-}
-
-/**
- * Starts a call through Android Telecom.
- * Emergency numbers are sent directly only while Senshinia holds ROLE_DIALER.
- * Android then routes the emergency call through the preloaded system Phone app.
+ * Starts a call after the assistant has obtained the user's confirmation.
+ * For emergency numbers, attempt the bounded accessibility action in the
+ * currently selected default Phone app; Senshin never requests ROLE_DIALER.
+ * If this attempt is unavailable, the caller opens the native dialer as fallback.
  */
 internal fun placePhoneCall(context: Context, number: String): Boolean {
     val clean = number.filterIndexed { index, char ->
@@ -37,8 +21,8 @@ internal fun placePhoneCall(context: Context, number: String): Boolean {
     if (clean.isBlank()) return false
 
     val emergencyNumbers = setOf("15", "17", "18", "112", "114", "115", "119", "191", "196")
-    if (clean in emergencyNumbers && !isSenshinDefaultDialer(context)) {
-        Log.i("SenshinPhone", "Le téléphone par défaut reste inchangé ; tentative bornée via son interface et l'accessibilité.")
+    if (clean in emergencyNumbers) {
+        Log.i("SenshinPhone", "Senshin IA conserve l'application Téléphone par défaut ; tentative bornée après confirmation vocale.")
         return EmergencySupport.startAccessibilityDialerCall(
             context,
             clean,
