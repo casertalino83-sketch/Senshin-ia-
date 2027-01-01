@@ -376,6 +376,7 @@ private fun SenshinScreen(context: Context) {
     val resumeCounter = (context as? MainActivity)?.resumeCounter ?: 0
     val prefs = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
     var selectedTab by remember { mutableStateOf(SenshinTab.HOME) }
+    var smsComposeRecipient by remember { mutableStateOf<String?>(null) }
     val mainActivity = context as? MainActivity
     val pendingDialNumber = mainActivity?.pendingDialNumber
     val pendingSmsAddress = mainActivity?.pendingSmsAddress
@@ -495,7 +496,6 @@ private fun SenshinScreen(context: Context) {
     var confirmedCall by remember { mutableStateOf<PendingCall?>(null) }
     var pendingSmsRecipient by remember { mutableStateOf<PendingSmsRecipient?>(null) }
     var pendingSmsConfirmation by remember { mutableStateOf<PendingSmsConfirmation?>(null) }
-    var smsComposeRecipient by remember { mutableStateOf<String?>(null) }
     var phoneBookContacts by remember { mutableStateOf(loadPhoneBookContacts(context)) }
     var phoneContactsAccessGranted by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED)
