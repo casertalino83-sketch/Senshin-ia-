@@ -699,7 +699,7 @@ internal fun EmergencySettingsCard(context: Context) {
                 style = MaterialTheme.typography.labelMedium
             )
             Text(
-                "Enregistre les contacts qui recevront ta position. Après une demande vocale d'appel aux secours, Senshin demande toujours « oui » ou « non ». Après « oui », elle ouvre ton application Téléphone habituelle et tente d'activer automatiquement le bouton Appeler avec l'accessibilité. Senshinia ne devient pas l'application Téléphone par défaut.",
+                "Enregistre les contacts qui recevront ta position. Une demande vocale explicite vers la police, les pompiers, le SAMU ou un numéro d'urgence lance immédiatement le parcours d'appel, sans demander un deuxième « oui ». Senshin ouvre ton application Téléphone habituelle et, si le service d'accessibilité est activé, tente de sélectionner Appeler automatiquement. Les demandes écrites et les appels à des contacts gardent leur confirmation.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall
             )
@@ -785,7 +785,7 @@ internal fun EmergencySettingsCard(context: Context) {
             }
 
             Text(
-                "Senshin IA ne demande pas le rôle Téléphone et ne remplace pas ton application Téléphone. Après ta confirmation vocale « oui », elle ouvre ton composeur habituel et tente le clic Appeler uniquement si le numéro exact et le bouton sont visibles. Le mode urgence physique conserve son comportement habituel.",
+                "Senshin IA ne remplace pas ton application Téléphone. Une commande vocale explicite vers les secours part sans étape « oui » supplémentaire ; l'accessibilité doit être activée une seule fois pour que Senshin tente de sélectionner Appeler dans le composeur habituel. Android/HyperOS peut toutefois bloquer ce clic : si le bouton n'est pas accessible, le composeur reste ouvert et l'appel doit être lancé manuellement.",
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 style = MaterialTheme.typography.bodySmall
             )
@@ -833,16 +833,16 @@ internal fun EmergencySettingsCard(context: Context) {
             ) { Text("Tester un appel vers le contact personnel") }
 
             Text(
-                "Important : Senshinia ne remplace pas ton application Téléphone. Le test personnel ci-dessous ouvre ton composeur habituel et vérifie le clic d'accessibilité. Un clic envoyé ne prouve pas que l'appel est connecté ; la compatibilité dépend de l'interface Android/HyperOS. Le mode urgence physique reste indépendant de cette automatisation.",
+                "Important : le test ci-dessous doit utiliser un numéro personnel, jamais un numéro d'urgence. Il vérifie le parcours du composeur sans appeler les secours. Un clic envoyé ne prouve pas que l'appel est connecté ; la compatibilité dépend de l'interface Android/HyperOS. Configure aussi le SOS d'urgence intégré au téléphone comme solution indépendante.",
                 color = Color(0xFFFFC46B),
                 style = MaterialTheme.typography.bodySmall
             )
 
             Text(
                 if (EmergencySupport.isEmergencyKeyServiceEnabled(context))
-                    "Accessibilité active : nécessaire au clic automatique après confirmation vocale et au raccourci Volume +."
+                    "Accessibilité active : Senshin peut tenter de sélectionner Appeler automatiquement après une commande vocale explicite vers les secours. Ce service sert aussi au raccourci Volume +."
                 else
-                    "Accessibilité inactive : active ce service pour que Senshin puisse tenter le clic automatique sur Appeler. Il sert aussi au raccourci Volume +.",
+                    "Accessibilité inactive : active ce service une seule fois pour que Senshin puisse tenter de sélectionner Appeler après une commande vocale d'urgence. Il sert aussi au raccourci Volume +.",
                 color = if (EmergencySupport.isEmergencyKeyServiceEnabled(context)) Color(0xFF42C982) else Color(0xFFFFC46B),
                 style = MaterialTheme.typography.bodySmall
             )
