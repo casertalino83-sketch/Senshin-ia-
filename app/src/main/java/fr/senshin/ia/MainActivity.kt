@@ -3348,7 +3348,7 @@ private fun SenshinScreen(context: Context) {
                         NavigationBarItem(
                             selected = selectedTab == tab,
                             onClick = {
-                                if (tab == SenshinTab.ACTIVITY && selectedTab != SenshinTab.ACTIVITY) {
+                                if (tab == SenshinTab.ACTIVITY) {
                                     activitySection = ActivitySection.HOME
                                 }
                                 selectedTab = tab
