@@ -1,3 +1,16 @@
+## SenshinIA 1.10.35 — correction de la reconnaissance vocale des appels police/gendarmerie (1 janvier 2027)
+
+- **Version source :** 1.10.35 / `versionCode 103`, branche `android-native`.
+- **Détection des demandes :** prise en charge renforcée des variantes usuelles (« appelle-moi les forces de l'ordre », « appelle la police, s'il te plaît », « contacte la gendarmerie », ainsi que les formulations déjà prises en charge).
+- **Confirmation :** l'appel vers le 17 reste soumis à la confirmation vocale « oui/non ». Cette correction ne supprime pas cette confirmation.
+- **Téléphone par défaut :** Senshinia ne demande pas le rôle `ROLE_DIALER` et garde le téléphone natif choisi par l'utilisateur.
+- **Après « oui » :** l'application Téléphone habituelle est ouverte et le service d'accessibilité tente le clic contrôlé décrit en 1.10.34.
+- **Paramètres :** correction du texte qui indiquait encore à tort que Senshinia devait être l'application Téléphone par défaut.
+- **Validation :** compilation CI à effectuer ; reconnaissance vocale réelle et clic d'appel à tester sur POCO X7 Pro/HyperOS. Aucun appel vers un numéro d'urgence ne doit être utilisé pour un test.
+- **Préservation :** rondes, sons et vibrations, mode test physique et confirmation oui/non conservés.
+
+---
+
 ## Mise à jour 1.10.34 — automatisation bornée du composeur natif
 
 - Senshinia conserve le rôle Assistant et ne demande plus le rôle Téléphone par défaut dans le flux de confirmation d'urgence.
