@@ -65,12 +65,12 @@ jobs:
           echo "SENSHIN_KEYSTORE_PATH=$KEYSTORE_PATH" >> "$GITHUB_ENV"
           echo "SENSHIN_SIGNING_READY=true" >> "$GITHUB_ENV"
       - name: Build signed release APK
-        if: env.SENSHIN_SIGNING_READY == 'true' && github.ref == 'refs/heads/android-native'
+        if: env.SENSHIN_SIGNING_READY == 'true' && (github.ref == 'refs/heads/android-native' || github.ref == 'refs/heads/feature/native-dialer-foundation')
         env:
           SENSHIN_KEYSTORE_PASSWORD: ${{ secrets.SENSHIN_KEYSTORE_PASSWORD }}
         run: gradle --no-daemon assembleRelease
       - name: Upload signed release APK
-        if: env.SENSHIN_SIGNING_READY == 'true' && github.ref == 'refs/heads/android-native'
+        if: env.SENSHIN_SIGNING_READY == 'true' && (github.ref == 'refs/heads/android-native' || github.ref == 'refs/heads/feature/native-dialer-foundation')
         uses: actions/upload-artifact@v4
         with:
           name: senshin-ia-signed-release-apk
