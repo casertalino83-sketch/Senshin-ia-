@@ -1,3 +1,18 @@
+## Refonte Senshinia — état de travail du 1 janvier 2027
+
+- **Branche isolée :** `feature/native-dialer-foundation`. La branche de référence `android-native` n'a pas été modifiée.
+- **Référence visuelle :** la maquette quatre écrans approuvée par l'utilisateur reste la référence fixe : noir bleuté, cartes bleu nuit, blanc, rouge Senshinia, orbite/œil et navigation basse à cinq destinations. L'icône adaptative existante avec l'œil rouge est conservée ; le fond et l'icône monochrome ont été harmonisés.
+- **Accueil :** identité SENSHIN blanche + IA rouge ; raccourcis Appeler, Messages, Agenda et Musique, SOS et prochaine action.
+- **Assistant :** écran de conversation écrit/vocal raccordé à l'historique chat existant ; microphone, envoi texte et arrêt de la réponse vocale appellent les fonctions existantes.
+- **ACTION_DIAL :** MainActivity reçoit les intents de numérotation Android, transfère le numéro vers le clavier Senshinia et revient à l'onglet Téléphone.
+- **Télécom :** SenshinInCallService, SenshinInCallActivity et SenshinCallActionReceiver sont déclarés dans le manifeste. Le contrôleur utilise les états Telecom et expose les actions d'appel et les notifications entrantes/manquées déjà écrites dans `SenshinTelecom.kt`.
+- **Appels sortants :** le clavier essaie `TelecomManager.placeCall` uniquement lorsque le rôle ROLE_DIALER est déjà détenu ; sinon, ouverture du composeur Android actuel en repli.
+- **Sécurité de déploiement :** aucun dialogue ROLE_DIALER n'est demandé et aucun rôle par défaut n'a été changé. Le SMS natif/ROLE_SMS, l'historique d'appels complet, les appels multiples, le filtrage, les essais HyperOS et la fiabilité du microphone restent à développer/valider. Ne pas présenter cette version comme le téléphone principal final.
+- **CI :** run Android #721 / 53098157494 lancé sur le commit `2f6eb26fb61e52aef049db32ed028a9af7877439` ; résultat à contrôler avant de déclarer la compilation réussie.
+- **Aucun test d'urgence réel n'est utilisé. Aucun appel vers un numéro d'urgence ne doit être fait pour tester.**
+
+---
+
 ## SenshinIA 1.10.39 — appels d'urgence vocaux immédiats et transfert micro sécurisé (1 janvier 2027)
 
 - **Version source :** 1.10.39 / `versionCode 107`, branche `android-native`.
