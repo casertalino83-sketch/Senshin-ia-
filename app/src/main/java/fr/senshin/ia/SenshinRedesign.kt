@@ -285,7 +285,7 @@ internal fun SenshinHomeDashboard(
 }
 
 @Composable
-private fun SenshinEyeOrb(modifier: Modifier = Modifier) {
+internal fun SenshinEyeOrb(modifier: Modifier = Modifier) {
     Canvas(modifier) {
         val center = Offset(size.width / 2f, size.height / 2f)
         val maxRadius = size.minDimension / 2f
