@@ -105,9 +105,13 @@ private data class PendingCall(val number: String, val label: String, val emerge
 private data class ChatMessage(val fromUser: Boolean, val text: String)
 private enum class CalendarFlowStep { NONE, DATE, TIME, TITLE, REMINDER, ANOTHER_REMINDER, CONFIRM }
 private enum class SenshinTab(val title: String, val symbol: String) {
-    HOME("Accueil", "⌂"), ROUNDS("Rondes", "◷"), NOTES("Notes", "▤"),
-    RECORDINGS("Audio", "♫"), TOOLS("Paramètres", "⚙")
+    HOME("Accueil", "⌂"),
+    ASSISTANT("Assistant", "◉"),
+    PHONE("Téléphone", "☎"),
+    ACTIVITY("Activité", "▤"),
+    TOOLS("Réglages", "⚙")
 }
+private enum class ActivitySection { HOME, ROUNDS, NOTES, RECORDINGS, TASKS }
 
 class MainActivity : ComponentActivity() {
     companion object {
@@ -348,6 +352,7 @@ private fun SenshinScreen(context: Context) {
     val resumeCounter = (context as? MainActivity)?.resumeCounter ?: 0
     val prefs = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
     var selectedTab by remember { mutableStateOf(SenshinTab.HOME) }
+    var activitySection by remember { mutableStateOf(ActivitySection.HOME) }
     var interval by remember { mutableIntStateOf(prefs.getInt(KEY_INTERVAL, 60)) }
     var advance by remember { mutableIntStateOf(prefs.getInt(KEY_ADVANCE, 0)) }
     var active by remember { mutableStateOf(prefs.getBoolean(KEY_ACTIVE, false)) }
@@ -425,8 +430,8 @@ private fun SenshinScreen(context: Context) {
             }
         }
     }
-    LaunchedEffect(selectedTab) {
-        if (selectedTab == SenshinTab.ROUNDS) {
+    LaunchedEffect(selectedTab, activitySection) {
+        if (selectedTab == SenshinTab.ACTIVITY && activitySection == ActivitySection.ROUNDS) {
             while (true) {
                 active = prefs.getBoolean(KEY_ACTIVE, false)
                 interval = prefs.getInt(KEY_INTERVAL, 60)
@@ -2326,7 +2331,8 @@ private fun SenshinScreen(context: Context) {
                 command.contains("mes enregistrements") ||
                 command.contains("ouvre le dictaphone") ||
                 command.contains("ouvre l enregistreur vocal") -> {
-                selectedTab = SenshinTab.RECORDINGS
+                selectedTab = SenshinTab.ACTIVITY
+                activitySection = ActivitySection.RECORDINGS
                 status = "Voici tes enregistrements. Tu peux les écouter, les supprimer ou en créer un nouveau directement ici."
                 chat.add(ChatMessage(false, status))
                 speak(status)
@@ -2335,7 +2341,8 @@ private fun SenshinScreen(context: Context) {
             command.contains("lis mes notes") || command.contains("relis mes notes") ||
                 command.contains("lire mes notes") || command.contains("ouvre mes notes") ||
                 command.contains("ouvre les notes") -> {
-                selectedTab = SenshinTab.NOTES
+                selectedTab = SenshinTab.ACTIVITY
+                activitySection = ActivitySection.NOTES
                 if (notes.isEmpty()) {
                     status = "Tu n'as pas encore de note de service."
                     chat.add(ChatMessage(false, status))
@@ -2355,7 +2362,8 @@ private fun SenshinScreen(context: Context) {
                 val query = message.substringAfter("note", message).substringAfter("sur", "").trim()
                     .ifBlank { message.substringAfter("notes", "").trim() }
                 val matches = if (query.isBlank()) emptyList() else notes.filter { it.text.contains(query, ignoreCase = true) }.take(5)
-                selectedTab = SenshinTab.NOTES
+                selectedTab = SenshinTab.ACTIVITY
+                activitySection = ActivitySection.NOTES
                 status = if (matches.isEmpty()) {
                     if (query.isBlank()) "Dis-moi les mots à rechercher." else "Je n'ai trouvé aucune note contenant « $query »."
                 } else {
@@ -2421,13 +2429,8 @@ private fun SenshinScreen(context: Context) {
 
             command.contains("ouvre le téléphone") || command.contains("ouvre le telephone") ||
                 command.contains("ouvre le composeur") || command.contains("ouvre le clavier") -> {
-                try {
-                    context.startActivity(Intent(Intent.ACTION_DIAL))
-                    status = "J'ouvre l'application Téléphone Android."
-                } catch (error: Exception) {
-                    status = "Impossible d'ouvrir l'application Téléphone Android."
-                    android.util.Log.e("SenshinPhone", "Ouverture du téléphone natif impossible.", error)
-                }
+                selectedTab = SenshinTab.PHONE
+                status = "J'ouvre le téléphone Senshinia."
                 chat.add(ChatMessage(false, status))
                 speak(status)
             }
@@ -3285,7 +3288,7 @@ private fun SenshinScreen(context: Context) {
     }
     LaunchedEffect(voiceRequestToken) {
         if (voiceRequestToken > 0) {
-            selectedTab = SenshinTab.HOME
+            selectedTab = SenshinTab.ASSISTANT
             val activity = context as? MainActivity
             val forceStart = activity?.consumeForceVoiceStartRequest() == true
             if (forceStart) {
@@ -3338,13 +3341,18 @@ private fun SenshinScreen(context: Context) {
         )
     ) {
         Scaffold(
-            containerColor = Color(0xFF080B12),
+            containerColor = SenshinPalette.background,
             bottomBar = {
                 NavigationBar(containerColor = Color(0xFF0D131D)) {
                     SenshinTab.values().forEach { tab ->
                         NavigationBarItem(
                             selected = selectedTab == tab,
-                            onClick = { selectedTab = tab },
+                            onClick = {
+                                if (tab == SenshinTab.ACTIVITY && selectedTab != SenshinTab.ACTIVITY) {
+                                    activitySection = ActivitySection.HOME
+                                }
+                                selectedTab = tab
+                            },
                             icon = { Text(tab.symbol, fontSize = 20.sp) },
                             label = { Text(tab.title) }
                         )
@@ -3353,7 +3361,36 @@ private fun SenshinScreen(context: Context) {
             }
         ) { innerPadding ->
             when (selectedTab) {
-                SenshinTab.HOME -> HomePage(
+                SenshinTab.HOME -> Box(Modifier.padding(innerPadding)) {
+                    SenshinHomeDashboard(
+                        assistantSpeech = spokenReply,
+                        status = status,
+                        wakeWordEnabled = wakeWordEnabled,
+                        voiceSessionActive = voiceSessionActive || isListening,
+                        microphoneMuted = microphoneManuallyDisabled,
+                        roundsActive = active,
+                        nextRoundTarget = nextRoundTarget,
+                        notesCount = notes.size,
+                        onOpenAssistant = { selectedTab = SenshinTab.ASSISTANT },
+                        onOpenPhone = { selectedTab = SenshinTab.PHONE },
+                        onOpenActivity = {
+                            selectedTab = SenshinTab.ACTIVITY
+                            activitySection = ActivitySection.HOME
+                        },
+                        onOpenSettings = { selectedTab = SenshinTab.TOOLS },
+                        onOpenCalendar = { status = SenshinDeviceActions.openCalendar(context) },
+                        onOpenNotes = {
+                            selectedTab = SenshinTab.ACTIVITY
+                            activitySection = ActivitySection.NOTES
+                        },
+                        onOpenMusic = { status = SenshinDeviceActions.openSpotify(context) },
+                        onOpenEmergency = {
+                            selectedTab = SenshinTab.TOOLS
+                            status = "Ouvre la section Urgence et SOS pour vérifier tes contacts et les autorisations."
+                        }
+                    )
+                }
+                SenshinTab.ASSISTANT -> HomePage(
                     modifier = Modifier.padding(innerPadding),
                     assistantSpeech = spokenReply,
                     onToggleVoice = {
@@ -3367,48 +3404,99 @@ private fun SenshinScreen(context: Context) {
                     onStopSpeaking = { stopAssistantSpeech() },
                     status = status
                 )
-                SenshinTab.ROUNDS -> RoundsDashboard(
-                    modifier = Modifier.padding(innerPadding),
-                    active = active,
-                    interval = interval,
-                    startMinute = roundStartMinute,
-                    endMinute = roundEndMinute,
-                    nextRoundTarget = nextRoundTarget,
-                    advanceMinutes = advance,
-                    onAdvanceChange = { minutes -> updateRoundAdvance(minutes) },
-                    onStart = { every, from, to -> startWindowedRounds(every, from, to) },
-                    onStop = { stopRounds() }
-                )
-                SenshinTab.NOTES -> NotesPage(
-                    modifier = Modifier.padding(innerPadding),
-                    notes = notes,
-                    noteText = noteText,
-                    search = notesSearch,
-                    onSearchChange = { notesSearch = it },
-                    onTextChange = { noteText = it },
-                    onSave = { saveNote(noteText) },
-                    onDictate = { startListening("note") },
-                    onRead = {
-                        if (notes.isEmpty()) status = "Tu n'as pas encore de note."
-                        else speak(notes.take(10).joinToString(". ") { "${formatDate(it.eventAt)} : ${it.text}" })
-                    },
-                    onShare = { shareNotes(context, notes) },
-                    onDelete = { note ->
-                        val index = notes.indexOf(note)
-                        if (index >= 0) {
-                            val updated = notes.toMutableList().apply { removeAt(index) }
-                            if (persistNotes(context, updated)) {
-                                notes.removeAt(index)
-                                status = "Note supprimée."
-                            } else status = "Impossible de mettre à jour le stockage chiffré."
+                SenshinTab.PHONE -> Box(Modifier.padding(innerPadding)) {
+                    SenshinPhoneDashboard(
+                        context = context,
+                        contacts = phoneBookContacts.map { SenshinContactRow(it.name, it.phone) },
+                        onStatus = { status = it }
+                    )
+                }
+                SenshinTab.ACTIVITY -> when (activitySection) {
+                    ActivitySection.HOME -> SenshinActivityHub(
+                        roundsActive = active,
+                        nextRoundTarget = nextRoundTarget,
+                        notesCount = notes.size,
+                        taskCount = tasks.size,
+                        onOpenCalendar = { status = SenshinDeviceActions.openCalendar(context) },
+                        onOpenReminders = { status = SenshinDeviceActions.openCalendar(context) },
+                        onOpenRounds = { activitySection = ActivitySection.ROUNDS },
+                        onOpenNotes = { activitySection = ActivitySection.NOTES },
+                        onOpenRecordings = { activitySection = ActivitySection.RECORDINGS },
+                        onOpenTasks = { activitySection = ActivitySection.TASKS }
+                    )
+                    ActivitySection.ROUNDS -> RoundsDashboard(
+                        modifier = Modifier.padding(innerPadding),
+                        active = active,
+                        interval = interval,
+                        startMinute = roundStartMinute,
+                        endMinute = roundEndMinute,
+                        nextRoundTarget = nextRoundTarget,
+                        advanceMinutes = advance,
+                        onAdvanceChange = { minutes -> updateRoundAdvance(minutes) },
+                        onStart = { every, from, to -> startWindowedRounds(every, from, to) },
+                        onStop = { stopRounds() }
+                    )
+                    ActivitySection.NOTES -> NotesPage(
+                        modifier = Modifier.padding(innerPadding),
+                        notes = notes,
+                        noteText = noteText,
+                        search = notesSearch,
+                        onSearchChange = { notesSearch = it },
+                        onTextChange = { noteText = it },
+                        onSave = { saveNote(noteText) },
+                        onDictate = { startListening("note") },
+                        onRead = {
+                            if (notes.isEmpty()) status = "Tu n'as pas encore de note."
+                            else speak(notes.take(10).joinToString(". ") { "${formatDate(it.eventAt)} : ${it.text}" })
+                        },
+                        onShare = { shareNotes(context, notes) },
+                        onDelete = { note ->
+                            val index = notes.indexOf(note)
+                            if (index >= 0) {
+                                val updated = notes.toMutableList().apply { removeAt(index) }
+                                if (persistNotes(context, updated)) {
+                                    notes.removeAt(index)
+                                    status = "Note supprimée."
+                                } else status = "Impossible de mettre à jour le stockage chiffré."
+                            }
                         }
-                    }
-                )
-                SenshinTab.RECORDINGS -> SenshinRecordingsPage(
-                    context = context,
-                    modifier = Modifier.padding(innerPadding),
-                    onStatus = { status = it }
-                )
+                    )
+                    ActivitySection.RECORDINGS -> SenshinRecordingsPage(
+                        context = context,
+                        modifier = Modifier.padding(innerPadding),
+                        onStatus = { status = it }
+                    )
+                    ActivitySection.TASKS -> SenshinTasksPage(
+                        tasks = tasks.map { SenshinTaskRow(it.id, it.label, it.completed) },
+                        onAdd = { label ->
+                            val updated = tasks.toMutableList().apply {
+                                add(0, QuickTask(System.currentTimeMillis(), label, System.currentTimeMillis()))
+                            }
+                            if (persistTasks(context, updated)) {
+                                tasks.clear()
+                                tasks.addAll(updated)
+                                status = "Tâche ajoutée."
+                            } else status = "Impossible d'enregistrer cette tâche."
+                        },
+                        onToggle = { id ->
+                            val updated = tasks.map { task ->
+                                if (task.id == id) task.copy(completed = !task.completed) else task
+                            }
+                            if (persistTasks(context, updated)) {
+                                tasks.clear()
+                                tasks.addAll(updated)
+                            } else status = "Impossible de mettre à jour cette tâche."
+                        },
+                        onDelete = { id ->
+                            val updated = tasks.filterNot { it.id == id }
+                            if (persistTasks(context, updated)) {
+                                tasks.clear()
+                                tasks.addAll(updated)
+                                status = "Tâche supprimée."
+                            } else status = "Impossible de supprimer cette tâche."
+                        }
+                    )
+                }
                 SenshinTab.TOOLS -> ToolsPage(
                     context = context,
                     modifier = Modifier.padding(innerPadding),
