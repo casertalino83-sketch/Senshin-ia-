@@ -386,3 +386,89 @@ private fun SenshinActivityRow(title: String, subtitle: String, symbol: String, 
         }
     }
 }
+
+
+internal data class SenshinTaskRow(val id: Long, val label: String, val completed: Boolean)
+
+@Composable
+internal fun SenshinTasksPage(
+    tasks: List<SenshinTaskRow>,
+    onAdd: (String) -> Unit,
+    onToggle: (Long) -> Unit,
+    onDelete: (Long) -> Unit
+) {
+    var draft by remember { mutableStateOf("") }
+    Column(
+        Modifier.fillMaxSize().background(SenshinPalette.background).verticalScroll(rememberScrollState()).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
+    ) {
+        Text("Tâches", color = SenshinPalette.text, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        Text("Ta liste personnelle, conservée localement.", color = SenshinPalette.muted, fontSize = 13.sp)
+        OutlinedTextField(
+            value = draft,
+            onValueChange = { draft = it },
+            modifier = Modifier.fillMaxWidth(),
+            singleLine = true,
+            placeholder = { Text("Ajouter une tâche…") },
+            colors = OutlinedTextFieldDefaults.colors(
+                focusedBorderColor = SenshinPalette.accent,
+                unfocusedBorderColor = SenshinPalette.border,
+                focusedTextColor = SenshinPalette.text,
+                unfocusedTextColor = SenshinPalette.text,
+                cursorColor = SenshinPalette.accent
+            )
+        )
+        Button(
+            onClick = {
+                val text = draft.trim()
+                if (text.isNotBlank()) {
+                    onAdd(text)
+                    draft = ""
+                }
+            },
+            enabled = draft.isNotBlank(),
+            modifier = Modifier.fillMaxWidth().height(48.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = SenshinPalette.accent, contentColor = Color.White),
+            shape = RoundedCornerShape(14.dp)
+        ) { Text("Ajouter à ma liste", fontWeight = FontWeight.Bold) }
+        val pending = tasks.filterNot { it.completed }
+        val completed = tasks.filter { it.completed }
+        Text("À faire · ${pending.size}", color = SenshinPalette.text, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+        if (pending.isEmpty()) Text("Aucune tâche en attente.", color = SenshinPalette.muted, fontSize = 13.sp)
+        pending.forEach { task -> SenshinTaskItem(task, onToggle, onDelete) }
+        if (completed.isNotEmpty()) {
+            Text("Terminées · ${completed.size}", color = SenshinPalette.muted, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+            completed.forEach { task -> SenshinTaskItem(task, onToggle, onDelete) }
+        }
+    }
+}
+
+@Composable
+private fun SenshinTaskItem(task: SenshinTaskRow, onToggle: (Long) -> Unit, onDelete: (Long) -> Unit) {
+    Card(
+        Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = SenshinPalette.card),
+        shape = RoundedCornerShape(14.dp)
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 10.dp),
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Text(
+                if (task.completed) "✓" else "○",
+                color = if (task.completed) SenshinPalette.success else SenshinPalette.accentSoft,
+                fontSize = 22.sp,
+                modifier = Modifier.clickable { onToggle(task.id) }.padding(6.dp)
+            )
+            Text(
+                task.label,
+                color = if (task.completed) SenshinPalette.muted else SenshinPalette.text,
+                modifier = Modifier.weight(1f).clickable { onToggle(task.id) },
+                fontSize = 14.sp
+            )
+            TextButton(onClick = { onDelete(task.id) }) {
+                Text("×", color = SenshinPalette.muted, fontSize = 20.sp)
+            }
+        }
+    }
+}
