@@ -6,7 +6,10 @@
 - **Nettoyage téléphone :** suppression de l'activité Senshin de type `ACTION_DIAL`, de son `InCallService` et de l'écran d'appel incomplet. Senshin ne se présente plus comme une application Téléphone et ne demande jamais `ROLE_DIALER`.
 - **Mode urgence existant :** le déclenchement physique/vocal du mode urgence retrouve son chemin d'origine : ouverture du composeur Android choisi par l'utilisateur sur le 17 et conservation des alertes/SMS/position. Cette voie n'est plus détournée par l'automatisation de clic.
 - **Appel vocal confirmé :** la demande « appelle les forces de l'ordre » conserve la confirmation « oui/non ». Après « oui », Senshin ouvre le composeur Téléphone habituel et tente l'action d'accessibilité bornée sur le bouton Appeler ; si le service ou le bouton n'est pas accessible, le composeur natif reste ouvert comme solution de repli.
-- **Validation :** compilation CI à effectuer pour 1.10.37. Aucun appel vers un numéro d'urgence n'est utilisé pour les essais ; aucune fiabilité matérielle HyperOS n'est revendiquée avant validation sur l'appareil.
+- **Build CI vérifié :** GitHub Actions #671, run `53081508282`, conclusion **success**, commit `0422fb05dc8c0453661d2370222f83170316f5e3`. Compilation Preview et téléversement de l'artefact réussis.
+- **Artefact Preview :** ID `18378725534`, ZIP `senshin-ia-preview-debug-apk`, 26 854 322 octets ; SHA-256 ZIP `5ce5f7bce68c5964016b317c020335230ffca6a0d503b69927f3f1cfa800f48a`.
+- **APK Preview extraite :** `SenshinIA-1.10.37.apk`, 54 299 318 octets ; SHA-256 `e340e677ea3aa60148eee709f1964634bda4ee2cde519a30a0478dee349863b5`. L'archive ZIP et l'APK passent `unzip -t`, sans erreur.
+- **Validation appareil restante :** aucun appel d'urgence ni test de clic sur le POCO X7 Pro/HyperOS n'a été exécuté. La compilation ne prouve pas le comportement du service d'accessibilité sur le téléphone.
 - **Préservation :** reconnaissance vocale, raccourci Volume +, SMS d'urgence, contacts, rondes, sons et vibrations conservés.
 
 ---
