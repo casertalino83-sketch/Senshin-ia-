@@ -11,6 +11,14 @@ class EmergencyVoiceRouterTest {
         assertEquals("18", EmergencyVoiceRouter.resolve("appelle le 18 s'il te plaît")?.number)
     }
 
+    @Test fun handlesFrenchRecognitionVariantsWithTrailingWords() {
+        assertEquals("18", EmergencyVoiceRouter.resolve("appelle le pompier maintenant")?.number)
+        assertEquals("18", EmergencyVoiceRouter.resolve("appelle un pompier vite")?.number)
+        assertEquals("18", EmergencyVoiceRouter.resolve("appelle les sapeurs pompiers tout de suite")?.number)
+        assertEquals("17", EmergencyVoiceRouter.resolve("appelle la police tout de suite")?.number)
+        assertEquals("17", EmergencyVoiceRouter.resolve("appelle les gendarmes maintenant")?.number)
+    }
+
     @Test fun routesPoliceAndGendarmerieToSeventeen() {
         assertEquals("17", EmergencyVoiceRouter.resolve("appelle les forces de l'ordre")?.number)
         assertEquals("17", EmergencyVoiceRouter.resolve("contacte la gendarmerie")?.number)
