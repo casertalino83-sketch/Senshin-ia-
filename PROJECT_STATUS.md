@@ -1,3 +1,16 @@
+# État courant — refonte finale Senshinia (1 janvier 2027)
+
+- **Statut :** cahier des charges validé par l'utilisateur ; développement en cours sur la branche isolée feature/native-dialer-foundation.
+- **Référence visuelle :** quatre écrans de la maquette approuvée. Le thème noir/bleu nuit avec rouge Senshinia et la composition générale sont verrouillés.
+- **Objectif produit :** téléphone principal Senshinia avec parité pratique du composeur natif, notifications d'appels manqués, contacts/favoris/récents/SIM/audio, espace Messages SMS/MMS, lecture/écriture vocale, urgence 17 + canal écrit 114, assistant toujours disponible autant que le système le permet.
+- **Non-régression :** toutes les fonctions antérieures restent obligatoires ; déplacer plutôt que supprimer.
+- **Rôles Android :** aucun changement de rôle demandé dans cette étape. ROLE_DIALER et ROLE_SMS restent bloqués jusqu'à implémentation complète et tests POCO X7 Pro / HyperOS.
+- **Validation :** pas encore de version finale ; build et tests de cette nouvelle refonte non effectués. Aucune validation matérielle revendiquée.
+- **Documents :** voir docs/SENSHINIA_FINAL_REDESIGN_SPEC.md et docs/SENSHINIA_NATIVE_DIALER_PLAN.md.
+- **Branche stable :** android-native inchangée ; main inchangée.
+
+---
+
 ## SenshinIA 1.10.39 — appels d'urgence vocaux immédiats et transfert micro sécurisé (1 janvier 2027)
 
 - **Version source :** 1.10.39 / `versionCode 107`, branche `android-native`.

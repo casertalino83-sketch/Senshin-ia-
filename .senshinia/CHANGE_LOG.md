@@ -1863,3 +1863,15 @@ Le dépôt GitHub est public. Ce journal n'est pas secret et ne doit contenir au
 - Accepte plusieurs préavis prononcés ensemble ou ajoutés successivement ; « non » termine la liste, « oui » demande un délai supplémentaire, « annule » abandonne sans rien écrire.
 - L'enregistrement utilise le calendrier Google modifiable et la prise en charge existante des préavis natifs et supplémentaires Senshinia.
 - À valider sur téléphone : enchaînement vocal complet, permissions Agenda, notifications et plusieurs préavis.
+
+
+## 2027-01-01 — cadrage refonte finale Senshinia
+
+- Demande validée : reprendre strictement la direction visuelle des quatre écrans de maquette (Accueil, Téléphone, appel actif, Activité), fond bleu-noir et rouge signature ; création d'une nouvelle icône œil/orbe rouge futuriste.
+- Périmètre ajouté : application Téléphone Android complète, notification des appels manqués, journal/favoris/contacts/SIM, écran entrant et actif, routage Bluetooth/haut-parleur/DTMF/attente/conférence selon capacités Telecom ; espace Messages SMS/MMS avec réception, envoi, lecture vocale et commande vocale ; accès SMS au 114 ; commande d'urgence vers la police et conservation du SOS existant ; fiabilisation du microphone, wake word et double appui écouteurs.
+- Préservation impérative : toutes les fonctions antérieures restent obligatoires ; déplacer plutôt que supprimer.
+- Diagnostic : l'état actuel ne déclare ni ACTION_DIAL/ROLE_DIALER/InCallService ni le parcours complet ROLE_SMS. L'application n'est donc pas encore un composeur ni une messagerie Android par défaut. SenshinCallScreeningService actuel est uniquement caller-ID/allow-all et n'est pas un InCallService.
+- Contraintes Android : ROLE_DIALER exige ACTION_DIAL et InCallService avec interfaces entrante et en cours ; ROLE_SMS exige SENDTO, RESPOND_VIA_MESSAGE, SMS_DELIVER et WAP_PUSH_DELIVER. Les rôles seront demandés séparément et uniquement après validation.
+- Micro : Vosk/AudioRecord et SpeechRecognizer se relaient déjà ; le défaut rapporté concerne l'absence de capture au premier essai. Optimiser les ACK de transfert, reprises bornées et observabilité sans prétendre contourner les règles Android/HyperOS.
+- Branche : travail isolé sur feature/native-dialer-foundation, aucun changement sur android-native ni main. Aucun rôle système n'est demandé dans ce lot de cadrage.
+- Étape suivante : implémenter l'identité visuelle et le nouveau shell de navigation, puis construire téléphone, appels et Messages avec tests dédiés. CI et tests sur POCO restent à effectuer.

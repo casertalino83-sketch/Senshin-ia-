@@ -1,3 +1,18 @@
+# Point de reprise prioritaire — refonte finale (1 janvier 2027)
+
+L'utilisateur a explicitement validé la maquette de quatre écrans et demande maintenant de commencer la refonte complète. Le visuel n'est plus à rediscuter : il est verrouillé (noir/bleu nuit, rouge signature, œil/orbe, mêmes compositions).
+
+Priorités produit :
+1. Refaire l'interface complète autour de cinq espaces : Accueil, Assistant, Téléphone, Activité, Réglages.
+2. Construire un composeur réel ROLE_DIALER, appels entrants/en cours, notifications et journal des appels manqués, SIM/audio/contrôles selon les capacités Telecom.
+3. Construire une vraie messagerie SMS/MMS ROLE_SMS, lecture/écriture vocale et accès 114 par écrit.
+4. Fiabiliser le mot de réveil, le double appui écouteurs et le premier démarrage de capture ; états micro réels, reprise automatique bornée, pas de promesse absolue contre Android/HyperOS.
+5. Préserver toutes les fonctions existantes et leurs données ; tests non-régression et tests POCO obligatoires.
+
+Le mode urgence actuel appelle via le composeur Android existant (pas encore le composeur Senshinia), envoie des SMS aux proches configurés et envoie le SMS 114 dans le scénario silencieux. Ne pas supprimer ni détourner ce parcours. Les tests ne doivent jamais appeler les numéros d'urgence.
+
+Travail en cours : branche isolée feature/native-dialer-foundation. Ne pas merger dans android-native ni main avant revue, CI et tests réels. Aucun ROLE_DIALER/ROLE_SMS demandé à ce stade. Le cahier des charges exhaustif est dans docs/SENSHINIA_FINAL_REDESIGN_SPEC.md.
+
 ## SenshinIA 1.10.39 — appels d'urgence vocaux immédiats et transfert micro sécurisé (1 janvier 2027)
 
 - **Version source :** 1.10.39 / `versionCode 107`, branche `android-native`.
