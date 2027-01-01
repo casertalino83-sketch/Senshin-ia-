@@ -91,6 +91,7 @@ internal object EmergencyVoiceRouter {
             }.trim()
         }
         if (target.startsWith("numero ")) target = target.removePrefix("numero ").trim()
+        if (target.startsWith("d alerte ")) target = target.removePrefix("d ").trim()
 
         // Police municipale is a local service/contact, not the national 17 dispatch.
         if (target.startsWith("police municipale")) return null
