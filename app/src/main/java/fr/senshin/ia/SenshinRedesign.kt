@@ -95,89 +95,189 @@ internal fun SenshinHomeDashboard(
 ) {
     val readiness = when {
         microphoneMuted -> "Micro désactivé"
-        voiceSessionActive -> "Micro en cours d'ouverture"
-        wakeWordEnabled -> "Veille active · dis « Senshin »"
+        voiceSessionActive -> "Micro actif"
+        wakeWordEnabled -> "Veille locale active"
         else -> "Assistant prêt"
+    }
+    val readinessColor = when {
+        microphoneMuted -> SenshinPalette.warning
+        voiceSessionActive || wakeWordEnabled -> SenshinPalette.success
+        else -> SenshinPalette.muted
     }
     Column(
         Modifier.fillMaxSize()
-            .background(Brush.verticalGradient(listOf(SenshinPalette.background, Color(0xFF0D1726), SenshinPalette.background)))
+            .background(Brush.verticalGradient(listOf(Color(0xFF070B13), SenshinPalette.background, Color(0xFF0C1726))))
             .verticalScroll(rememberScrollState())
-            .padding(horizontal = 18.dp, vertical = 16.dp),
-        horizontalAlignment = Alignment.CenterHorizontally,
-        verticalArrangement = Arrangement.spacedBy(14.dp)
+            .padding(start = 18.dp, end = 18.dp, top = 14.dp, bottom = 22.dp),
+        verticalArrangement = Arrangement.spacedBy(17.dp)
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("☰", color = SenshinPalette.text, fontSize = 25.sp)
-            Row(verticalAlignment = Alignment.CenterVertically) {
-                Text("SENSHIN", color = SenshinPalette.text, fontSize = 22.sp, fontWeight = FontWeight.Black, letterSpacing = 3.2.sp)
-                Text("IA", color = SenshinPalette.accent, fontSize = 22.sp, fontWeight = FontWeight.Black, letterSpacing = 1.sp)
-            }
-            Text("♧", color = SenshinPalette.accentSoft, fontSize = 23.sp)
-        }
-        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Box(Modifier.size(8.dp).background(SenshinPalette.success, CircleShape))
-            Text(readiness, color = SenshinPalette.muted, fontSize = 13.sp, fontWeight = FontWeight.Medium)
-        }
-        Box(Modifier.fillMaxWidth().height(218.dp).clickable(onClick = onOpenAssistant), contentAlignment = Alignment.Center) {
-            SenshinEyeOrb(Modifier.size(210.dp))
-        }
-        Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            Text(
-                when {
-                    microphoneMuted -> "MICRO DÉSACTIVÉ"
-                    voiceSessionActive -> "OUVERTURE DU MICRO"
-                    wakeWordEnabled -> "ÉCOUTE LOCALE ACTIVE"
-                    else -> "TOUCHE L’ŒIL POUR PARLER"
-                },
-                color = SenshinPalette.text, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp
-            )
-            Text("Ou dis « Senshin » pour me réveiller", color = SenshinPalette.muted, fontSize = 12.sp)
-            Button(
-                onClick = onOpenAssistant,
-                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF26364A), contentColor = SenshinPalette.text),
-                shape = RoundedCornerShape(28.dp),
-                modifier = Modifier.fillMaxWidth(0.82f).height(44.dp)
-            ) { Text("●   Parler à Senshinia", fontWeight = FontWeight.SemiBold) }
-        }
-        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = SenshinPalette.surface), shape = RoundedCornerShape(18.dp)) {
-            Column(Modifier.padding(horizontal = 15.dp, vertical = 13.dp), verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                Text("SENSHINIA", color = SenshinPalette.accentSoft, fontSize = 11.sp, fontWeight = FontWeight.Bold)
-                Text(assistantSpeech.ifBlank { "Je suis prête. Dis-moi ce dont tu as besoin." }, color = SenshinPalette.text, fontSize = 14.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
-            }
-        }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-            SenshinQuickAction("Appeler", "☎", Modifier.weight(1f), onOpenPhone)
-            SenshinQuickAction("Messages", "▣", Modifier.weight(1f), onOpenMessages)
-            SenshinQuickAction("Agenda", "▦", Modifier.weight(1f), onOpenCalendar)
-            SenshinQuickAction("Musique", "♫", Modifier.weight(1f), onOpenMusic)
-        }
-        Card(Modifier.fillMaxWidth().clickable(onClick = onOpenEmergency), colors = CardDefaults.cardColors(containerColor = Color(0xFF261A27)), shape = RoundedCornerShape(18.dp)) {
-            Row(Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 14.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
-                Box(Modifier.size(42.dp).background(Color(0xFF512434), CircleShape), contentAlignment = Alignment.Center) {
-                    Text("S", color = SenshinPalette.accentSoft, fontSize = 22.sp, fontWeight = FontWeight.Black)
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                Box(
+                    Modifier.size(43.dp)
+                        .background(Brush.linearGradient(listOf(Color(0xFF42202D), Color(0xFF171D2A))), CircleShape)
+                        .border(1.dp, Color(0xFFB63B52).copy(alpha = 0.65f), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) { SenshinEyeOrb(Modifier.size(37.dp)) }
+                Column(verticalArrangement = Arrangement.spacedBy((-2).dp)) {
+                    Row(verticalAlignment = Alignment.Bottom) {
+                        Text("SENSHIN", color = SenshinPalette.text, fontSize = 19.sp, fontWeight = FontWeight.Black, letterSpacing = 2.1.sp)
+                        Text("IA", color = SenshinPalette.accent, fontSize = 19.sp, fontWeight = FontWeight.Black)
+                    }
+                    Text("PERSONAL ASSISTANT", color = SenshinPalette.muted, fontSize = 8.sp, letterSpacing = 1.65.sp, fontWeight = FontWeight.SemiBold)
                 }
-                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    Text("SOS", color = SenshinPalette.text, fontWeight = FontWeight.Bold, fontSize = 16.sp)
-                    Text("Urgence · 112 / 17 / 18 / 15", color = SenshinPalette.muted, fontSize = 12.sp)
+            }
+            Box(
+                Modifier.size(42.dp).background(SenshinPalette.surface, CircleShape)
+                    .border(1.dp, SenshinPalette.border, CircleShape)
+                    .clickable(onClick = onOpenSettings),
+                contentAlignment = Alignment.Center
+            ) { Text("⚙", color = SenshinPalette.text, fontSize = 19.sp) }
+        }
+
+        Card(
+            Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+            shape = RoundedCornerShape(28.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF354255).copy(alpha = 0.75f))
+        ) {
+            Box(
+                Modifier.fillMaxWidth().background(
+                    Brush.verticalGradient(listOf(Color(0xFF172437), Color(0xFF101A29), Color(0xFF0D1521)))
+                )
+            ) {
+                Column(
+                    Modifier.fillMaxWidth().padding(horizontal = 18.dp, vertical = 17.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(9.dp)
+                ) {
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween
+                    ) {
+                        Text("SYSTÈME PERSONNEL", color = SenshinPalette.muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp)
+                        Row(
+                            Modifier.background(Color(0xFF0B121C), RoundedCornerShape(30.dp)).padding(horizontal = 10.dp, vertical = 6.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                        ) {
+                            Box(Modifier.size(6.dp).background(readinessColor, CircleShape))
+                            Text(readiness, color = readinessColor, fontSize = 9.sp, fontWeight = FontWeight.SemiBold)
+                        }
+                    }
+                    Box(Modifier.fillMaxWidth().height(190.dp).clickable(onClick = onOpenAssistant), contentAlignment = Alignment.Center) {
+                        Box(Modifier.size(190.dp).background(Brush.radialGradient(listOf(Color(0xFF70253A).copy(alpha = 0.23f), Color.Transparent)), CircleShape))
+                        SenshinEyeOrb(Modifier.size(174.dp))
+                    }
+                    Text(
+                        when {
+                            microphoneMuted -> "MICROPHONE DÉSACTIVÉ"
+                            voiceSessionActive -> "JE T'ÉCOUTE"
+                            wakeWordEnabled -> "À TON ÉCOUTE"
+                            else -> "PRÊTE À T'ACCOMPAGNER"
+                        },
+                        color = SenshinPalette.text,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold,
+                        letterSpacing = 2.sp
+                    )
+                    Text(
+                        if (wakeWordEnabled) "Dis « Senshin » ou touche l'œil pour parler."
+                        else "Touche l'œil pour démarrer une conversation.",
+                        color = SenshinPalette.muted,
+                        fontSize = 11.sp,
+                        textAlign = TextAlign.Center
+                    )
+                    Button(
+                        onClick = onOpenAssistant,
+                        modifier = Modifier.fillMaxWidth().height(48.dp),
+                        shape = RoundedCornerShape(15.dp),
+                        colors = ButtonDefaults.buttonColors(containerColor = SenshinPalette.accent, contentColor = Color.White)
+                    ) {
+                        Text("Ouvrir l'assistant", fontSize = 13.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.3.sp)
+                    }
                 }
-                Text("›", color = SenshinPalette.accentSoft, fontSize = 28.sp)
             }
         }
-        Card(Modifier.fillMaxWidth().clickable(onClick = onOpenActivity), colors = CardDefaults.cardColors(containerColor = SenshinPalette.cardDeep), shape = RoundedCornerShape(16.dp)) {
-            Row(Modifier.fillMaxWidth().padding(14.dp), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                    Text("Prochaine action", color = SenshinPalette.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+
+        Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+            Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+                Text("ACCÈS RAPIDE", color = SenshinPalette.text, fontSize = 12.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                Text("Tes outils", color = SenshinPalette.muted, fontSize = 10.sp)
+            }
+            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
+                SenshinQuickAction("Téléphone", "☎", Modifier.weight(1f), onOpenPhone)
+                SenshinQuickAction("Messages", "▤", Modifier.weight(1f), onOpenMessages)
+                SenshinQuickAction("Agenda", "▦", Modifier.weight(1f), onOpenCalendar)
+                SenshinQuickAction("Musique", "♫", Modifier.weight(1f), onOpenMusic)
+            }
+        }
+
+        Card(
+            Modifier.fillMaxWidth().clickable(onClick = onOpenEmergency),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF211721)),
+            shape = RoundedCornerShape(20.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF8F3449).copy(alpha = 0.55f))
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 15.dp, vertical = 14.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(Modifier.size(42.dp).background(Color(0xFF49202F), RoundedCornerShape(14.dp)), contentAlignment = Alignment.Center) {
+                    Text("SOS", color = Color(0xFFFF8293), fontSize = 12.sp, fontWeight = FontWeight.Black, letterSpacing = 0.5.sp)
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text("Protection d'urgence", color = SenshinPalette.text, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                    Text("SOS · contacts · autorisations", color = SenshinPalette.muted, fontSize = 10.sp)
+                }
+                Text("›", color = SenshinPalette.accentSoft, fontSize = 25.sp)
+            }
+        }
+
+        Card(
+            Modifier.fillMaxWidth().clickable(onClick = onOpenActivity),
+            colors = CardDefaults.cardColors(containerColor = SenshinPalette.surface),
+            shape = RoundedCornerShape(20.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, SenshinPalette.border.copy(alpha = 0.7f))
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(15.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(12.dp)
+            ) {
+                Box(Modifier.size(39.dp).background(Color(0xFF223449), RoundedCornerShape(12.dp)), contentAlignment = Alignment.Center) {
+                    Text("◷", color = Color(0xFFB7C7DA), fontSize = 21.sp)
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("VOTRE ACTIVITÉ", color = SenshinPalette.muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.4.sp)
                     Text(
                         when {
                             roundsActive && nextRoundTarget > 0L -> "Prochaine ronde · ${java.text.SimpleDateFormat("HH:mm", java.util.Locale.FRANCE).format(java.util.Date(nextRoundTarget))}"
-                            roundsActive -> "Rappels de ronde actifs"
+                            roundsActive -> "Planning de rondes actif"
                             else -> "$notesCount note(s) enregistrée(s)"
                         },
-                        color = SenshinPalette.text, fontSize = 14.sp, fontWeight = FontWeight.SemiBold
+                        color = SenshinPalette.text, fontSize = 13.sp, fontWeight = FontWeight.SemiBold
                     )
                 }
-                Text("›", color = SenshinPalette.muted, fontSize = 25.sp)
+                Text("›", color = SenshinPalette.muted, fontSize = 23.sp)
+            }
+        }
+        if (assistantSpeech.isNotBlank()) {
+            Card(
+                Modifier.fillMaxWidth(),
+                colors = CardDefaults.cardColors(containerColor = SenshinPalette.cardDeep),
+                shape = RoundedCornerShape(16.dp)
+            ) {
+                Column(Modifier.padding(13.dp), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("DERNIÈRE RÉPONSE", color = SenshinPalette.accentSoft, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                    Text(assistantSpeech, color = SenshinPalette.text, fontSize = 12.sp, lineHeight = 17.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                }
             }
         }
         if (status.isNotBlank()) Text(status, color = SenshinPalette.muted, fontSize = 10.sp, textAlign = TextAlign.Center, maxLines = 2)
