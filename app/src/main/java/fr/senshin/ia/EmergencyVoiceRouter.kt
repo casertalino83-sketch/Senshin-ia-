@@ -65,7 +65,9 @@ internal object EmergencyVoiceRouter {
             // to call and must never trigger emergency dialing by itself.
             if (normalized !in setOf(
                     "15", "17", "18", "112", "114", "115", "119", "191", "196", "197",
-                    "quinze", "dix sept", "dix huit", "cent douze", "cent quatre vingt dix sept"
+                    "116000", "116 000", "116117", "116 117",
+                    "quinze", "dix sept", "dix huit", "cent douze", "cent quatre vingt dix sept",
+                    "cent seize mille", "cent seize cent dix sept"
                 )
             ) return null
             normalized
@@ -147,6 +149,11 @@ internal object EmergencyVoiceRouter {
             target in setOf("197", "cent quatre vingt dix sept", "alerte attentat", "alerte enlevement") ||
                 target.startsWith("alerte attentat ") || target.startsWith("alerte enlevement ") ->
                 EmergencyCallTarget("197", "le 197, alerte attentat / enlèvement", "appelle le 197")
+            target in setOf("116000", "116 000", "cent seize mille", "enfants disparus") ||
+                target.startsWith("enfants disparus ") ->
+                EmergencyCallTarget("116000", "le 116 000, enfants disparus", "appelle le 116 000")
+            target in setOf("116117", "116 117", "cent seize cent dix sept", "medecin de garde", "medecins de garde") ->
+                EmergencyCallTarget("116117", "le 116 117, médecins de garde", "appelle le 116 117")
             else -> null
         }
     }
