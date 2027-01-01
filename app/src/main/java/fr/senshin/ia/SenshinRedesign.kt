@@ -334,6 +334,9 @@ internal fun SenshinPhoneDashboard(
     val prefs = remember { context.getSharedPreferences("senshin_phone_ui", Context.MODE_PRIVATE) }
     var section by remember { mutableStateOf(PhoneHomeSection.FAVORITES) }
     var dialedNumber by remember { mutableStateOf("") }
+    var favoriteNumbers by remember { mutableStateOf(prefs.getStringSet("favorite_numbers", emptySet())?.toSet().orEmpty()) }
+    var search by remember { mutableStateOf("") }
+
     LaunchedEffect(initialNumber) {
         if (initialNumber != null) {
             if (initialNumber.isNotBlank()) {
@@ -343,8 +346,6 @@ internal fun SenshinPhoneDashboard(
             onInitialNumberConsumed()
         }
     }
-    var favoriteNumbers by remember { mutableStateOf(prefs.getStringSet("favorite_numbers", emptySet())?.toSet().orEmpty()) }
-    var search by remember { mutableStateOf("") }
 
     fun setFavorite(number: String) {
         val updated = favoriteNumbers.toMutableSet()
@@ -358,8 +359,6 @@ internal fun SenshinPhoneDashboard(
             return
         }
         try {
-            // Prefer Android Telecom when Senshinia already holds the Dialer role.
-            // Until the role is approved and tested, keep the current system dialer as fallback.
             if (SenshinCallController.placeOutgoingCall(context, number)) {
                 onStatus("Appel transmis à Android Telecom.")
                 return
@@ -369,86 +368,196 @@ internal fun SenshinPhoneDashboard(
             onStatus("Le composeur Android n'a pas pu être ouvert.")
         }
     }
-    Column(Modifier.fillMaxSize().background(SenshinPalette.background).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+
+    Column(
+        Modifier.fillMaxSize()
+            .background(Brush.verticalGradient(listOf(Color(0xFF070B13), SenshinPalette.background, Color(0xFF0C1726))))
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 17.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(15.dp)
+    ) {
         Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
-            Text("Téléphone", color = SenshinPalette.text, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-            TextButton(onClick = onOpenMessages) { Text("▣  Messages", color = SenshinPalette.accentSoft, fontWeight = FontWeight.SemiBold) }
+            Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text("TÉLÉPHONE", color = SenshinPalette.muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
+                Text("Appels", color = SenshinPalette.text, fontSize = 27.sp, fontWeight = FontWeight.Bold)
+            }
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Box(
+                    Modifier.size(42.dp).background(SenshinPalette.surface, CircleShape)
+                        .border(1.dp, SenshinPalette.border, CircleShape).clickable(onClick = onOpenMessages),
+                    contentAlignment = Alignment.Center
+                ) { Text("▤", color = SenshinPalette.text, fontSize = 19.sp) }
+                Box(
+                    Modifier.size(42.dp).background(SenshinPalette.surface, CircleShape)
+                        .border(1.dp, SenshinPalette.border, CircleShape)
+                        .clickable {
+                            try {
+                                context.startActivity(Intent(Intent.ACTION_INSERT).setType("vnd.android.cursor.dir/contact").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+                            } catch (_: Exception) { onStatus("Impossible d'ouvrir la création de contact.") }
+                        },
+                    contentAlignment = Alignment.Center
+                ) { Text("+", color = SenshinPalette.text, fontSize = 23.sp) }
+            }
         }
-        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+
+        Row(
+            Modifier.fillMaxWidth().background(Color(0xFF0D1521), RoundedCornerShape(16.dp))
+                .border(1.dp, SenshinPalette.border.copy(alpha = 0.8f), RoundedCornerShape(16.dp)).padding(4.dp),
+            horizontalArrangement = Arrangement.spacedBy(3.dp)
+        ) {
             PhoneHomeSection.values().forEach { item ->
                 val selected = section == item
-                Column(Modifier.weight(1f).clickable { section = item }.padding(vertical = 8.dp), horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(5.dp)) {
-                    Text(item.symbol, color = if (selected) SenshinPalette.text else SenshinPalette.muted, fontSize = 21.sp)
-                    Text(item.title, color = if (selected) SenshinPalette.text else SenshinPalette.muted, fontSize = 11.sp, fontWeight = FontWeight.SemiBold)
-                    Box(Modifier.fillMaxWidth(0.86f).height(3.dp).background(if (selected) SenshinPalette.accent else Color.Transparent, RoundedCornerShape(4.dp)))
+                Box(
+                    Modifier.weight(1f)
+                        .background(if (selected) Color(0xFF263448) else Color.Transparent, RoundedCornerShape(12.dp))
+                        .clickable { section = item }.padding(vertical = 11.dp),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(item.title, color = if (selected) SenshinPalette.text else SenshinPalette.muted, fontSize = 11.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
                 }
             }
         }
 
         if (section == PhoneHomeSection.RECENTS) {
             SenshinRecentCallsPage(context = context, onDial = { number -> startSystemDialer(number) })
-        } else if (section == PhoneHomeSection.CONTACTS || section == PhoneHomeSection.FAVORITES) {
-            OutlinedTextField(
-                value = search, onValueChange = { search = it }, modifier = Modifier.fillMaxWidth(), singleLine = true,
-                placeholder = { Text(if (section == PhoneHomeSection.FAVORITES) "Rechercher un favori" else "Rechercher un contact") },
-                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = SenshinPalette.accent, unfocusedBorderColor = SenshinPalette.border, focusedTextColor = SenshinPalette.text, unfocusedTextColor = SenshinPalette.text, cursorColor = SenshinPalette.accent)
-            )
-            val visibleContacts = contacts.filter { contact ->
-                (section != PhoneHomeSection.FAVORITES || contact.phone in favoriteNumbers) &&
-                    (contact.name.contains(search, ignoreCase = true) || contact.phone.contains(search))
-            }
-            if (visibleContacts.isEmpty()) {
-                Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = SenshinPalette.surface), shape = RoundedCornerShape(18.dp)) {
-                    Text(if (section == PhoneHomeSection.FAVORITES) "Aucun favori. Ajoute une étoile à un contact pour le retrouver ici." else "Aucun contact à afficher. Vérifie l'autorisation Contacts.", color = SenshinPalette.muted, modifier = Modifier.padding(18.dp), fontSize = 13.sp)
+        } else {
+            if (section == PhoneHomeSection.CONTACTS) {
+                OutlinedTextField(
+                    value = search, onValueChange = { search = it },
+                    modifier = Modifier.fillMaxWidth(), singleLine = true,
+                    placeholder = { Text("Rechercher un contact", color = SenshinPalette.muted) },
+                    shape = RoundedCornerShape(15.dp),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = SenshinPalette.accent, unfocusedBorderColor = SenshinPalette.border,
+                        focusedTextColor = SenshinPalette.text, unfocusedTextColor = SenshinPalette.text,
+                        cursorColor = SenshinPalette.accent
+                    )
+                )
+                val visible = contacts.filter { it.name.contains(search, true) || it.phone.contains(search) }
+                if (visible.isEmpty()) {
+                    SenshinPhoneEmptyState("Aucun contact trouvé", "Vérifie l'autorisation Contacts ou modifie ta recherche.")
+                } else {
+                    visible.take(40).forEach { contact ->
+                        SenshinContactCard(contact, favoriteNumbers.contains(contact.phone), { setFavorite(contact.phone) }, { startSystemDialer(contact.phone) })
+                    }
                 }
             } else {
-                visibleContacts.take(25).forEach { contact ->
-                    Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = SenshinPalette.surface), shape = RoundedCornerShape(15.dp)) {
-                        Row(Modifier.fillMaxWidth().padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                            Box(Modifier.size(40.dp).background(Color(0xFF26384B), CircleShape), contentAlignment = Alignment.Center) {
-                                Text(contact.name.take(1).uppercase(), color = SenshinPalette.text, fontWeight = FontWeight.Bold)
+                if (section == PhoneHomeSection.FAVORITES && favoriteNumbers.isNotEmpty()) {
+                    val favorites = contacts.filter { it.phone in favoriteNumbers }
+                    if (favorites.isNotEmpty()) {
+                        Text("FAVORIS", color = SenshinPalette.muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                        favorites.take(4).forEach { contact ->
+                            SenshinContactCard(contact, true, { setFavorite(contact.phone) }, { startSystemDialer(contact.phone) })
+                        }
+                    }
+                }
+                Card(
+                    Modifier.fillMaxWidth(),
+                    colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+                    shape = RoundedCornerShape(24.dp),
+                    border = androidx.compose.foundation.BorderStroke(1.dp, SenshinPalette.border)
+                ) {
+                    Column(
+                        Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xFF172437), Color(0xFF0F1927))))
+                            .padding(horizontal = 18.dp, vertical = 17.dp),
+                        horizontalAlignment = Alignment.CenterHorizontally,
+                        verticalArrangement = Arrangement.spacedBy(13.dp)
+                    ) {
+                        Text("NOUVEL APPEL", color = SenshinPalette.muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
+                        Text(
+                            dialedNumber.ifBlank { "Saisir un numéro" },
+                            color = if (dialedNumber.isBlank()) SenshinPalette.muted else SenshinPalette.text,
+                            fontSize = 25.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.3.sp,
+                            textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
+                        )
+                        val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#")
+                        keys.chunked(3).forEach { rowKeys ->
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(17.dp)) {
+                                rowKeys.forEach { key ->
+                                    Box(
+                                        Modifier.weight(1f).height(57.dp)
+                                            .background(Color(0xFF202E40), CircleShape)
+                                            .border(1.dp, Color(0xFF3A4B61).copy(alpha = 0.65f), CircleShape)
+                                            .clickable { dialedNumber += key },
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        Text(key, color = SenshinPalette.text, fontSize = 22.sp, fontWeight = FontWeight.Medium)
+                                    }
+                                }
                             }
-                            Column(Modifier.weight(1f).padding(start = 11.dp)) {
-                                Text(contact.name, color = SenshinPalette.text, fontWeight = FontWeight.SemiBold, fontSize = 14.sp)
-                                Text(contact.phone, color = SenshinPalette.muted, fontSize = 12.sp)
-                            }
-                            TextButton(onClick = { setFavorite(contact.phone) }) { Text(if (contact.phone in favoriteNumbers) "★" else "☆", color = SenshinPalette.accentSoft, fontSize = 21.sp) }
-                            TextButton(onClick = { startSystemDialer(contact.phone) }) { Text("☎", color = SenshinPalette.text, fontSize = 20.sp) }
+                        }
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
+                            Box(
+                                Modifier.size(48.dp).background(Color(0xFF263448), CircleShape).clickable { dialedNumber = dialedNumber.dropLast(1) },
+                                contentAlignment = Alignment.Center
+                            ) { Text("⌫", color = SenshinPalette.text, fontSize = 20.sp) }
+                            Box(
+                                Modifier.size(66.dp).background(Brush.linearGradient(listOf(Color(0xFFFF6578), SenshinPalette.accent, Color(0xFFB92442))), CircleShape)
+                                    .clickable { startSystemDialer(dialedNumber) },
+                                contentAlignment = Alignment.Center
+                            ) { Text("☎", color = Color.White, fontSize = 27.sp) }
+                            Box(
+                                Modifier.size(48.dp).background(Color(0xFF263448), CircleShape).clickable { dialedNumber = "" },
+                                contentAlignment = Alignment.Center
+                            ) { Text("C", color = SenshinPalette.text, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
                         }
                     }
                 }
             }
         }
+    }
+}
 
-        Card(Modifier.fillMaxWidth(), colors = CardDefaults.cardColors(containerColor = SenshinPalette.cardDeep), shape = RoundedCornerShape(16.dp)) {
-            Text(dialedNumber.ifBlank { "Saisir un numéro" }, color = if (dialedNumber.isBlank()) SenshinPalette.muted else SenshinPalette.text, fontSize = 23.sp, fontWeight = FontWeight.SemiBold, textAlign = TextAlign.Center, modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 17.dp))
+@Composable
+private fun SenshinPhoneEmptyState(title: String, subtitle: String) {
+    Card(
+        Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = SenshinPalette.surface),
+        shape = RoundedCornerShape(18.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, SenshinPalette.border)
+    ) {
+        Column(Modifier.fillMaxWidth().padding(20.dp), verticalArrangement = Arrangement.spacedBy(6.dp)) {
+            Text(title, color = SenshinPalette.text, fontSize = 14.sp, fontWeight = FontWeight.Bold)
+            Text(subtitle, color = SenshinPalette.muted, fontSize = 11.sp, lineHeight = 16.sp)
         }
-        val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#")
-        keys.chunked(3).forEach { rowKeys ->
-            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(9.dp)) {
-                rowKeys.forEach { key ->
-                    Button(onClick = { dialedNumber += key }, modifier = Modifier.weight(1f).height(57.dp), shape = RoundedCornerShape(15.dp), colors = ButtonDefaults.buttonColors(containerColor = SenshinPalette.card, contentColor = SenshinPalette.text)) {
-                        Text(key, fontSize = 22.sp, fontWeight = FontWeight.Medium)
-                    }
-                }
+    }
+}
+
+@Composable
+private fun SenshinContactCard(
+    contact: SenshinContactRow,
+    favorite: Boolean,
+    onFavorite: () -> Unit,
+    onCall: () -> Unit
+) {
+    Card(
+        Modifier.fillMaxWidth().padding(bottom = 7.dp),
+        colors = CardDefaults.cardColors(containerColor = SenshinPalette.surface),
+        shape = RoundedCornerShape(17.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, SenshinPalette.border.copy(alpha = 0.7f))
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 11.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(11.dp)
+        ) {
+            Box(
+                Modifier.size(43.dp).background(Brush.linearGradient(listOf(Color(0xFF31445C), Color(0xFF1D2A3B))), CircleShape),
+                contentAlignment = Alignment.Center
+            ) {
+                Text(contact.name.take(1).uppercase(), color = SenshinPalette.text, fontSize = 17.sp, fontWeight = FontWeight.Bold)
             }
-        }
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-            OutlinedButton(onClick = { dialedNumber = dialedNumber.dropLast(1) }, modifier = Modifier.weight(1f).height(54.dp), shape = RoundedCornerShape(28.dp)) { Text("⌫", color = SenshinPalette.text, fontSize = 20.sp) }
-            Button(onClick = { startSystemDialer(dialedNumber) }, modifier = Modifier.weight(1.3f).height(58.dp), shape = CircleShape, colors = ButtonDefaults.buttonColors(containerColor = SenshinPalette.accent, contentColor = Color.White)) { Text("☎", fontSize = 24.sp) }
-            OutlinedButton(
-                onClick = {
-                    try {
-                        val insert = Intent(ContactsContract.Intents.Insert.ACTION).apply {
-                            type = ContactsContract.Contacts.CONTENT_TYPE
-                            putExtra(ContactsContract.Intents.Insert.PHONE, dialedNumber)
-                            addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
-                        }
-                        context.startActivity(insert)
-                    } catch (_: Exception) { onStatus("Impossible d'ouvrir la création de contact.") }
-                },
-                modifier = Modifier.weight(1f).height(54.dp), shape = RoundedCornerShape(28.dp)
-            ) { Text("+", color = SenshinPalette.text, fontSize = 23.sp) }
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                Text(contact.name, color = SenshinPalette.text, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                Text(contact.phone, color = SenshinPalette.muted, fontSize = 11.sp)
+            }
+            Box(Modifier.size(37.dp).background(Color(0xFF202E40), CircleShape).clickable(onClick = onFavorite), contentAlignment = Alignment.Center) {
+                Text(if (favorite) "★" else "☆", color = SenshinPalette.accentSoft, fontSize = 19.sp)
+            }
+            Box(Modifier.size(39.dp).background(Color(0xFF1B3B35), CircleShape).clickable(onClick = onCall), contentAlignment = Alignment.Center) {
+                Text("☎", color = SenshinPalette.success, fontSize = 18.sp)
+            }
         }
     }
 }
