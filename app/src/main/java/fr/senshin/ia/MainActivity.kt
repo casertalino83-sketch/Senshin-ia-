@@ -1122,29 +1122,47 @@ private fun SenshinScreen(context: Context) {
         }
 
         fun isExplicitForcesDeLOrdreTarget(candidate: String): Boolean {
-            val normalized = normalizeContactName(candidate)
+            var normalized = normalizeContactName(candidate)
                 .replace(Regex("^(?:(?:hey )?senshin(?: ia)?|shenzhen|shen zhen) "), "")
                 .trim()
+
+            // Speech recognition often keeps a polite ending or joins "appelle-moi".
+            // Normalize those common forms before deciding whether this is an actual
+            // request to call the police/gendarmerie.
+            normalized = normalized
+                .replace(Regex("\\s+(?:s il te plait|s il vous plait|stp|svp|merci)$"), "")
+                .trim()
+
             val prefixes = listOf(
-                "je veux surtout appeler ", "je veux juste appeler ", "je veux bien appeler ",
+                "je voudrais que tu appelles ", "je veux que tu appelles ",
+                "je voudrais surtout appeler ", "je veux surtout appeler ",
+                "je veux juste appeler ", "je veux bien appeler ",
                 "je veux appeler ", "je voudrais appeler ", "je souhaite appeler ",
-                "est ce que tu peux appeler ", "tu peux appeler ",
-                "peux tu appeler ", "pourrais tu appeler ",
-                "j appelle ", "j aimerais appeler ", "appeler ", "appelle ", "appel "
+                "est ce que tu peux appeler ", "est ce que tu pourrais appeler ",
+                "tu peux appeler ", "peux tu appeler ", "pourrais tu appeler ",
+                "appelle moi ", "appelle ", "appel moi ", "appel ",
+                "j appelle ", "j aimerais appeler ", "je veux contacter ",
+                "je voudrais contacter ", "contacte ", "contacter ",
+                "mets moi en relation avec ", "joins moi aux ", "joindre ",
+                "appeler "
             )
+
             // "Les forces de l'ordre" is a dedicated emergency target, never a
-            // phone-book search. Also accept the target alone as the user's shorthand.
+            // phone-book search. Also accept the target alone as shorthand.
             val prefixedTarget = prefixes.firstOrNull { normalized.startsWith(it) }
                 ?.let { normalized.removePrefix(it).trim() }
-            val target = (prefixedTarget ?: normalized)
-                .removePrefix("les ").removePrefix("la ").trim()
-            return target in setOf(
-                "forces de l ordre", "force de l ordre",
+            var target = (prefixedTarget ?: normalized).trim()
+            target = target
+                .removePrefix("les ").removePrefix("la ")
+                .removePrefix("le ").removePrefix("des ").trim()
+            val emergencyTargets = setOf(
+                "forces de l ordre", "force de l ordre", "forces de police",
                 "police", "police nationale", "police secours",
                 "flic", "flics", "policier", "policiers",
                 "gendarmerie", "gendarme", "gendarmes",
                 "17", "numero 17"
             )
+            return target in emergencyTargets
         }
 
         val forcesDeLOrdreRequest = (listOf(rawMessage) + alternatives)
