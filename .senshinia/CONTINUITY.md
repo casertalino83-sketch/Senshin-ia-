@@ -1,3 +1,23 @@
+## Continuité — refonte Senshinia du 1 janvier 2027
+
+La refonte se poursuit uniquement sur `feature/native-dialer-foundation`. La branche `android-native` reste intacte.
+
+La maquette approuvée constitue la référence permanente pour toutes les interfaces : fond noir bleuté, cartes bleu nuit, texte blanc, rouge pour la marque Senshinia, orbite œil au centre et navigation basse Accueil / Assistant / Téléphone / Activité / Réglages.
+
+Déjà raccordé dans cette branche :
+- accueil avec raccourcis Appeler / Messages / Agenda / Musique ;
+- écran Assistant conversationnel écrit/vocal utilisant les handlers existants ;
+- ACTION_DIAL reçu par MainActivity et numéro passé au composeur Senshinia ;
+- déclaration manifeste du service InCall, de l'activité d'appel et du récepteur d'actions ;
+- appels sortants via Telecom seulement si ROLE_DIALER est détenu, avec le composeur Android en repli ;
+- notification entrante/manquée déjà implémentée dans le contrôleur Telecom.
+
+À ne pas confondre avec une version finale : ROLE_DIALER n'est pas demandé ; l'historique n'est pas complet ; la gestion de plusieurs appels n'est pas finalisée ; les appels/micro ne sont pas validés sur POCO X7 Pro / HyperOS ; les SMS natifs et ROLE_SMS restent à concevoir et tester ; le microphone permanent ne peut pas être garanti par l'application indépendamment des restrictions Android/HyperOS.
+
+Le cahier des charges de référence est `docs/SENSHINIA_FINAL_REDESIGN_SPEC.md`. Avant tout autre ajout, contrôler les fonctions historiques et garder un journal de non-régression. Ne jamais tester avec un appel ou un SMS vers un numéro d'urgence réel.
+
+---
+
 # Point de reprise prioritaire — refonte finale (1 janvier 2027)
 
 L'utilisateur a explicitement validé la maquette de quatre écrans et demande maintenant de commencer la refonte complète. Le visuel n'est plus à rediscuter : il est verrouillé (noir/bleu nuit, rouge signature, œil/orbe, mêmes compositions).
