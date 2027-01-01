@@ -5,7 +5,6 @@ import android.os.Build
 import android.os.Bundle
 import android.telecom.Call
 import android.telecom.CallAudioState
-import android.telecom.CallEndpoint
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.background
@@ -119,10 +118,10 @@ private fun SenshinInCallScreen(onOpenDialer: () -> Unit, onClose: () -> Unit) {
     val elapsed = if (call.connectTimeMillis > 0L) (now - call.connectTimeMillis).coerceAtLeast(0L) else 0L
     val duration = "%02d:%02d".format(elapsed / 60_000L, (elapsed / 1_000L) % 60L)
     val holdSupported = call.capabilities and Call.Details.CAPABILITY_SUPPORT_HOLD != 0
-    val speakerAvailable = endpoints.any { it.type == CallEndpoint.TYPE_SPEAKER } || Build.VERSION.SDK_INT < 34
-    val bluetoothAvailable = endpoints.any { it.type == CallEndpoint.TYPE_BLUETOOTH } || Build.VERSION.SDK_INT < 34
-    val routeSpeaker = currentRoute == CallEndpoint.TYPE_SPEAKER
-    val routeBluetooth = currentRoute == CallEndpoint.TYPE_BLUETOOTH
+    val speakerAvailable = endpoints.any { it.type == SenshinAudioRoutes.SPEAKER } || Build.VERSION.SDK_INT < 34
+    val bluetoothAvailable = endpoints.any { it.type == SenshinAudioRoutes.BLUETOOTH } || Build.VERSION.SDK_INT < 34
+    val routeSpeaker = currentRoute == SenshinAudioRoutes.SPEAKER
+    val routeBluetooth = currentRoute == SenshinAudioRoutes.BLUETOOTH
 
     Column(
         Modifier.fillMaxSize().background(
@@ -172,12 +171,12 @@ private fun SenshinInCallScreen(onOpenDialer: () -> Unit, onClose: () -> Unit) {
                     showKeypad = !showKeypad
                 }
                 CallActionButton(if (routeSpeaker) "Haut-parleur" else "Haut-parleur", "◖", if (routeSpeaker) Color(0xFF4A2534) else SenshinPalette.card, Modifier.weight(1f), enabled = speakerAvailable) {
-                    SenshinCallController.requestAudioEndpoint(if (routeSpeaker) CallEndpoint.TYPE_EARPIECE else CallEndpoint.TYPE_SPEAKER)
+                    SenshinCallController.requestAudioEndpoint(if (routeSpeaker) SenshinAudioRoutes.EARPIECE else SenshinAudioRoutes.SPEAKER)
                 }
             }
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
                 CallActionButton("Bluetooth", "ᛒ", if (routeBluetooth) Color(0xFF4A2534) else SenshinPalette.card, Modifier.weight(1f), enabled = bluetoothAvailable) {
-                    SenshinCallController.requestAudioEndpoint(if (routeBluetooth) CallEndpoint.TYPE_EARPIECE else CallEndpoint.TYPE_BLUETOOTH)
+                    SenshinCallController.requestAudioEndpoint(if (routeBluetooth) SenshinAudioRoutes.EARPIECE else SenshinAudioRoutes.BLUETOOTH)
                 }
                 CallActionButton(if (holding) "Reprendre" else "Attente", "Ⅱ", SenshinPalette.card, Modifier.weight(1f), enabled = holdSupported) {
                     SenshinCallController.toggleHold(call.id)

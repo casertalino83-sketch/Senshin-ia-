@@ -26,6 +26,13 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.core.app.NotificationCompat
 import java.lang.ref.WeakReference
 
+internal object SenshinAudioRoutes {
+    const val EARPIECE = 1
+    const val BLUETOOTH = 2
+    const val WIRED_HEADSET = 3
+    const val SPEAKER = 4
+}
+
 internal data class SenshinCallUiModel(
     val id: Int,
     val number: String,
@@ -54,7 +61,7 @@ internal object SenshinCallController {
         private set
     var audioEndpoints = mutableStateOf<List<SenshinAudioEndpoint>>(emptyList())
         private set
-    var currentAudioEndpointType = mutableIntStateOf(CallEndpoint.TYPE_EARPIECE)
+    var currentAudioEndpointType = mutableIntStateOf(SenshinAudioRoutes.EARPIECE)
         private set
     var lastError = mutableStateOf("")
         private set
@@ -108,21 +115,34 @@ internal object SenshinCallController {
     internal fun onAudioStateChanged(audioState: CallAudioState) {
         isMuted.value = audioState.isMuted
         currentAudioEndpointType.intValue = when (audioState.route) {
-            CallAudioState.ROUTE_SPEAKER -> CallEndpoint.TYPE_SPEAKER
-            CallAudioState.ROUTE_BLUETOOTH -> CallEndpoint.TYPE_BLUETOOTH
-            CallAudioState.ROUTE_WIRED_HEADSET -> CallEndpoint.TYPE_WIRED_HEADSET
-            else -> CallEndpoint.TYPE_EARPIECE
+            CallAudioState.ROUTE_SPEAKER -> SenshinAudioRoutes.SPEAKER
+            CallAudioState.ROUTE_BLUETOOTH -> SenshinAudioRoutes.BLUETOOTH
+            CallAudioState.ROUTE_WIRED_HEADSET -> SenshinAudioRoutes.WIRED_HEADSET
+            else -> SenshinAudioRoutes.EARPIECE
         }
     }
 
     internal fun onAvailableEndpointsChanged(endpoints: List<CallEndpoint>) {
-        audioEndpoints.value = endpoints.map {
-            SenshinAudioEndpoint(it.identifier, it.endpointName.toString(), it.endpointType)
+        audioEndpoints.value = endpoints.mapNotNull { endpoint ->
+            val routeType = when (endpoint.endpointType) {
+                CallEndpoint.TYPE_EARPIECE -> SenshinAudioRoutes.EARPIECE
+                CallEndpoint.TYPE_BLUETOOTH -> SenshinAudioRoutes.BLUETOOTH
+                CallEndpoint.TYPE_WIRED_HEADSET -> SenshinAudioRoutes.WIRED_HEADSET
+                CallEndpoint.TYPE_SPEAKER -> SenshinAudioRoutes.SPEAKER
+                else -> null
+            }
+            routeType?.let { SenshinAudioEndpoint(endpoint.identifier, endpoint.endpointName.toString(), it) }
         }
     }
 
     internal fun onEndpointChanged(endpoint: CallEndpoint) {
-        currentAudioEndpointType.intValue = endpoint.endpointType
+        currentAudioEndpointType.intValue = when (endpoint.endpointType) {
+            CallEndpoint.TYPE_EARPIECE -> SenshinAudioRoutes.EARPIECE
+            CallEndpoint.TYPE_BLUETOOTH -> SenshinAudioRoutes.BLUETOOTH
+            CallEndpoint.TYPE_WIRED_HEADSET -> SenshinAudioRoutes.WIRED_HEADSET
+            CallEndpoint.TYPE_SPEAKER -> SenshinAudioRoutes.SPEAKER
+            else -> SenshinAudioRoutes.EARPIECE
+        }
     }
 
     private fun refresh(call: Call) {
@@ -202,9 +222,9 @@ internal object SenshinCallController {
             service.requestEndpointType(type)
         } else {
             val route = when (type) {
-                CallEndpoint.TYPE_SPEAKER -> CallAudioState.ROUTE_SPEAKER
-                CallEndpoint.TYPE_BLUETOOTH -> CallAudioState.ROUTE_BLUETOOTH
-                CallEndpoint.TYPE_WIRED_HEADSET -> CallAudioState.ROUTE_WIRED_HEADSET
+                SenshinAudioRoutes.SPEAKER -> CallAudioState.ROUTE_SPEAKER
+                SenshinAudioRoutes.BLUETOOTH -> CallAudioState.ROUTE_BLUETOOTH
+                SenshinAudioRoutes.WIRED_HEADSET -> CallAudioState.ROUTE_WIRED_HEADSET
                 else -> CallAudioState.ROUTE_EARPIECE
             }
             runCatching { service.setAudioRoute(route) }
@@ -270,7 +290,14 @@ class SenshinInCallService : InCallService() {
 
     @RequiresApi(34)
     internal fun requestEndpointType(type: Int) {
-        val endpoint = availableCallEndpoints.firstOrNull { it.endpointType == type }
+        val nativeType = when (type) {
+            SenshinAudioRoutes.EARPIECE -> CallEndpoint.TYPE_EARPIECE
+            SenshinAudioRoutes.BLUETOOTH -> CallEndpoint.TYPE_BLUETOOTH
+            SenshinAudioRoutes.WIRED_HEADSET -> CallEndpoint.TYPE_WIRED_HEADSET
+            SenshinAudioRoutes.SPEAKER -> CallEndpoint.TYPE_SPEAKER
+            else -> CallEndpoint.TYPE_EARPIECE
+        }
+        val endpoint = availableCallEndpoints.firstOrNull { it.endpointType == nativeType }
         if (endpoint == null) {
             SenshinCallController.lastError.value = "Cette sortie audio n'est pas disponible pour cet appel."
             return
