@@ -692,7 +692,7 @@ internal fun EmergencySettingsCard(context: Context) {
         Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
             Text("MODE URGENCE", color = Color.White, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
             Text(
-                "Application de test : Senshinia Preview · version ${BuildConfig.VERSION_NAME}",
+                "Application de test : Senshinia Preview · version 1.10.36-preview",
                 color = Color(0xFF8DBBFF),
                 style = MaterialTheme.typography.labelMedium
             )
