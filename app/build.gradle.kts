@@ -11,8 +11,8 @@ android {
         applicationId = "fr.senshin.ia"
         minSdk = 26
         targetSdk = 35
-        versionCode = 103
-        versionName = "1.10.35"
+        versionCode = 104
+        versionName = "1.10.36"
         manifestPlaceholders["appLabel"] = "Senshinia"
     }
     signingConfigs {
@@ -36,7 +36,7 @@ android {
             applicationIdSuffix = ".preview"
             versionNameSuffix = "-preview"
             signingConfig = signingConfigs.getByName("previewDebug")
-            manifestPlaceholders["appLabel"] = "Senshinia"
+            manifestPlaceholders["appLabel"] = "Senshinia Preview"
         }
         getByName("release") {
             signingConfig = signingConfigs.getByName("release")
