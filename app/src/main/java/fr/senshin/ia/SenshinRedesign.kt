@@ -575,34 +575,82 @@ internal fun SenshinActivityHub(
     onOpenRecordings: () -> Unit,
     onOpenTasks: () -> Unit
 ) {
-    Column(Modifier.fillMaxSize().background(SenshinPalette.background).verticalScroll(rememberScrollState()).padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        Text("Activité", color = SenshinPalette.text, fontSize = 25.sp, fontWeight = FontWeight.Bold)
-        Text("Ton quotidien et tes outils de service.", color = SenshinPalette.muted, fontSize = 13.sp)
-        SenshinActivityRow("Agenda", "Événements et rendez-vous", "▣", onOpenCalendar)
-        SenshinActivityRow("Rappels", "Rappels personnels et alertes", "♧", onOpenReminders)
-        SenshinActivityRow("Rondes", if (roundsActive && nextRoundTarget > 0L) "Prochaine ronde · ${java.text.SimpleDateFormat("HH:mm", java.util.Locale.FRANCE).format(java.util.Date(nextRoundTarget))}" else if (roundsActive) "Planning actif" else "Planning et horaires", "⬡", onOpenRounds)
-        SenshinActivityRow("Notes de service", "$notesCount note(s) enregistrée(s)", "▤", onOpenNotes)
+    Column(
+        Modifier.fillMaxSize()
+            .background(Brush.verticalGradient(listOf(Color(0xFF070B13), SenshinPalette.background, Color(0xFF0C1726))))
+            .verticalScroll(rememberScrollState())
+            .padding(horizontal = 17.dp, vertical = 16.dp),
+        verticalArrangement = Arrangement.spacedBy(16.dp)
+    ) {
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text("ESPACE PERSONNEL", color = SenshinPalette.muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
+            Text("Activité", color = SenshinPalette.text, fontSize = 28.sp, fontWeight = FontWeight.Bold)
+            Text("Retrouve tes outils et ton organisation.", color = SenshinPalette.muted, fontSize = 12.sp)
+        }
+        Card(
+            Modifier.fillMaxWidth().clickable(onClick = onOpenRounds),
+            colors = CardDefaults.cardColors(containerColor = Color.Transparent),
+            shape = RoundedCornerShape(22.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF34445A))
+        ) {
+            Row(
+                Modifier.fillMaxWidth().background(Brush.linearGradient(listOf(Color(0xFF1A2B3F), Color(0xFF121D2C))))
+                    .padding(16.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(13.dp)
+            ) {
+                Box(Modifier.size(46.dp).background(Color(0xFF293C50), RoundedCornerShape(15.dp)), contentAlignment = Alignment.Center) {
+                    Text("⬡", color = Color(0xFF9FC7E8), fontSize = 25.sp)
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                    Text("PLANNING DE RONDES", color = SenshinPalette.muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.2.sp)
+                    Text(
+                        when {
+                            roundsActive && nextRoundTarget > 0L -> "Prochaine ronde · ${java.text.SimpleDateFormat("HH:mm", java.util.Locale.FRANCE).format(java.util.Date(nextRoundTarget))}"
+                            roundsActive -> "Planning actuellement actif"
+                            else -> "Consulter et organiser les rondes"
+                        },
+                        color = SenshinPalette.text, fontSize = 13.sp, fontWeight = FontWeight.Bold
+                    )
+                }
+                Box(Modifier.size(8.dp).background(if (roundsActive) SenshinPalette.success else SenshinPalette.muted, CircleShape))
+            }
+        }
+        Text("ORGANISATION", color = SenshinPalette.muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+        SenshinActivityRow("Agenda", "Événements et rendez-vous", "▦", onOpenCalendar)
+        SenshinActivityRow("Rappels", "Rappels personnels et alertes", "◷", onOpenReminders)
+        SenshinActivityRow("Tâches", "$taskCount tâche(s) enregistrée(s)", "✓", onOpenTasks)
+        Text("OUTILS DE SERVICE", color = SenshinPalette.muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+        SenshinActivityRow("Notes de service", "$notesCount observation(s) enregistrée(s)", "▤", onOpenNotes)
         SenshinActivityRow("Enregistrements", "Audio et transcriptions", "◖", onOpenRecordings)
-        SenshinActivityRow("Tâches", "$taskCount tâche(s)", "✓", onOpenTasks)
     }
 }
 
 @Composable
 private fun SenshinActivityRow(title: String, subtitle: String, symbol: String, onClick: () -> Unit) {
-    Card(Modifier.fillMaxWidth().clickable(onClick = onClick), colors = CardDefaults.cardColors(containerColor = SenshinPalette.card), shape = RoundedCornerShape(17.dp)) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 15.dp), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(13.dp)) {
-            Box(Modifier.size(42.dp).background(Color(0xFF243448), RoundedCornerShape(13.dp)), contentAlignment = Alignment.Center) {
-                Text(symbol, color = SenshinPalette.text, fontSize = 21.sp)
-            }
+    Card(
+        Modifier.fillMaxWidth().clickable(onClick = onClick),
+        colors = CardDefaults.cardColors(containerColor = SenshinPalette.surface),
+        shape = RoundedCornerShape(18.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, SenshinPalette.border.copy(alpha = 0.65f))
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(13.dp)
+        ) {
+            Box(
+                Modifier.size(43.dp).background(Color(0xFF223449), RoundedCornerShape(14.dp)),
+                contentAlignment = Alignment.Center
+            ) { Text(symbol, color = Color(0xFFD8E5F4), fontSize = 21.sp, fontWeight = FontWeight.Medium) }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text(title, color = SenshinPalette.text, fontWeight = FontWeight.Bold, fontSize = 14.sp)
-                Text(subtitle, color = SenshinPalette.muted, fontSize = 11.sp)
+                Text(title, color = SenshinPalette.text, fontWeight = FontWeight.Bold, fontSize = 13.sp)
+                Text(subtitle, color = SenshinPalette.muted, fontSize = 10.sp)
             }
-            Text("›", color = SenshinPalette.muted, fontSize = 26.sp)
+            Text("›", color = SenshinPalette.accentSoft, fontSize = 23.sp)
         }
     }
 }
-
 
 internal data class SenshinTaskRow(val id: Long, val label: String, val completed: Boolean)
 
