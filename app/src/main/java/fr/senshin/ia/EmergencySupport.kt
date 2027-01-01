@@ -81,7 +81,7 @@ internal object EmergencySupport {
     private const val NOTIFICATION_ID = 2790
     private const val DUPLICATE_GUARD_MS = 30_000L
     private const val SILENT_HELP_NUMBER = "114"
-    private val emergencyNumbers = setOf("15", "17", "18", "112", "114", "115", "119", "191", "196", "197")
+    private val emergencyNumbers = setOf("15", "17", "18", "112", "114", "115", "119", "191", "196", "197", "116000", "116117")
 
     private data class ArmedPhysicalTest(
         val number: String,
