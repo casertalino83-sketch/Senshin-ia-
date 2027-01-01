@@ -916,7 +916,15 @@ private fun SenshinScreen(context: Context) {
             speak(status)
             return
         }
-        val emergency = digits in setOf("15", "17", "18", "112", "114", "115", "119", "191", "196")
+        val emergency = digits in setOf("15", "17", "18", "112", "114", "115", "119", "191", "196", "197")
+        if (digits == "114") {
+            pendingCall = null
+            voiceSessionActive = false
+            status = "Le 114 est le service d'urgence par SMS, tchat ou visioconférence, et non un appel vocal classique. Si tu peux parler en sécurité, demande le 15, le 17, le 18 ou le 112. Si parler te met en danger, contacte le 114 par SMS ou via l'application officielle Urgence 114."
+            chat.add(ChatMessage(false, status))
+            if (immediateEmergency) spokenReply = status else speak(status)
+            return
+        }
         if (emergency && immediateEmergency) {
             // An explicit spoken emergency request is already the user's instruction.
             // Do not add a second "oui" step; pass it to the native phone flow now.
@@ -4275,9 +4283,10 @@ private fun speechIntent() = Intent(RecognizerIntent.ACTION_RECOGNIZE_SPEECH).ap
                 "monte le son", "baisse le son", "volume", "morceau suivant",
                 "appelle", "appelle Anna", "appelle le pompier", "appelle les pompiers",
                 "appelle les sapeurs-pompiers", "pompiers", "sapeurs-pompiers", "18",
-                "appelle le SAMU", "SAMU", "15", "appelle la police", "police",
-                "appelle les forces de l'ordre", "forces de l'ordre", "appelle la gendarmerie",
-                "gendarmerie", "17", "appelle les secours", "secours", "112",
+                "appelle le SAMU", "SAMU", "15", "appelle le SAMU social", "SAMU social", "115",
+                "appelle la police", "police", "appelle les forces de l'ordre", "forces de l'ordre",
+                "appelle la gendarmerie", "gendarmerie", "17", "appelle les secours", "secours", "112",
+                "alerte attentat", "alerte enlèvement", "197",
                 "114", "115", "119", "191", "196", "main courante", "ronde", "sécurité",
                 "Carnoules", "La Garde", "Cuers", "Brignoles", "Puget-Ville"
             )
