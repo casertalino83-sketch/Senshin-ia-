@@ -918,9 +918,8 @@ private fun SenshinScreen(context: Context) {
         }
         val emergency = digits in setOf("15", "17", "18", "112", "114", "115", "119", "191", "196")
         // Keep the explicit spoken confirmation for every emergency call.
-        // The confirmation is the user's final intent; after "oui", the call
-        // path can use TelecomManager.placeCall only when Senshinia legitimately
-        // owns ROLE_DIALER. A normal assistant app must otherwise use ACTION_DIAL.
+        // After "oui", use the accessibility bridge in the user's existing Phone app.
+        // Senshin IA never requests or owns the default Phone role.
         pendingCall = PendingCall(number, label, emergency)
         status = if (emergency) {
             "Tu demandes un appel vers $label. Dis « oui » pour confirmer ou « non » pour annuler. Après ton oui, Senshin ouvrira ton application Téléphone habituelle et tentera d'appuyer automatiquement sur Appeler. Si Android ne rend pas le bouton accessible, il faudra utiliser l'écran du téléphone."
