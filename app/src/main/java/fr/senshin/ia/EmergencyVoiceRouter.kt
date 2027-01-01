@@ -96,8 +96,9 @@ internal object EmergencyVoiceRouter {
             target in setOf(
                 "pompiers", "pompier", "sapeurs pompiers", "sapeur pompier",
                 "18", "dix huit", "dix huit pompiers"
-            ) || target.startsWith("pompiers ") || target.startsWith("sapeurs pompiers ") ||
-                target.startsWith("sapeur pompier ") ->
+            ) || target.startsWith("pompier ") || target.startsWith("pompiers ") ||
+                target.startsWith("sapeur pompier ") || target.startsWith("sapeurs pompier ") ||
+                target.startsWith("sapeurs pompiers ") ->
                 EmergencyCallTarget("18", "les pompiers, 18", "appelle les pompiers")
 
             target in setOf(
@@ -111,8 +112,12 @@ internal object EmergencyVoiceRouter {
                 "police", "police nationale", "police secours", "flic", "flics",
                 "policier", "policiers", "gendarmerie", "gendarme", "gendarmes",
                 "17", "dix sept"
-            ) || target.startsWith("police nationale ") ||
-                target.startsWith("gendarmerie ") || target.startsWith("gendarmes ") ->
+            ) || target.startsWith("police ") ||
+                target.startsWith("flic ") || target.startsWith("flics ") ||
+                target.startsWith("policier ") || target.startsWith("policiers ") ||
+                target.startsWith("force de l ordre ") || target.startsWith("forces de l ordre ") ||
+                target.startsWith("forces de police ") || target.startsWith("gendarme ") ||
+                target.startsWith("gendarmes ") || target.startsWith("gendarmerie ") ->
                 EmergencyCallTarget("17", "la police / gendarmerie, 17", "appelle la police")
 
             target in setOf(
