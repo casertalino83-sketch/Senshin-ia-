@@ -1,3 +1,16 @@
+## SenshinIA 1.10.37 — nettoyage du téléphone et restauration du mode urgence (1 janvier 2027)
+
+- **Version source :** 1.10.37 / `versionCode 105`, branche `android-native`.
+- **Nom affiché :** `Senshin IA` pour la Preview et la version Release.
+- **Package Preview :** le suffixe technique `.preview` est conservé afin de ne pas tenter de remplacer une installation Release signée avec une autre clé. Le nom visible reste simplement « Senshin IA ».
+- **Nettoyage téléphone :** suppression de l'activité Senshin de type `ACTION_DIAL`, de son `InCallService` et de l'écran d'appel incomplet. Senshin ne se présente plus comme une application Téléphone et ne demande jamais `ROLE_DIALER`.
+- **Mode urgence existant :** le déclenchement physique/vocal du mode urgence retrouve son chemin d'origine : ouverture du composeur Android choisi par l'utilisateur sur le 17 et conservation des alertes/SMS/position. Cette voie n'est plus détournée par l'automatisation de clic.
+- **Appel vocal confirmé :** la demande « appelle les forces de l'ordre » conserve la confirmation « oui/non ». Après « oui », Senshin ouvre le composeur Téléphone habituel et tente l'action d'accessibilité bornée sur le bouton Appeler ; si le service ou le bouton n'est pas accessible, le composeur natif reste ouvert comme solution de repli.
+- **Validation :** compilation CI à effectuer pour 1.10.37. Aucun appel vers un numéro d'urgence n'est utilisé pour les essais ; aucune fiabilité matérielle HyperOS n'est revendiquée avant validation sur l'appareil.
+- **Préservation :** reconnaissance vocale, raccourci Volume +, SMS d'urgence, contacts, rondes, sons et vibrations conservés.
+
+---
+
 ## SenshinIA 1.10.36 — aperçu clairement séparé de l'application principale (1 janvier 2027)
 
 - **Version source :** 1.10.36 / `versionCode 104`, branche `android-native`.
