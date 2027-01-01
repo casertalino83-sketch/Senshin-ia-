@@ -11,9 +11,9 @@ android {
         applicationId = "fr.senshin.ia"
         minSdk = 26
         targetSdk = 35
-        versionCode = 104
-        versionName = "1.10.36"
-        manifestPlaceholders["appLabel"] = "Senshinia"
+        versionCode = 105
+        versionName = "1.10.37"
+        manifestPlaceholders["appLabel"] = "Senshin IA"
     }
     signingConfigs {
         // Public test-only key: keeps preview APK signatures stable across CI runs.
@@ -36,7 +36,7 @@ android {
             applicationIdSuffix = ".preview"
             versionNameSuffix = "-preview"
             signingConfig = signingConfigs.getByName("previewDebug")
-            manifestPlaceholders["appLabel"] = "Senshinia Preview"
+            manifestPlaceholders["appLabel"] = "Senshin IA"
         }
         getByName("release") {
             signingConfig = signingConfigs.getByName("release")
