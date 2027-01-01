@@ -112,7 +112,6 @@ private enum class SenshinTab(val title: String, val symbol: String) {
     PHONE("Téléphone", "☎"),
     ACTIVITY("Activité", "▤"),
     TOOLS("Réglages", "⚙"),
-    MESSAGES("Messages", "▣")
 }
 private enum class ActivitySection { HOME, ROUNDS, NOTES, RECORDINGS, TASKS }
 
@@ -176,15 +175,8 @@ class MainActivity : ComponentActivity() {
         private set
     var pendingDialNumber by mutableStateOf<String?>(null)
         private set
-    var pendingSmsAddress by mutableStateOf<String?>(null)
-        private set
-
     fun consumePendingDialNumber() {
         pendingDialNumber = null
-    }
-
-    fun consumePendingSmsAddress() {
-        pendingSmsAddress = null
     }
 
     fun shouldReturnToPreviousAppAfterWake(): Boolean = pendingWakeCommandShouldReturn
@@ -319,9 +311,6 @@ class MainActivity : ComponentActivity() {
                 ?.schemeSpecificPart
                 .orEmpty()
         }
-        if (incoming.action == Intent.ACTION_SENDTO) {
-            pendingSmsAddress = incoming.data?.schemeSpecificPart?.substringBefore('?')?.trim().orEmpty()
-        }
         val wakeRequestId = incoming.getLongExtra(EXTRA_WAKE_REQUEST_ID, 0L)
         val isWakeWordRequest = wakeRequestId > 0L
         val wakeCommand = incoming.getStringExtra(EXTRA_WAKE_COMMAND)?.trim().orEmpty()
@@ -381,15 +370,10 @@ private fun SenshinScreen(context: Context) {
     val resumeCounter = (context as? MainActivity)?.resumeCounter ?: 0
     val prefs = remember { context.getSharedPreferences(PREFS, Context.MODE_PRIVATE) }
     var selectedTab by remember { mutableStateOf(SenshinTab.HOME) }
-    var smsComposeRecipient by remember { mutableStateOf<String?>(null) }
     val mainActivity = context as? MainActivity
     val pendingDialNumber = mainActivity?.pendingDialNumber
-    val pendingSmsAddress = mainActivity?.pendingSmsAddress
-    LaunchedEffect(pendingDialNumber, pendingSmsAddress, smsComposeRecipient) {
-        when {
-            pendingSmsAddress != null || smsComposeRecipient != null -> selectedTab = SenshinTab.MESSAGES
-            pendingDialNumber != null -> selectedTab = SenshinTab.PHONE
-        }
+    LaunchedEffect(pendingDialNumber) {
+        if (pendingDialNumber != null) selectedTab = SenshinTab.PHONE
     }
     var activitySection by remember { mutableStateOf(ActivitySection.HOME) }
     var interval by remember { mutableIntStateOf(prefs.getInt(KEY_INTERVAL, 60)) }
@@ -1242,23 +1226,25 @@ private fun SenshinScreen(context: Context) {
             return
         }
 
-        // SMS commands use the already selected Android Assistant role, not the
-        // default SMS role. The native Messages app continues to handle MMS/RCS.
+        // Keep the user's existing Messages app as the only SMS/MMS/RCS interface.
+        // Senshinia prepares a draft through Android ACTION_SENDTO; it never sends SMS itself.
         pendingSmsConfirmation?.let { draft ->
             when {
                 isNegativeCallConfirmation(message) -> {
                     pendingSmsConfirmation = null
-                    status = "D'accord. Le SMS n'a pas été envoyé."
+                    status = "D'accord. Le brouillon SMS est annulé."
                 }
                 isAffirmativeCallConfirmation(message) -> {
                     pendingSmsConfirmation = null
-                    val result = SenshinMessagesRepository.sendText(context, draft.number, draft.body)
-                    smsComposeRecipient = draft.number
-                    selectedTab = SenshinTab.MESSAGES
-                    status = result.message
+                    val opened = SenshinMessagesLauncher.openComposer(context, draft.number, draft.body)
+                    status = if (opened) {
+                        "Messages est ouvert avec le texte préparé pour ${draft.label}. Vérifie-le puis appuie sur Envoyer."
+                    } else {
+                        "Je n'ai pas pu ouvrir Messages. Le SMS n'a pas été envoyé."
+                    }
                 }
                 else -> {
-                    status = "Je n'ai rien envoyé. Dis oui pour envoyer le SMS à ${draft.label}, ou non pour annuler."
+                    status = "Je n'ai rien ouvert. Dis oui pour préparer le SMS à ${draft.label} dans Messages, ou non pour annuler."
                 }
             }
             chat.add(ChatMessage(false, status))
@@ -1273,13 +1259,11 @@ private fun SenshinScreen(context: Context) {
             } else {
                 val body = rawMessage.trim().trimEnd('.', '!', '?', ',')
                 if (body.isBlank() || normalizeCallConfirmation(body) in setOf("oui", "non", "ok")) {
-                    status = "Dis-moi le texte à envoyer à ${recipient.label}."
+                    status = "Dis-moi le texte à préparer pour ${recipient.label}."
                 } else {
                     pendingSmsRecipient = null
                     pendingSmsConfirmation = PendingSmsConfirmation(recipient.number, recipient.label, body)
-                    smsComposeRecipient = recipient.number
-                    selectedTab = SenshinTab.MESSAGES
-                    status = "Je vais envoyer à ${recipient.label} : « $body ». Confirme par oui ou non."
+                    status = "Je prépare dans Messages pour ${recipient.label} : « $body ». Confirme par oui ou non."
                 }
             }
             chat.add(ChatMessage(false, status))
@@ -1303,12 +1287,10 @@ private fun SenshinScreen(context: Context) {
                 else -> null
             }
             if (target == null || target.number.isBlank()) {
-                status = "Je n'ai pas trouvé ce destinataire dans tes contacts. Ouvre Messages pour vérifier le numéro, ou donne-moi un numéro complet."
+                status = "Je n'ai pas trouvé ce destinataire dans tes contacts. Donne-moi un numéro complet ou ouvre Messages."
             } else {
                 pendingSmsRecipient = target
-                selectedTab = SenshinTab.MESSAGES
-                smsComposeRecipient = target.number
-                status = "Quel texte veux-tu envoyer à ${target.label} ?"
+                status = "Quel texte veux-tu préparer dans Messages pour ${target.label} ?"
             }
             chat.add(ChatMessage(false, status))
             speak(status)
@@ -1319,37 +1301,17 @@ private fun SenshinScreen(context: Context) {
             "lis les messages de ", "lis les sms de ", "lis les messages ", "lis les sms "
         )
         val smsReadPrefix = smsReadPrefixes.firstOrNull { normalizedQuestion.startsWith(it) }
-        val readAllSms = normalizedQuestion in setOf(
+        val readMessages = normalizedQuestion in setOf(
             "lis mes messages", "lis mes sms", "lis les derniers messages", "lis les derniers sms",
             "lis mon dernier message", "lis mon dernier sms", "ecoute mes messages", "ecoute mes sms"
         )
-        if (readAllSms || smsReadPrefix != null) {
-            selectedTab = SenshinTab.MESSAGES
-            if (!SenshinMessagesRepository.canRead(context)) {
-                status = "La lecture des SMS n'est pas autorisée. Ouvre Messages dans Senshinia et vérifie l'accès SMS ainsi que le rôle Assistant Android."
-            } else {
-                val allMessages = SenshinMessagesRepository.loadMessages(context, 100)
-                val requestedName = smsReadPrefix?.let { normalizedQuestion.removePrefix(it).trim() }.orEmpty()
-                val requestedContact = if (requestedName.isNotBlank()) {
-                    phoneBookContacts.firstOrNull { contactNameMatches(requestedName, it.name) }
-                } else null
-                val filtered = if (requestedContact != null) {
-                    allMessages.filter { message ->
-                        normalizeContactName(message.address).contains(normalizeContactName(requestedContact.phone)) ||
-                            message.address.filter(Char::isDigit).takeLast(8) == requestedContact.phone.filter(Char::isDigit).takeLast(8)
-                    }
-                } else allMessages
-                val recent = filtered.take(3)
-                status = when {
-                    recent.isEmpty() -> if (requestedName.isNotBlank()) "Je n'ai trouvé aucun SMS récent pour ${requestedContact?.name ?: requestedName}." else "Tu n'as pas de SMS récent à lire."
-                    else -> recent.joinToString(". ") { message ->
-                        val contactName = phoneBookContacts.firstOrNull { contact ->
-                            contact.phone.filter(Char::isDigit).takeLast(8) == message.address.filter(Char::isDigit).takeLast(8)
-                        }?.name ?: message.address
-                        val direction = if (message.outgoing) "Message envoyé à" else "Message reçu de"
-                        "$direction $contactName : ${message.body}"
-                    }.take(1800)
-                }
+        if (readMessages || smsReadPrefix != null) {
+            val opened = SenshinMessagesLauncher.openInbox(context)
+            val requestedName = smsReadPrefix?.let { normalizedQuestion.removePrefix(it).trim() }.orEmpty()
+            status = when {
+                !opened -> "Impossible d'ouvrir l'application Messages du téléphone."
+                requestedName.isNotBlank() -> "J'ouvre Messages. Sélectionne la conversation de $requestedName pour écouter ou lire ses messages."
+                else -> "J'ouvre ton application Messages. Tes conversations restent dans cette application."
             }
             chat.add(ChatMessage(false, status))
             speak(status)
@@ -3502,9 +3464,9 @@ private fun SenshinScreen(context: Context) {
             containerColor = SenshinPalette.background,
             bottomBar = {
                 NavigationBar(containerColor = Color(0xFF0D131D)) {
-                    SenshinTab.values().filterNot { it == SenshinTab.MESSAGES }.forEach { tab ->
+                    SenshinTab.values().forEach { tab ->
                         NavigationBarItem(
-                            selected = selectedTab == tab || (tab == SenshinTab.PHONE && selectedTab == SenshinTab.MESSAGES),
+                            selected = selectedTab == tab,
                             onClick = {
                                 if (tab == SenshinTab.ACTIVITY) {
                                     activitySection = ActivitySection.HOME
@@ -3537,7 +3499,13 @@ private fun SenshinScreen(context: Context) {
                         },
                         onOpenSettings = { selectedTab = SenshinTab.TOOLS },
                         onOpenCalendar = { status = SenshinDeviceActions.openCalendar(context) },
-                        onOpenMessages = { selectedTab = SenshinTab.MESSAGES },
+                        onOpenMessages = {
+                            status = if (SenshinMessagesLauncher.openInbox(context)) {
+                                "Application Messages ouverte."
+                            } else {
+                                "Impossible d'ouvrir l'application Messages du téléphone."
+                            }
+                        },
                         onOpenMusic = { status = SenshinDeviceActions.openSpotify(context) },
                         onOpenEmergency = {
                             selectedTab = SenshinTab.TOOLS
@@ -3566,29 +3534,12 @@ private fun SenshinScreen(context: Context) {
                         onStatus = { status = it },
                         initialNumber = pendingDialNumber,
                         onInitialNumberConsumed = { mainActivity?.consumePendingDialNumber() },
-                        onOpenMessages = { selectedTab = SenshinTab.MESSAGES }
-                    )
-                }
-                SenshinTab.MESSAGES -> Box(Modifier.padding(innerPadding)) {
-                    SenshinMessagesDashboard(
-                        context = context,
-                        contacts = phoneBookContacts.map { SenshinContactRow(it.name, it.phone) },
-                        onStatus = { status = it },
-                        onOpenSystemMessages = {
-                            try {
-                                context.startActivity(
-                                    Intent(Intent.ACTION_MAIN)
-                                        .addCategory(Intent.CATEGORY_APP_MESSAGING)
-                                )
-                            } catch (_: Exception) {
-                                status = "L'application Messages Android est indisponible."
+                        onOpenMessages = {
+                            status = if (SenshinMessagesLauncher.openInbox(context)) {
+                                "Application Messages ouverte."
+                            } else {
+                                "Impossible d'ouvrir l'application Messages du téléphone."
                             }
-                        },
-                        onReadAloud = { text -> speak(text) },
-                        initialRecipient = pendingSmsAddress ?: smsComposeRecipient,
-                        onInitialRecipientConsumed = {
-                            mainActivity?.consumePendingSmsAddress()
-                            smsComposeRecipient = null
                         }
                     )
                 }
