@@ -102,6 +102,8 @@ data class QuickNote(
 private data class PhoneBookContact(val id: Long, val name: String, val phone: String)
 private data class QuickTask(val id: Long, val label: String, val createdAt: Long, val completed: Boolean = false)
 private data class PendingCall(val number: String, val label: String, val emergency: Boolean)
+private data class PendingSmsRecipient(val number: String, val label: String)
+private data class PendingSmsConfirmation(val number: String, val label: String, val body: String)
 private data class ChatMessage(val fromUser: Boolean, val text: String)
 private enum class CalendarFlowStep { NONE, DATE, TIME, TITLE, REMINDER, ANOTHER_REMINDER, CONFIRM }
 private enum class SenshinTab(val title: String, val symbol: String) {
@@ -377,9 +379,9 @@ private fun SenshinScreen(context: Context) {
     val mainActivity = context as? MainActivity
     val pendingDialNumber = mainActivity?.pendingDialNumber
     val pendingSmsAddress = mainActivity?.pendingSmsAddress
-    LaunchedEffect(pendingDialNumber, pendingSmsAddress) {
+    LaunchedEffect(pendingDialNumber, pendingSmsAddress, smsComposeRecipient) {
         when {
-            pendingSmsAddress != null -> selectedTab = SenshinTab.MESSAGES
+            pendingSmsAddress != null || smsComposeRecipient != null -> selectedTab = SenshinTab.MESSAGES
             pendingDialNumber != null -> selectedTab = SenshinTab.PHONE
         }
     }
@@ -491,6 +493,9 @@ private fun SenshinScreen(context: Context) {
     var pendingCall by remember { mutableStateOf<PendingCall?>(null) }
     val latestPendingCall by rememberUpdatedState(pendingCall)
     var confirmedCall by remember { mutableStateOf<PendingCall?>(null) }
+    var pendingSmsRecipient by remember { mutableStateOf<PendingSmsRecipient?>(null) }
+    var pendingSmsConfirmation by remember { mutableStateOf<PendingSmsConfirmation?>(null) }
+    var smsComposeRecipient by remember { mutableStateOf<String?>(null) }
     var phoneBookContacts by remember { mutableStateOf(loadPhoneBookContacts(context)) }
     var phoneContactsAccessGranted by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED)
@@ -516,6 +521,8 @@ private fun SenshinScreen(context: Context) {
     fun hasPendingVoiceFollowUp(): Boolean =
         pendingConversationalVoiceFollowUp ||
             pendingCall != null ||
+            pendingSmsRecipient != null ||
+            pendingSmsConfirmation != null ||
             calendarFlowStep != CalendarFlowStep.NONE ||
             pendingCalendarDraft != null ||
             awaitingEmergencyTestRecipient ||
@@ -1229,6 +1236,121 @@ private fun SenshinScreen(context: Context) {
             speak(status)
             return
         }
+
+        // SMS commands use the already selected Android Assistant role, not the
+        // default SMS role. The native Messages app continues to handle MMS/RCS.
+        pendingSmsConfirmation?.let { draft ->
+            when {
+                isNegativeCallConfirmation(message) -> {
+                    pendingSmsConfirmation = null
+                    status = "D'accord. Le SMS n'a pas été envoyé."
+                }
+                isAffirmativeCallConfirmation(message) -> {
+                    pendingSmsConfirmation = null
+                    val result = SenshinMessagesRepository.sendText(context, draft.number, draft.body)
+                    smsComposeRecipient = draft.number
+                    selectedTab = SenshinTab.MESSAGES
+                    status = result.message
+                }
+                else -> {
+                    status = "Je n'ai rien envoyé. Dis oui pour envoyer le SMS à ${draft.label}, ou non pour annuler."
+                }
+            }
+            chat.add(ChatMessage(false, status))
+            speak(status)
+            return
+        }
+
+        pendingSmsRecipient?.let { recipient ->
+            if (isNegativeCallConfirmation(message) || normalizeContactName(message) in setOf("annule", "annuler", "laisse tomber")) {
+                pendingSmsRecipient = null
+                status = "D'accord. La rédaction du SMS est annulée."
+            } else {
+                val body = rawMessage.trim().trimEnd('.', '!', '?', ',')
+                if (body.isBlank() || normalizeCallConfirmation(body) in setOf("oui", "non", "ok")) {
+                    status = "Dis-moi le texte à envoyer à ${recipient.label}."
+                } else {
+                    pendingSmsRecipient = null
+                    pendingSmsConfirmation = PendingSmsConfirmation(recipient.number, recipient.label, body)
+                    smsComposeRecipient = recipient.number
+                    selectedTab = SenshinTab.MESSAGES
+                    status = "Je vais envoyer à ${recipient.label} : « $body ». Confirme par oui ou non."
+                }
+            }
+            chat.add(ChatMessage(false, status))
+            speak(status)
+            return
+        }
+
+        val smsSendPrefixes = listOf(
+            "envoie un sms a ", "envoie un message a ", "envoie sms a ", "envoie message a ",
+            "envoyer un sms a ", "envoyer un message a ", "envoie un sms au ", "envoie un message au ",
+            "envoyer un sms au ", "envoyer un message au "
+        )
+        val smsSendPrefix = smsSendPrefixes.firstOrNull { normalizedQuestion.startsWith(it) }
+        if (smsSendPrefix != null) {
+            val requestedTarget = normalizedQuestion.removePrefix(smsSendPrefix).trim()
+            val contact = phoneBookContacts.firstOrNull { contactNameMatches(requestedTarget, it.name) }
+            val numericTarget = requestedTarget.replace(Regex("[^0-9+]"), "")
+            val target = when {
+                contact != null -> PendingSmsRecipient(contact.phone, contact.name)
+                numericTarget.matches(Regex("""(?:\+?\d{3,})""")) -> PendingSmsRecipient(numericTarget, numericTarget)
+                else -> null
+            }
+            if (target == null || target.number.isBlank()) {
+                status = "Je n'ai pas trouvé ce destinataire dans tes contacts. Ouvre Messages pour vérifier le numéro, ou donne-moi un numéro complet."
+            } else {
+                pendingSmsRecipient = target
+                selectedTab = SenshinTab.MESSAGES
+                smsComposeRecipient = target.number
+                status = "Quel texte veux-tu envoyer à ${target.label} ?"
+            }
+            chat.add(ChatMessage(false, status))
+            speak(status)
+            return
+        }
+
+        val smsReadPrefixes = listOf(
+            "lis les messages de ", "lis les sms de ", "lis les messages ", "lis les sms "
+        )
+        val smsReadPrefix = smsReadPrefixes.firstOrNull { normalizedQuestion.startsWith(it) }
+        val readAllSms = normalizedQuestion in setOf(
+            "lis mes messages", "lis mes sms", "lis les derniers messages", "lis les derniers sms",
+            "lis mon dernier message", "lis mon dernier sms", "ecoute mes messages", "ecoute mes sms"
+        )
+        if (readAllSms || smsReadPrefix != null) {
+            selectedTab = SenshinTab.MESSAGES
+            if (!SenshinMessagesRepository.canRead(context)) {
+                status = "La lecture des SMS n'est pas autorisée. Ouvre Messages dans Senshinia et vérifie l'accès SMS ainsi que le rôle Assistant Android."
+            } else {
+                val allMessages = SenshinMessagesRepository.loadMessages(context, 100)
+                val requestedName = smsReadPrefix?.let { normalizedQuestion.removePrefix(it).trim() }.orEmpty()
+                val requestedContact = if (requestedName.isNotBlank()) {
+                    phoneBookContacts.firstOrNull { contactNameMatches(requestedName, it.name) }
+                } else null
+                val filtered = if (requestedContact != null) {
+                    allMessages.filter { message ->
+                        normalizeContactName(message.address).contains(normalizeContactName(requestedContact.phone)) ||
+                            message.address.filter(Char::isDigit).takeLast(8) == requestedContact.phone.filter(Char::isDigit).takeLast(8)
+                    }
+                } else allMessages
+                val recent = filtered.take(3)
+                status = when {
+                    recent.isEmpty() -> if (requestedName.isNotBlank()) "Je n'ai trouvé aucun SMS récent pour ${requestedContact?.name ?: requestedName}." else "Tu n'as pas de SMS récent à lire."
+                    else -> recent.joinToString(". ") { message ->
+                        val contactName = phoneBookContacts.firstOrNull { contact ->
+                            contact.phone.filter(Char::isDigit).takeLast(8) == message.address.filter(Char::isDigit).takeLast(8)
+                        }?.name ?: message.address
+                        val direction = if (message.outgoing) "Message envoyé à" else "Message reçu de"
+                        "$direction $contactName : ${message.body}"
+                    }.take(1800)
+                }
+            }
+            chat.add(ChatMessage(false, status))
+            speak(status)
+            return
+        }
+
         // Open the phone's own SoundRecorder through Android's documented action.
         val startRecorder = normalizedQuestion in setOf(
             "enregistre", "commence l enregistrement", "demarre l enregistrement",
@@ -3458,8 +3580,11 @@ private fun SenshinScreen(context: Context) {
                             }
                         },
                         onReadAloud = { text -> speak(text) },
-                        initialRecipient = pendingSmsAddress,
-                        onInitialRecipientConsumed = { mainActivity?.consumePendingSmsAddress() }
+                        initialRecipient = pendingSmsAddress ?: smsComposeRecipient,
+                        onInitialRecipientConsumed = {
+                            mainActivity?.consumePendingSmsAddress()
+                            smsComposeRecipient = null
+                        }
                     )
                 }
                 SenshinTab.ACTIVITY -> when (activitySection) {
