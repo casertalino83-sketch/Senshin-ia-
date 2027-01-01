@@ -1,3 +1,16 @@
+## État de la livraison 1.10.40 — 1 janvier 2027
+
+- Branche isolée : `feature/native-dialer-foundation`; `android-native` non modifiée.
+- Version application mise à jour en `1.10.40` / code 108 afin de produire une mise à jour installable.
+- Messages reste l'application native : suppression de l'écran SMS intégré, du receiver d'envoi, du rôle SMS, des permissions READ_SMS/SEND_SMS et des filtres ACTION_SENDTO côté Senshinia. Raccourcis et commande vocale ouvrent Messages ; un brouillon est passé via ACTION_SENDTO après confirmation, sans envoi direct par Senshinia.
+- Récents relié au journal d'appels Android ; permission demandée au moment de l'ouverture, rappel depuis le numéro.
+- Télécom : service InCall déclaré ; contrôleur pour états, réponse/refus, raccrochage, muet, audio, Bluetooth, attente, DTMF et notifications. RoleManager n'est pas activé automatiquement.
+- Workflow modifié pour produire un APK Release signé sur la branche de validation en plus de l'APK Preview. Vérifier la réussite de la compilation, les tests et la présence de l'artefact Release avant distribution.
+- Aucune validation physique POCO X7 Pro / HyperOS ; les fonctions du téléphone principal et les notifications manquées dépendent du rôle ROLE_DIALER et restent à tester avant activation.
+- Conserver les fonctions précédentes (Spotify, agenda, rondes, notes, enregistrements, urgence, microphone et mot de réveil). N'effectuer aucun appel test vers les services d'urgence.
+
+---
+
 ## Refonte visuelle et fondations Télécom — 1 janvier 2027
 
 - Branche de travail : `feature/native-dialer-foundation`, indépendante de `android-native`.
