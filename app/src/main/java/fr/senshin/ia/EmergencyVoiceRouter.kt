@@ -104,6 +104,10 @@ internal object EmergencyVoiceRouter {
                 target.startsWith("sapeurs pompiers ") ->
                 EmergencyCallTarget("18", "les pompiers, 18", "appelle les pompiers")
 
+            target in setOf("samu social", "samusocial") ||
+                target.startsWith("samu social ") || target.startsWith("samusocial ") ->
+                EmergencyCallTarget("115", "le SAMU social, 115", "appelle le SAMU social")
+
             target in setOf(
                 "samu", "15", "quinze", "urgence medicale", "urgences medicales",
                 "aide medicale urgente"
@@ -130,7 +134,7 @@ internal object EmergencyVoiceRouter {
                 EmergencyCallTarget("112", "les secours, 112", "appelle les secours")
 
             target in setOf("114", "cent quatorze") ->
-                EmergencyCallTarget("114", "le 114", "appelle le 114")
+                EmergencyCallTarget("114", "Urgence 114 (SMS, tchat ou visio)", "appelle le 114")
             target in setOf("115", "cent quinze") ->
                 EmergencyCallTarget("115", "le 115", "appelle le 115")
             target in setOf("119", "cent dix neuf") ->
@@ -139,6 +143,9 @@ internal object EmergencyVoiceRouter {
                 EmergencyCallTarget("191", "le 191", "appelle le 191")
             target in setOf("196", "cent quatre vingt seize") ->
                 EmergencyCallTarget("196", "le 196", "appelle le 196")
+            target in setOf("197", "cent quatre vingt dix sept", "alerte attentat", "alerte enlevement") ||
+                target.startsWith("alerte attentat ") || target.startsWith("alerte enlevement ") ->
+                EmergencyCallTarget("197", "le 197, alerte attentat / enlèvement", "appelle le 197")
             else -> null
         }
     }
