@@ -64,8 +64,8 @@ internal object EmergencyVoiceRouter {
             // A bare spoken number is explicit; a bare service name is not an instruction
             // to call and must never trigger emergency dialing by itself.
             if (normalized !in setOf(
-                    "15", "17", "18", "112", "114", "115", "119", "191", "196",
-                    "quinze", "dix sept", "dix huit", "cent douze"
+                    "15", "17", "18", "112", "114", "115", "119", "191", "196", "197",
+                    "quinze", "dix sept", "dix huit", "cent douze", "cent quatre vingt dix sept"
                 )
             ) return null
             normalized
