@@ -1,6 +1,6 @@
 ## 2 janvier 2027 — Senshinia 1.10.43 : build Preview compilé et vérifié
 
-- GitHub Actions #791 / run `53252784626`, conclusion **success** sur la branche `feature/native-dialer-foundation`, commit `24c7c0b9bb4451fbfd0d701f6a8a...`.
+- GitHub Actions #791 / run `53252784626`, conclusion **success** sur la branche `feature/native-dialer-foundation`, commit `24c7c0b9bb4451fbfd0d701c4cd16ce7dff0de35`.
 - Tests unitaires, `assembleDebug` et upload de l'artefact Preview réussis.
 - Artefact Preview ID `18446933409` ; ZIP SHA-256 `eeb0b39c1c2fc32a8e1706a87b65b4ad2d112e787c2bcf85d1cf6540f927dcbc`.
 - APK `SenshinIA-Preview-1.10.43.apk`, 54 487 240 octets ; SHA-256 `8cd6cb8ec4695e614c374bfe81d7e9aec284df6d443efb1678c8839dcd2ca066`. ZIP et APK extraits ; contrôle d'intégrité ZIP réussi.
