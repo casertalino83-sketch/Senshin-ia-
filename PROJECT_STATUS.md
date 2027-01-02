@@ -1587,3 +1587,13 @@ Les composants ci-dessous décrivent les versions antérieures et ne sont plus p
 - Au refus d'une demande d'appel d'urgence par Telecom alors que Senshinia détient ROLE_DIALER, ne pas lancer deux fois ACTION_DIAL ; l'écran d'appelant présente un seul repli manuel.
 - Les fonctions facultatives d'identification anti-spam, blocage centralisé, messagerie vocale visuelle et enregistrement restent dépendantes de services/roles Android ou de l'opérateur et ne sont pas déclarées comme achevées.
 - Nouvelle validation CI requise ; les tests réels d'appels entrants/sortants et SOS sur POCO X7 Pro/HyperOS restent indispensables. Ne pas appeler les numéros d'urgence pour tester.
+
+
+### Vérification CI finale 1.10.45 — 2 janvier 2027
+
+- Source compilée : `acab34859c3e19307d1bae44e9922adb3daad25a` (`feature/native-dialer-foundation`).
+- GitHub Actions run #800 : `53256794166` — `testDebugUnitTest` et `assembleDebug` réussis ; artefact téléversé.
+- Artefact `senshin-ia-preview-debug-apk`, ID `18448967893`, archive SHA-256 `dcdb4fa5318d438f349f5a75414ef60793508aeacf9476af382fe4cc84162836`.
+- APK extrait et vérifié : `SenshinIA-Preview-1.10.45.apk`, 54 520 008 octets, SHA-256 `1da7b690fe218bab26253ff00faf9e96a8524ff97830e68d4fbc33f2254c01e6`.
+- Release signée ignorée, car la clé/secrets privés de publication ne sont pas configurés. Il s'agit d'une version Preview debug.
+- Aucun essai physique POCO X7 Pro/HyperOS n'a été exécuté ; les appels entrants/sortants, audio, SIM et SOS restent à vérifier sur l'appareil. Ne pas déclencher un véritable appel aux secours pour tester.
