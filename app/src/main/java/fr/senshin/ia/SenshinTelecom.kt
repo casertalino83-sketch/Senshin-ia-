@@ -64,6 +64,10 @@ internal object SenshinCallController {
         private set
     var currentAudioEndpointType = mutableIntStateOf(SenshinAudioRoutes.EARPIECE)
         private set
+    var supportedAudioRouteMask = mutableIntStateOf(
+        CallAudioState.ROUTE_EARPIECE or CallAudioState.ROUTE_SPEAKER
+    )
+        private set
     var lastError = mutableStateOf("")
         private set
 
@@ -126,6 +130,7 @@ internal object SenshinCallController {
 
     internal fun onAudioStateChanged(audioState: CallAudioState) {
         isMuted.value = audioState.isMuted
+        supportedAudioRouteMask.intValue = audioState.supportedRouteMask
         currentAudioEndpointType.intValue = when (audioState.route) {
             CallAudioState.ROUTE_SPEAKER -> SenshinAudioRoutes.SPEAKER
             CallAudioState.ROUTE_BLUETOOTH -> SenshinAudioRoutes.BLUETOOTH
