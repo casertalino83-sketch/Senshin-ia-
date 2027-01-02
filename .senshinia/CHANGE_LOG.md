@@ -2012,3 +2012,14 @@ Le dépôt GitHub est public. Ce journal n'est pas secret et ne doit contenir au
 - Remplacement par un anti-rebond en mémoire de 2,5 secondes basé sur l'horloge monotone Android. Il absorbe les doubles événements quasi simultanés, mais autorise une nouvelle tentative ensuite et après redémarrage du processus.
 - Tests unitaires ajoutés pour vérifier la fenêtre courte et la possibilité de retenter.
 - Cette modification n'est pas une preuve d'appel connecté ; la CI et les vérifications réelles du routage restent distinctes.
+
+
+### Build validé 1.10.48 — 2 janvier 2027
+
+- Source : commit `de957295d445fb057892060644d39ad5479cc724` sur `feature/native-dialer-foundation`.
+- GitHub Actions run #804 `53258689179` : terminé avec succès ; `testDebugUnitTest` et `assembleDebug` réussis ; artefact téléversé.
+- Artefact `senshin-ia-preview-debug-apk`, ID `18449238935`, archive SHA-256 `7838a592a2e6a3a7af60894e1c642c31621f91f8be0e3eb9a5be1132a83c5c92`.
+- APK extrait et vérifié : `SenshinIA-Preview-1.10.48.apk`, 54 520 008 octets, SHA-256 `41b0996c5ea8b0f9a42cff6f5f6ef8e2688e292a79e51f35d68b4d074321aa9a`.
+- Clé de signature privée de production absente : build Preview/debug uniquement.
+- Tests unitaires incluent désormais la normalisation des numéros d'urgence, le rejet des numéros d'urgence pour les essais personnels et la possibilité de retenter le SOS après l'anti-rebond de 2,5 s.
+- Non validé : radio/modem/SIM, réseau opérateur, rôle Téléphone HyperOS, appels entrants sur écran verrouillé, audio Bluetooth, connexion réelle aux secours. Ne pas utiliser un numéro d'urgence pour tester.
