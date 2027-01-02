@@ -1,3 +1,14 @@
+## 2 janvier 2027 — Senshinia 1.10.43 : SMS direct, récupération micro et veille
+
+- Bump `versionCode 111` / `versionName 1.10.43` sur `feature/native-dialer-foundation` uniquement.
+- Messages : remplacement du flux brouillon `ACTION_SENDTO` + appui manuel par envoi `SmsManager` déclenché après confirmation vocale oui/non. Gestion des SMS longs multipart avec callback de chaque segment et erreurs réseau/SIM. Permission runtime `SEND_SMS`. Aucun rôle `ROLE_SMS`, aucune permission `READ_SMS`, aucune substitution de l'application Messages ; Android persiste le SMS envoyé dans le SMS Provider.
+- Micro : un refus Android ne marque plus le micro comme coupé manuellement ; tentative unique de recréation de SpeechRecognizer nul avant échec ; état de démarrage remis à zéro après épuisement des reprises.
+- Réveil : au retour de MainActivity, rétablissement du service/notification uniquement si l'écoute est autorisée par les préférences et si modèle, rôle Assistant, permission et état de session le permettent.
+- Activité : correctif de défilement 1.10.42 conservé.
+- CI, APK et vérification physique POCO X7 Pro / HyperOS à compléter. Le succès de compilation ne prouve pas l'envoi opérateur ni le fonctionnement matériel. Ne jamais utiliser un numéro d'urgence pour les essais.
+
+---
+
 ## 2 janvier 2027 — Senshinia 1.10.42 : correctif de défilement Activité
 
 - Bump `versionCode 110` / `versionName 1.10.42`.
