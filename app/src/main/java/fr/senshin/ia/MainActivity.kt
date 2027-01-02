@@ -2704,9 +2704,8 @@ private fun SenshinScreen(context: Context) {
 
     fun retryConversationCapture(statusMessage: String, delayMs: Long = 500L) {
         if (!voiceSessionActive) return
-        // Allow five recovery captures after the first attempt. Returning to
-        // wake-word standby too early forced the user to repeat "Senshin" or
-        // reopen the app after ordinary SpeechRecognizer timeouts.
+        // One initial capture plus at most two automatic retries. After that,
+        // leave the eye available so the user can explicitly start a fresh capture.
         if (automaticSpeechRetryCount >= 2) {
             android.util.Log.e("SenshinSpeech", "Deux reprises vocales épuisées ; arrêt de la capture et attente d'une action de l'utilisateur.")
             returnConversationToWakeStandby()
@@ -2721,7 +2720,7 @@ private fun SenshinScreen(context: Context) {
         val expectedGeneration = voiceCaptureGeneration
         aiScope.launch {
             kotlinx.coroutines.delay(delayMs)
-            if (expectedGeneration == voiceCaptureGeneration && voiceSessionActive && !isListening) {
+            if (expectedGeneration == voiceCaptureGeneration && voiceSessionActive && !isListening && !isStartingSpeechCapture) {
                 retrySpeechCapture?.invoke()
             }
         }
@@ -3101,12 +3100,12 @@ private fun SenshinScreen(context: Context) {
             isListening = false
             isStartingSpeechCapture = true
             status = "Activation du microphone…"
-            recognizer.startListening(speechIntent())
             armSpeechCaptureWatchdog(
                 captureGeneration,
                 if (pendingWakeStart) 12_000L else 22_000L,
                 "Le service vocal n'a pas confirmé l'écoute. Je réinitialise le microphone."
             )
+            recognizer.startListening(speechIntent())
         } catch (_: SecurityException) {
             activeSpeechCaptureGeneration += 1
             speechWatchdogToken += 1
@@ -3226,6 +3225,13 @@ private fun SenshinScreen(context: Context) {
     }
     fun startListening(mode: String = "command") {
         val microphoneWasManuallyDisabled = microphoneManuallyDisabled
+        if (assistantSpeaking) {
+            // Prevent the assistant's own voice from being captured as the user's command.
+            tts.stop()
+            assistantSpeaking = false
+            activeUtteranceId = ""
+            releaseAssistantAudioFocus()
+        }
         voiceCaptureGeneration += 1
         automaticSpeechRetryCount = 0
         wakeOnlyRecognitionRetries = 0
