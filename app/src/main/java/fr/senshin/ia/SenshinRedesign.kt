@@ -743,6 +743,9 @@ internal fun SenshinAssistantPage(
     messages: List<Pair<Boolean, String>>,
     status: String,
     listening: Boolean,
+    starting: Boolean,
+    wakeWordActive: Boolean,
+    microphoneMuted: Boolean,
     speaking: Boolean,
     onSendMessage: (String) -> Unit,
     onToggleVoice: () -> Unit,
@@ -825,7 +828,13 @@ internal fun SenshinAssistantPage(
 
             Spacer(Modifier.height(13.dp))
             Text(
-                if (listening) "MICRO ACTIF — TOUCHE POUR COUPER" else "MICRO COUPÉ — TOUCHE POUR PARLER",
+                when {
+                    starting -> "ACTIVATION DU MICRO…"
+                    listening -> "MICRO ACTIF — TOUCHE POUR COUPER"
+                    microphoneMuted -> "MICRO DÉSACTIVÉ — TOUCHE POUR ACTIVER"
+                    wakeWordActive -> "VEILLE ACTIVE — TOUCHE POUR PARLER"
+                    else -> "TOUCHE L’ŒIL POUR PARLER"
+                },
                 color = if (listening) SenshinPalette.success else SenshinPalette.muted,
                 fontSize = 10.sp,
                 fontWeight = FontWeight.Bold,
