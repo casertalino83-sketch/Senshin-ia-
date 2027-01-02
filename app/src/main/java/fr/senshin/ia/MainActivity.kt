@@ -266,6 +266,27 @@ class MainActivity : ComponentActivity() {
         catch (error: Exception) {
             android.util.Log.e("SenshinCalendarReminder", "Restauration des préavis d'agenda impossible.", error)
         }
+
+        // If HyperOS/Android stopped the foreground wake service while the app
+        // was away, restore its persistent notification when it is safe to resume.
+        val wakePrefs = getSharedPreferences(PREFS, MODE_PRIVATE)
+        val assistantRoleManager = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+            getSystemService(RoleManager::class.java) else null
+        val mayRestoreWake = wakePrefs.getBoolean(KEY_WAKE_ENABLED, false) &&
+            !wakePrefs.getBoolean(KEY_MICROPHONE_MUTED, false) &&
+            !wakePrefs.getBoolean("wake_service_paused_for_task", false) &&
+            !wakePrefs.getBoolean("recorder_active", false) &&
+            pendingWakeRequestId == 0L &&
+            assistantRoleManager?.isRoleHeld(RoleManager.ROLE_ASSISTANT) == true &&
+            WakeWordModel.isReady(this) &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        if (mayRestoreWake) {
+            try {
+                WakeWordService.resume(this)
+            } catch (error: Exception) {
+                android.util.Log.w("SenshinStartup", "Restauration de la veille vocale impossible au retour dans l'application.", error)
+            }
+        }
     }
 
     override fun onPause() {
@@ -485,6 +506,7 @@ private fun SenshinScreen(context: Context) {
     var confirmedCall by remember { mutableStateOf<PendingCall?>(null) }
     var pendingSmsRecipient by remember { mutableStateOf<PendingSmsRecipient?>(null) }
     var pendingSmsConfirmation by remember { mutableStateOf<PendingSmsConfirmation?>(null) }
+    var pendingSmsToSend by remember { mutableStateOf<PendingSmsConfirmation?>(null) }
     var phoneBookContacts by remember { mutableStateOf(loadPhoneBookContacts(context)) }
     var phoneContactsAccessGranted by remember {
         mutableStateOf(ContextCompat.checkSelfPermission(context, Manifest.permission.READ_CONTACTS) == PackageManager.PERMISSION_GRANTED)
@@ -1226,25 +1248,22 @@ private fun SenshinScreen(context: Context) {
             return
         }
 
-        // Keep the user's existing Messages app as the only SMS/MMS/RCS interface.
-        // Senshinia prepares a draft through Android ACTION_SENDTO; it never sends SMS itself.
+        // Keep the user's existing Messages app as the default inbox. After a
+        // spoken confirmation, SmsManager sends the SMS directly and Android
+        // persists it in the SMS Provider for the existing Messages app.
         pendingSmsConfirmation?.let { draft ->
             when {
                 isNegativeCallConfirmation(message) -> {
                     pendingSmsConfirmation = null
-                    status = "D'accord. Le brouillon SMS est annulé."
+                    status = "D'accord. L'envoi du SMS est annulé."
                 }
                 isAffirmativeCallConfirmation(message) -> {
                     pendingSmsConfirmation = null
-                    val opened = SenshinMessagesLauncher.openComposer(context, draft.number, draft.body)
-                    status = if (opened) {
-                        "Messages est ouvert avec le texte préparé pour ${draft.label}. Vérifie-le puis appuie sur Envoyer."
-                    } else {
-                        "Je n'ai pas pu ouvrir Messages. Le SMS n'a pas été envoyé."
-                    }
+                    pendingSmsToSend = draft
+                    status = "D'accord. J'envoie le SMS à ${draft.label}."
                 }
                 else -> {
-                    status = "Je n'ai rien ouvert. Dis oui pour préparer le SMS à ${draft.label} dans Messages, ou non pour annuler."
+                    status = "Je n'envoie rien. Dis oui pour envoyer le SMS à ${draft.label}, ou non pour annuler."
                 }
             }
             chat.add(ChatMessage(false, status))
@@ -1259,11 +1278,11 @@ private fun SenshinScreen(context: Context) {
             } else {
                 val body = rawMessage.trim().trimEnd('.', '!', '?', ',')
                 if (body.isBlank() || normalizeCallConfirmation(body) in setOf("oui", "non", "ok")) {
-                    status = "Dis-moi le texte à préparer pour ${recipient.label}."
+                    status = "Dis-moi le texte à envoyer à ${recipient.label}."
                 } else {
                     pendingSmsRecipient = null
                     pendingSmsConfirmation = PendingSmsConfirmation(recipient.number, recipient.label, body)
-                    status = "Je prépare dans Messages pour ${recipient.label} : « $body ». Confirme par oui ou non."
+                    status = "Je vais envoyer à ${recipient.label} : « $body ». Dis oui pour envoyer ou non pour annuler."
                 }
             }
             chat.add(ChatMessage(false, status))
@@ -1290,7 +1309,7 @@ private fun SenshinScreen(context: Context) {
                 status = "Je n'ai pas trouvé ce destinataire dans tes contacts. Donne-moi un numéro complet ou ouvre Messages."
             } else {
                 pendingSmsRecipient = target
-                status = "Quel texte veux-tu préparer dans Messages pour ${target.label} ?"
+                status = "Quel texte veux-tu envoyer à ${target.label} ?"
             }
             chat.add(ChatMessage(false, status))
             speak(status)
@@ -2736,6 +2755,7 @@ private fun SenshinScreen(context: Context) {
             activity.failPendingWakeConversation(detail)
             voiceSessionActive = false
             isListening = false
+            isStartingSpeechCapture = false
             activeSpeechCaptureGeneration += 1
             speechWatchdogToken += 1
             status = "Le micro de conversation reste occupé. La veille va reprendre automatiquement."
@@ -3076,12 +3096,32 @@ private fun SenshinScreen(context: Context) {
         status = "Les paramètres d'assistant ne sont pas accessibles sur cette version Android."
     }
     fun listenNow() {
-        val recognizer = speechRecognizer
+        var recognizer = speechRecognizer
         if (recognizer == null) {
+            // Recover a recognizer that was disconnected while the app remained open.
+            // Wait briefly so Compose can attach the listener to the replacement engine.
+            recreateSpeechRecognizer()
+            recognizer = speechRecognizer
+            if (recognizer != null) {
+                val expectedGeneration = voiceCaptureGeneration
+                isStartingSpeechCapture = true
+                status = "Je réinitialise le service vocal…"
+                aiScope.launch {
+                    kotlinx.coroutines.delay(300L)
+                    if (expectedGeneration == voiceCaptureGeneration &&
+                        voiceSessionActive && !isListening
+                    ) {
+                        isStartingSpeechCapture = false
+                        listenNow()
+                    }
+                }
+                return
+            }
             (context as? MainActivity)?.failPendingWakeConversation(
                 "Aucun service de reconnaissance vocale Android n'est disponible."
             )
             voiceSessionActive = false
+            isStartingSpeechCapture = false
             status = if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S) {
                 "La reconnaissance vocale entièrement hors ligne nécessite Android 12 ou plus."
             } else {
@@ -3150,15 +3190,57 @@ private fun SenshinScreen(context: Context) {
     // start Android recognition directly: no TTS prompt and no app-generated beep.
     retrySpeechCapture = { if (voiceSessionActive && !isListening && !isStartingSpeechCapture) listenNow() }
 
+    fun sendSmsDraft(draft: PendingSmsConfirmation) {
+        // Clear the queued draft before starting the async send to prevent any
+        // recomposition or permission callback from transmitting it twice.
+        pendingSmsToSend = null
+        status = "Envoi du SMS à ${draft.label}…"
+        chat.add(ChatMessage(false, status))
+        SenshinMessagesLauncher.sendSms(context, draft.number, draft.body) { result ->
+            status = if (result.success) {
+                "SMS envoyé à ${draft.label}. Il apparaît dans ton application Messages."
+            } else {
+                result.message
+            }
+            chat.add(ChatMessage(false, status))
+            android.util.Log.i("SenshinSms", status)
+        }
+    }
+
+    val smsSendPermissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
+        val draft = pendingSmsToSend
+        if (draft != null) {
+            if (granted) {
+                sendSmsDraft(draft)
+            } else {
+                pendingSmsToSend = null
+                status = "Autorisation d'envoi SMS refusée. Aucun message n'a été envoyé."
+                chat.add(ChatMessage(false, status))
+                speak(status)
+            }
+        }
+    }
+    LaunchedEffect(pendingSmsToSend) {
+        val draft = pendingSmsToSend ?: return@LaunchedEffect
+        if (ContextCompat.checkSelfPermission(context, Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED) {
+            sendSmsDraft(draft)
+        } else {
+            smsSendPermissionLauncher.launch(Manifest.permission.SEND_SMS)
+        }
+    }
+
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) listenNow()
         else {
             (context as? MainActivity)?.failPendingWakeConversation("Autorisation du microphone refusée.")
             voiceSessionActive = false
-            microphoneManuallyDisabled = true
-            prefs.edit().putBoolean(KEY_MICROPHONE_MUTED, true).apply()
+            isListening = false
+            isStartingSpeechCapture = false
+            // A system permission denial is not the user's manual mute setting.
+            microphoneManuallyDisabled = false
+            prefs.edit().putBoolean(KEY_MICROPHONE_MUTED, false).apply()
             context.stopService(Intent(context, WakeWordService::class.java))
-            status = "Autorisation du microphone refusée. Active-la dans les réglages de l'application."
+            status = "Autorisation du microphone refusée. Autorise le micro dans les réglages de l'application pour reprendre l'écoute."
             chat.add(ChatMessage(false, status))
             speak(status)
         }
