@@ -1407,7 +1407,7 @@ private fun SenshinRecentCallsPage(
                     val durationText = if (call.durationSeconds > 0) {
                         val mins = call.durationSeconds / 60
                         val secs = call.durationSeconds % 60
-                        if (mins > 0) "\${mins} min \${secs}s" else "\${secs}s"
+                        if (mins > 0) mins.toString() + " min " + secs.toString() + "s" else secs.toString() + "s"
                     } else "—"
                     Card(
                         Modifier.fillMaxWidth(),
