@@ -314,20 +314,7 @@ internal object EmergencySupport {
         val telecomResult = placeEmergencyCallThroughTelecomWhenDefault(context, safeNumber)
         return when (telecomResult) {
             true -> true
-            false -> {
-                // A failed Telecom request must not be reported as a successful call.
-                try {
-                    context.startActivity(
-                        Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", safeNumber, null))
-                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-                    )
-                    false
-                } catch (error: Exception) {
-                    Log.e(TAG, "Impossible d'ouvrir le composeur après un refus Telecom.", error)
-                    notifyEmergencyDialerAction(context, safeNumber)
-                    false
-                }
-            }
+            false -> false
             null -> startAccessibilityDialerCall(context, safeNumber, label, emergency = true)
         }
     }

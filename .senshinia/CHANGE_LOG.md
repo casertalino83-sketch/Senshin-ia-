@@ -1969,3 +1969,12 @@ Le dépôt GitHub est public. Ce journal n'est pas secret et ne doit contenir au
 - Urgence : le chemin existant conserve `ACTION_DIAL` et le clic d'accessibilité vérifie toujours le numéro exact et un bouton « Appeler » visible dans le composeur choisi. Le nouveau clavier rend ce bouton accessible. Cela ne confirme ni que l'appel est connecté ni qu'un opérateur/secours a répondu.
 - **Statut de sécurité :** ne pas considérer Senshinia comme téléphone d'urgence validé avant les essais physiques POCO X7 Pro/HyperOS : entrants, refus/réponse, manqués, sortants, écran verrouillé, audio Bluetooth/haut-parleur, double appel/bascule, SIM, redémarrage et retour au téléphone natif. Aucun appel vers un numéro d'urgence ne doit être utilisé pour tester.
 - CI de cette version : à vérifier. Aucune validation matérielle n'est revendiquée.
+
+
+## Téléphone 1.10.45 — compléments d'interface (2 janvier 2027)
+
+- Accès rouge et visible à l'appel d'urgence 112 depuis l'écran Favoris. L'action passe par le même routage que le composeur : TelecomManager si Senshinia détient ROLE_DIALER, composeur Android courant sinon.
+- Historique enrichi avec recherche par nom/numéro et filtres Tout, Manqués, Entrants, Sortants, Refusés et Bloqués.
+- Au refus d'une demande d'appel d'urgence par Telecom alors que Senshinia détient ROLE_DIALER, ne pas lancer deux fois ACTION_DIAL ; l'écran d'appelant présente un seul repli manuel.
+- Les fonctions facultatives d'identification anti-spam, blocage centralisé, messagerie vocale visuelle et enregistrement restent dépendantes de services/roles Android ou de l'opérateur et ne sont pas déclarées comme achevées.
+- Nouvelle validation CI requise ; les tests réels d'appels entrants/sortants et SOS sur POCO X7 Pro/HyperOS restent indispensables. Ne pas appeler les numéros d'urgence pour tester.

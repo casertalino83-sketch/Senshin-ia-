@@ -27,6 +27,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.Card
@@ -601,6 +602,14 @@ internal fun SenshinPhoneDashboard(
                     favorites.forEach { contact ->
                         SenshinContactCard(contact, true, { setFavorite(contact.phone) }, { startCall(contact.phone) })
                     }
+                }
+                Button(
+                    onClick = { startCall("112") },
+                    modifier = Modifier.fillMaxWidth().height(49.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Color(0xFFB52D45)),
+                    shape = RoundedCornerShape(16.dp)
+                ) {
+                    Text("☎  Appel d'urgence · 112", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 12.sp)
                 }
                 Button(
                     onClick = { section = PhoneHomeSection.KEYPAD },
@@ -1269,6 +1278,8 @@ private fun SenshinRecentCallsPage(
 ) {
     var refresh by remember { mutableStateOf(0) }
     var calls by remember { mutableStateOf<List<SenshinRecentCallRow>>(emptyList()) }
+    var selectedFilter by remember { mutableStateOf("Tout") }
+    var search by remember { mutableStateOf("") }
     val hasPermission = androidx.core.content.ContextCompat.checkSelfPermission(
         context,
         android.Manifest.permission.READ_CALL_LOG
@@ -1321,47 +1332,105 @@ private fun SenshinRecentCallsPage(
                     ) { Text("Autoriser l'historique", color = Color.White) }
                 }
             }
-        } else if (calls.isEmpty()) {
-            Text("Aucun appel récent à afficher.", color = SenshinPalette.muted, fontSize = 12.sp)
         } else {
-            calls.forEach { call ->
-                val typeLabel = when (call.type) {
-                    CallLog.Calls.INCOMING_TYPE -> "Entrant"
-                    CallLog.Calls.OUTGOING_TYPE -> "Sortant"
-                    CallLog.Calls.MISSED_TYPE -> "Manqué"
-                    CallLog.Calls.REJECTED_TYPE -> "Refusé"
-                    CallLog.Calls.BLOCKED_TYPE -> "Bloqué"
-                    else -> "Appel"
-                }
-                val title = call.cachedName.ifBlank { call.number.ifBlank { "Numéro privé" } }
-                val dateText = java.text.SimpleDateFormat("dd/MM · HH:mm", java.util.Locale.FRANCE)
-                    .format(java.util.Date(call.date))
-                val durationText = if (call.durationSeconds > 0) {
-                    val mins = call.durationSeconds / 60
-                    val secs = call.durationSeconds % 60
-                    if (mins > 0) "${mins} min ${secs}s" else "${secs}s"
-                } else "—"
-                Card(
-                    Modifier.fillMaxWidth(),
-                    colors = CardDefaults.cardColors(containerColor = SenshinPalette.card),
-                    shape = RoundedCornerShape(14.dp),
-                    border = androidx.compose.foundation.BorderStroke(
-                        1.dp,
-                        if (call.type == CallLog.Calls.MISSED_TYPE) SenshinPalette.accent.copy(alpha = 0.55f) else SenshinPalette.border
-                    )
-                ) {
-                    Row(
-                        Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 10.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(9.dp)
+            OutlinedTextField(
+                value = search,
+                onValueChange = { search = it },
+                modifier = Modifier.fillMaxWidth(),
+                singleLine = true,
+                placeholder = { Text("Rechercher un nom ou un numéro", color = SenshinPalette.muted) },
+                shape = RoundedCornerShape(14.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedBorderColor = SenshinPalette.accent,
+                    unfocusedBorderColor = SenshinPalette.border,
+                    focusedTextColor = SenshinPalette.text,
+                    unfocusedTextColor = SenshinPalette.text,
+                    cursorColor = SenshinPalette.accent
+                )
+            )
+            val filters = listOf("Tout", "Manqués", "Entrants", "Sortants", "Refusés", "Bloqués")
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            ) {
+                filters.forEach { option ->
+                    val selected = selectedFilter == option
+                    TextButton(
+                        onClick = { selectedFilter = option },
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 10.dp, vertical = 5.dp)
                     ) {
-                        Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                            Text(title, color = SenshinPalette.text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                            Text("$typeLabel · $dateText · $durationText", color = SenshinPalette.muted, fontSize = 9.sp)
-                        }
-                        if (call.number.isNotBlank()) {
-                            TextButton(onClick = { onDial(call.number) }) {
-                                Text("Rappeler", color = SenshinPalette.accentSoft, fontSize = 10.sp)
+                        Text(
+                            option,
+                            color = if (selected) SenshinPalette.accentSoft else SenshinPalette.muted,
+                            fontSize = 10.sp,
+                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                        )
+                    }
+                }
+            }
+
+            val visibleCalls = calls.filter { call ->
+                val typeMatches = when (selectedFilter) {
+                    "Manqués" -> call.type == CallLog.Calls.MISSED_TYPE
+                    "Entrants" -> call.type == CallLog.Calls.INCOMING_TYPE
+                    "Sortants" -> call.type == CallLog.Calls.OUTGOING_TYPE
+                    "Refusés" -> call.type == CallLog.Calls.REJECTED_TYPE
+                    "Bloqués" -> call.type == CallLog.Calls.BLOCKED_TYPE
+                    else -> true
+                }
+                val searchMatches = search.isBlank() ||
+                    call.cachedName.contains(search.trim(), ignoreCase = true) ||
+                    call.number.contains(search.trim(), ignoreCase = true)
+                typeMatches && searchMatches
+            }
+
+            if (visibleCalls.isEmpty()) {
+                Text(
+                    if (calls.isEmpty()) "Aucun appel récent à afficher."
+                    else "Aucun appel ne correspond à ce filtre ou à cette recherche.",
+                    color = SenshinPalette.muted,
+                    fontSize = 12.sp
+                )
+            } else {
+                visibleCalls.forEach { call ->
+                    val typeLabel = when (call.type) {
+                        CallLog.Calls.INCOMING_TYPE -> "Entrant"
+                        CallLog.Calls.OUTGOING_TYPE -> "Sortant"
+                        CallLog.Calls.MISSED_TYPE -> "Manqué"
+                        CallLog.Calls.REJECTED_TYPE -> "Refusé"
+                        CallLog.Calls.BLOCKED_TYPE -> "Bloqué"
+                        else -> "Appel"
+                    }
+                    val title = call.cachedName.ifBlank { call.number.ifBlank { "Numéro privé" } }
+                    val dateText = java.text.SimpleDateFormat("dd/MM · HH:mm", java.util.Locale.FRANCE)
+                        .format(java.util.Date(call.date))
+                    val durationText = if (call.durationSeconds > 0) {
+                        val mins = call.durationSeconds / 60
+                        val secs = call.durationSeconds % 60
+                        if (mins > 0) "\${mins} min \${secs}s" else "\${secs}s"
+                    } else "—"
+                    Card(
+                        Modifier.fillMaxWidth(),
+                        colors = CardDefaults.cardColors(containerColor = SenshinPalette.card),
+                        shape = RoundedCornerShape(14.dp),
+                        border = androidx.compose.foundation.BorderStroke(
+                            1.dp,
+                            if (call.type == CallLog.Calls.MISSED_TYPE) SenshinPalette.accent.copy(alpha = 0.55f) else SenshinPalette.border
+                        )
+                    ) {
+                        Row(
+                            Modifier.fillMaxWidth().padding(horizontal = 11.dp, vertical = 10.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(9.dp)
+                        ) {
+                            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                                Text(title, color = SenshinPalette.text, fontSize = 12.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                Text("$typeLabel · $dateText · $durationText", color = SenshinPalette.muted, fontSize = 9.sp)
+                            }
+                            if (call.number.isNotBlank()) {
+                                TextButton(onClick = { onDial(call.number) }) {
+                                    Text("Rappeler", color = SenshinPalette.accentSoft, fontSize = 10.sp)
+                                }
                             }
                         }
                     }
