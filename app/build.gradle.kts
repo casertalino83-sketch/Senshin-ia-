@@ -11,8 +11,8 @@ android {
         applicationId = "fr.senshin.ia"
         minSdk = 26
         targetSdk = 35
-        versionCode = 108
-        versionName = "1.10.40"
+        versionCode = 109
+        versionName = "1.10.41"
         manifestPlaceholders["appLabel"] = "Senshin IA"
     }
     signingConfigs {
