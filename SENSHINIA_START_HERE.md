@@ -1,3 +1,17 @@
+## Correctifs Assistant / Téléphone — 2 janvier 2027 (candidat en validation)
+
+- Les changements restent sur `feature/native-dialer-foundation` ; `android-native` reste intacte.
+- Assistant : œil central cliquable pour activer/couper le micro ; bouton « Afficher la conversation » pour déplier le fil et le composeur ; état de démarrage distinct de l'écoute réellement confirmée par `onReadyForSpeech`.
+- Capture vocale : deux reprises automatiques maximum ; recréation du moteur vocal avant la seconde reprise ; arrêt du TTS quand l'utilisateur ouvre le micro pour éviter que Senshinia ne capte sa propre voix.
+- Transfert Vosk → SpeechRecognizer : ne pas attendre un micro de veille qui n'est pas utilisable ; ignorer le transfert si le modèle de réveil n'est pas prêt ; ne pas relancer la veille quand modèle ou permission manque. L'utilisation réelle du micro reste à tester sur POCO X7 Pro/HyperOS.
+- Réglages : page condensée ; Spotify et Sécurité/diagnostics repliables ; accès aux réglages Android des alertes d'appel plein écran.
+- Téléphone : écran sortant ouvert à l'ajout d'un appel, notification persistante pour revenir à l'appel si Android bloque l'ouverture ; sortie Bluetooth/haut-parleur activée seulement si Telecom l'annonce ; fusion réelle uniquement quand une autre communication est déclarée « conferenceable ».
+- Manifeste : déclaration `USE_FULL_SCREEN_INTENT`. Le droit spécial Android 14+ doit être vérifié sur l'appareil.
+- Sécurité : aucun rôle `ROLE_DIALER` demandé. La version n'est pas autorisée à remplacer le téléphone principal avant essais entrants/sortants, appels manqués, écran verrouillé, audio, SIM et redémarrage sur le POCO. Aucun appel vers un numéro d'urgence pour tester.
+- Version Gradle toujours 1.10.40 / code 108 à ce stade ; versionnement du correctif après compilation CI.
+
+---
+
 ## Senshinia 1.10.40 — APK de validation Téléphone / Assistant (1 janvier 2027)
 
 - **Branche :** `feature/native-dialer-foundation`. La branche de production `android-native` reste inchangée.
