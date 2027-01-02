@@ -703,7 +703,7 @@ internal fun SenshinPhoneDashboard(
                     "Renvoi, double appel, messagerie et options disponibles selon la SIM et l'opérateur.",
                     "Ouvrir",
                     onClick = {
-                        openSystemSetting(Settings.ACTION_CALL_SETTINGS, "Les paramètres d'appel ne sont pas disponibles sur cette version Android.")
+                        openSystemSetting("android.settings.CALL_SETTINGS", "Les paramètres d'appel ne sont pas disponibles sur cette version Android.")
                     }
                 )
                 PhoneOptionCard(
