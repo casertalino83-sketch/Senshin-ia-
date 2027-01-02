@@ -1,3 +1,16 @@
+## Continuité 2 janvier 2027 — correctifs Assistant et fondations d'appel (candidat en validation)
+
+- Branche isolée `feature/native-dialer-foundation` uniquement ; ne pas modifier ou fusionner `android-native`.
+- Assistant : œil cliquable pour démarrer/arrêter la capture, conversation repliée derrière « Afficher la conversation », état « Activation du micro » séparé de « Micro actif » confirmé par Android.
+- Capture : 2 reprises automatiques max (initiale + 2), moteur recréé avant la dernière reprise, TTS interrompu quand l'utilisateur active le micro ; ne pas forcer le transfert AudioRecord si le modèle Vosk n'est pas prêt ; ne pas restaurer le mot de réveil si modèle/permission absents.
+- Réglages condensés : réglage mains libres, accès média, Spotify repliable, sécurité/diagnostics repliables ; lien vers réglages de notification plein écran Android 14+.
+- Téléphone : appel sortant ouvre l'écran InCall et garde une notification persistante avec retour/raccrochage ; appel entrant conserve la notification prioritaire plein écran ; `USE_FULL_SCREEN_INTENT` déclaré ; sorties audio activables seulement si Telecom les supporte ; bouton « Nouvel appel » devient « Fusionner » seulement si Telecom fournit une autre communication fusionnable.
+- Le rôle `ROLE_DIALER` reste volontairement non demandé. La revue de code ne prouve pas l'absence de régression sur POCO X7 Pro/HyperOS. Exiger essais d'appels entrants/sortants, refus/réponse, appels manqués, écran verrouillé, muet, DTMF, attente, haut-parleur, Bluetooth, double appel/fusion, SIM, retour/relance avant d'envisager le rôle. Ne jamais utiliser un numéro d'urgence comme test.
+- La commande d'urgence existante reste distincte et dépend encore du composeur système / accessibilité ; ne pas la présenter comme un appel garanti mains libres.
+- Version Gradle inchangée 1.10.40 / code 108 ; incrémenter après CI complet et artifact vérifié.
+
+---
+
 ## Continuité 1.10.40 — Messages natif et APK signé
 
 - Tous les nouveaux changements restent sur `feature/native-dialer-foundation`, sans modification de `android-native`.
