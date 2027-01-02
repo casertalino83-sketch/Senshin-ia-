@@ -1,5 +1,6 @@
 // PROJECT CONTINUITY — before modifying this file, read SENSHINIA_START_HERE.md.
-// Senshin never owns the phone role. Android's existing default Phone app owns all call UI.
+// Emergency dispatch uses TelecomManager when Senshinia holds ROLE_DIALER; otherwise
+// hand off to the currently selected Android Phone app.
 package fr.senshin.ia
 
 import android.content.Context
@@ -10,9 +11,9 @@ import android.util.Log
 
 /**
  * Starts a call after the assistant has obtained the user's confirmation.
- * For emergency numbers, attempt the bounded accessibility action in the
- * currently selected default Phone app; Senshin never requests ROLE_DIALER.
- * If this attempt is unavailable, the caller opens the native dialer as fallback.
+ * Emergency calls use TelecomManager when Senshinia holds ROLE_DIALER, so Android
+ * can route them through its emergency-call policy and preloaded dialer. Otherwise
+ * use the existing exact-number/accessibility handoff to the current Phone app.
  */
 internal fun placePhoneCall(context: Context, number: String): Boolean {
     val clean = number.filterIndexed { index, char ->
@@ -22,13 +23,8 @@ internal fun placePhoneCall(context: Context, number: String): Boolean {
 
     val emergencyNumbers = setOf("15", "17", "18", "112", "114", "115", "119", "191", "196", "197", "116000", "116117")
     if (clean in emergencyNumbers) {
-        Log.i("SenshinPhone", "Senshin IA conserve l'application Téléphone par défaut ; tentative bornée après confirmation vocale.")
-        return EmergencySupport.startAccessibilityDialerCall(
-            context,
-            clean,
-            "urgence $clean",
-            emergency = true
-        )
+        Log.i("SenshinPhone", "Demande d'appel d'urgence envoyée au gestionnaire Android selon le rôle Téléphone actuel.")
+        return EmergencySupport.startEmergencyCall(context, clean, "urgence $clean")
     }
 
     return try {

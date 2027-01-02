@@ -4,6 +4,7 @@
 package fr.senshin.ia
 
 import android.Manifest
+import android.app.role.RoleManager
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
@@ -302,6 +303,60 @@ internal object EmergencySupport {
         trigger(context, silent = false, source = "commande vocale")
     }
 
+    /**
+     * For the selected default dialer, emergency calls must go through TelecomManager.
+     * Android may route the actual emergency call UI to the preloaded dialer even when
+     * Senshinia owns ROLE_DIALER. Without that role, keep the existing checked dialer flow.
+     */
+    fun startEmergencyCall(context: Context, number: String, label: String): Boolean {
+        val safeNumber = cleanNumber(number)
+        if (safeNumber !in emergencyNumbers) return false
+        val telecomResult = placeEmergencyCallThroughTelecomWhenDefault(context, safeNumber)
+        return when (telecomResult) {
+            true -> true
+            false -> {
+                // A failed Telecom request must not be reported as a successful call.
+                try {
+                    context.startActivity(
+                        Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", safeNumber, null))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+                    )
+                    false
+                } catch (error: Exception) {
+                    Log.e(TAG, "Impossible d'ouvrir le composeur après un refus Telecom.", error)
+                    notifyEmergencyDialerAction(context, safeNumber)
+                    false
+                }
+            }
+            null -> startAccessibilityDialerCall(context, safeNumber, label, emergency = true)
+        }
+    }
+
+    /**
+     * Returns null when Senshinia is not the selected dialer; true when Telecom accepted
+     * the request; false when Senshinia was selected but Telecom rejected the request.
+     */
+    private fun placeEmergencyCallThroughTelecomWhenDefault(context: Context, number: String): Boolean? {
+        val roleManager = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q)
+            context.getSystemService(RoleManager::class.java) else null
+        val ownsDialerRole = runCatching {
+            roleManager?.isRoleHeld(RoleManager.ROLE_DIALER) == true
+        }.getOrDefault(false)
+        if (!ownsDialerRole) return null
+
+        return try {
+            val telecom = context.getSystemService(TelecomManager::class.java)
+                ?: throw IllegalStateException("TelecomManager indisponible")
+            telecom.placeCall(Uri.fromParts("tel", number, null), Bundle())
+            Log.i(TAG, "Demande d'appel d'urgence transmise via TelecomManager.placeCall.")
+            true
+        } catch (error: Exception) {
+            Log.e(TAG, "Telecom a refusé la demande d'appel d'urgence.", error)
+            notifyEmergencyDialerAction(context, number)
+            false
+        }
+    }
+
     @Synchronized
     fun triggerSilentEmergency(context: Context, source: String) {
         val test = consumeOneShotPhysicalTest()
@@ -370,16 +425,16 @@ internal object EmergencySupport {
         SenshinDeviceActions.pauseAllActiveMedia(context)
         val config = loadConfig(context)
 
-        // Senshinia keeps the Assistant role but deliberately does not own ROLE_DIALER.
-        // Emergency numbers are handed to Android's preloaded dialer for explicit
-        // confirmation; ordinary contact calls still use TelecomManager.
+        // When Senshinia owns ROLE_DIALER, send emergency numbers through TelecomManager.
+        // Android may hand the actual emergency UI to the preloaded system dialer.
+        // Otherwise preserve the native-dialer fallback.
         val dialerOpened = placeCall(context, "17")
         sendToTrustedContactsWhenLocationAvailable(context, config, silent, dialerOpened)
         if (silent) {
             val callStatus = if (dialerOpened) {
-                "Le composeur Téléphone Android est préparé sur le 17 ; l'appel doit encore être validé à l'écran."
+                "Android a reçu la demande d'appel vers le 17 ou a ouvert l'écran de composition. La connexion n'est pas confirmée."
             } else {
-                "Le composeur du 17 n'a pas pu être ouvert. Ouvre le téléphone manuellement."
+                "Android n'a pas confirmé le lancement de l'appel au 17. Ouvre le téléphone et appelle les secours directement."
             }
             sendToNumberWhenLocationAvailable(
                 context,
@@ -393,12 +448,12 @@ internal object EmergencySupport {
             if (dialerOpened) "Composeur du 17 préparé" else "Composeur du 17 à ouvrir manuellement",
             if (dialerOpened) {
                 if (silent) {
-                    "Le composeur Téléphone Android est préparé sur le 17, mais l'appel n'est pas encore parti : appuie sur Appeler. Senshinia ne peut pas lire de message dans l'appel ni confirmer le décroché."
+                    "Android a accepté la demande ou a ouvert le composeur sur le 17. Vérifie que l'appel est réellement connecté ; Senshinia ne peut pas confirmer le décroché."
                 } else {
                     "Le composeur Téléphone Android est préparé sur le 17, mais l'appel n'est pas encore parti : appuie sur Appeler. Senshinia ne peut pas lire de message dans l'appel ni confirmer le décroché."
                 }
             } else {
-                "Le composeur du 17 n'a pas pu être ouvert. Ouvre le téléphone et appelle le 17 ou le 112 si tu es en danger."
+                "Android n'a pas confirmé le lancement. Ouvre le téléphone et appelle le 17 ou le 112 si tu es en danger."
             }
         )
     }
@@ -420,7 +475,7 @@ internal object EmergencySupport {
             val position = location?.let { locationDescription(it) } ?: "Localisation GPS indisponible."
             val ability = if (silent) "ne peut pas utiliser son téléphone ni parler" else "a déclenché elle-même l'alerte et pourra vous parler si possible"
             val callStatus = if (dialerOpened) {
-                "Le composeur Téléphone Android est préparé sur le 17 ; l'appel doit encore être validé à l'écran."
+                "Android a reçu la demande d'appel vers le 17 ou a ouvert l'écran de composition. La connexion n'est pas confirmée."
             } else {
                 "Le composeur du 17 n'a pas pu être ouvert. Contactez directement les secours."
             }
@@ -540,9 +595,11 @@ internal object EmergencySupport {
     private fun placeCall(context: Context, number: String): Boolean {
         val clean = cleanNumber(number)
         if (clean in emergencyNumbers) {
-            // Preserve the established emergency-mode behavior: hand off to the
-            // user's real default Phone app. The separate confirmed voice-call
-            // path uses the bounded accessibility click only after an explicit "yes".
+            val telecomResult = placeEmergencyCallThroughTelecomWhenDefault(context, clean)
+            if (telecomResult != null) return telecomResult
+
+            // If Senshinia is not the selected dialer, leave the emergency decision
+            // to Android's currently configured Phone application.
             val dialIntent = Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", clean, null))
                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
             return try {
