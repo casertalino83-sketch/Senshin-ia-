@@ -244,8 +244,14 @@ private fun SenshinInCallScreen(onOpenDialer: () -> Unit, onClose: () -> Unit) {
                     CallActionButton(if (holding) "Reprendre" else "Attente", "Ⅱ", SenshinPalette.card, Modifier.weight(1f), enabled = holdSupported) {
                         SenshinCallController.toggleHold(call.id)
                     }
-                    CallActionButton("Ajouter", "+", SenshinPalette.card, Modifier.weight(1f)) {
-                        onOpenDialer()
+                    CallActionButton(
+                        if (call.canConference) "Fusionner" else "Nouvel appel",
+                        if (call.canConference) "⇄" else "+",
+                        SenshinPalette.card,
+                        Modifier.weight(1f)
+                    ) {
+                        if (call.canConference) SenshinCallController.conference(call.id)
+                        else onOpenDialer()
                     }
                 }
             }
