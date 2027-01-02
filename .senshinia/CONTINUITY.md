@@ -1,3 +1,17 @@
+## Continuité 1.10.41 — correctifs Assistant et fondations d'appel (2 janvier 2027)
+
+- Branche isolée `feature/native-dialer-foundation` ; ne pas fusionner dans `android-native`.
+- Version candidate `1.10.41` / code 109. CI #772 (`53248475582`) : tests unitaires et compilation Preview réussis sur le code avant bump ; contrôler le run déclenché par le bump.
+- Assistant : œil cliquable pour démarrer/arrêter la capture ; conversation repliée derrière « Afficher la conversation » ; statut actif différencié du démarrage par `onReadyForSpeech`.
+- Capture : 2 reprises automatiques maximum ; recréer le moteur avant la seconde reprise ; interrompre la synthèse TTS si le micro est activé manuellement ; ne pas transférer la capture quand le modèle Vosk n'est pas prêt ; ne pas réactiver la veille sans modèle et permission.
+- Réglages : sections Spotify et Sécurité/diagnostics repliables ; accès au réglage Android des notifications plein écran.
+- Téléphone : écran InCall et notification persistante pour un appel sortant ; permission `USE_FULL_SCREEN_INTENT` déclarée ; routes audio proposées seulement si Telecom les annonce ; fusion uniquement si un autre appel est `conferenceable`.
+- `ROLE_DIALER` n'est pas demandé. Exiger essais POCO X7 Pro/HyperOS : entrant/sortant, réponse/refus, appel manqué, verrouillage, audio, Bluetooth, attente, DTMF, double appel/fusion, SIM et redémarrage. Ne jamais tester avec un numéro d'urgence.
+- L'appel d'urgence existant dépend du composeur Android/accessibilité ; ne pas annoncer un appel mains libres garanti.
+- Preview et Release : la Preview est séparée du paquet principal ; l'artefact Release signée est indisponible sans clé de signature originale.
+
+---
+
 ## Continuité 2 janvier 2027 — correctifs Assistant et fondations d'appel (candidat en validation)
 
 - Branche isolée `feature/native-dialer-foundation` uniquement ; ne pas modifier ou fusionner `android-native`.
