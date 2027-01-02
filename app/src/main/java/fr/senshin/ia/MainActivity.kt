@@ -4161,53 +4161,41 @@ private fun ToolsPage(
     onToggleWakeWord: (Boolean) -> Unit,
     onDownloadModel: () -> Unit
 ) {
+    var spotifyExpanded by remember { mutableStateOf(false) }
+    var safetyExpanded by remember { mutableStateOf(false) }
+
     Column(
-        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(16.dp),
-        verticalArrangement = Arrangement.spacedBy(12.dp)
+        modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 16.dp, vertical = 13.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text(
-            "PARAMÈTRES",
-            color = Color.White,
-            fontSize = 23.sp,
-            fontWeight = FontWeight.Bold,
-            letterSpacing = 2.sp
-        )
-        Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 12.sp)
+        Text("Paramètres", color = Color.White, fontSize = 25.sp, fontWeight = FontWeight.Bold)
+        if (status.isNotBlank() && status != "Prêt") {
+            Text(status, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp, maxLines = 2)
+        }
 
         Card(
             Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = Color(0xFF141D2A)),
-            shape = RoundedCornerShape(20.dp)
+            shape = RoundedCornerShape(17.dp)
         ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-                Text("MODE MAINS LIBRES", color = Color.White, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                Text(
-                    when {
-                        wakeWordEnabled -> "Senshin écoute le mot de réveil localement."
-                        !wakeModelReady -> "Le modèle vocal français doit être installé une seule fois."
-                        !assistantEnabled -> "Sélectionne Senshinia comme assistant Android pour l'écoute en arrière-plan."
-                        else -> "Le modèle est prêt. Active l'écoute pour réveiller Senshin sans toucher le téléphone."
-                    },
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 13.sp
-                )
-                if (!wakeModelReady) {
-                    Button(
-                        onClick = onDownloadModel,
-                        enabled = !modelDownloading,
-                        modifier = Modifier.fillMaxWidth()
-                    ) {
-                        Text(if (modelDownloading) "Installation en cours…" else "Installer le modèle vocal")
-                    }
-                }
+            Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 Row(
                     Modifier.fillMaxWidth(),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.SpaceBetween
                 ) {
-                    Column(Modifier.weight(1f)) {
-                        Text("Écoute du mot « Senshin »", color = Color.White, fontWeight = FontWeight.Medium)
-                        Text("Écoute locale, désactivable à tout moment", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Mode mains libres", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text(
+                            when {
+                                wakeWordEnabled -> "Mot « Senshin » activé"
+                                !wakeModelReady -> "Modèle vocal à installer"
+                                !assistantEnabled -> "Assistant Android à configurer"
+                                else -> "Prêt à être activé"
+                            },
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            fontSize = 11.sp
+                        )
                     }
                     Switch(
                         checked = wakeWordEnabled,
@@ -4215,18 +4203,22 @@ private fun ToolsPage(
                         enabled = wakeModelReady && assistantEnabled
                     )
                 }
-                OutlinedButton(onClick = onSetAssistant, modifier = Modifier.fillMaxWidth()) {
+                if (!wakeModelReady) {
+                    OutlinedButton(
+                        onClick = onDownloadModel,
+                        enabled = !modelDownloading,
+                        modifier = Modifier.fillMaxWidth()
+                    ) {
+                        Text(if (modelDownloading) "Installation…" else "Installer le modèle vocal")
+                    }
+                }
+                TextButton(onClick = onSetAssistant, modifier = Modifier.fillMaxWidth()) {
                     Text(if (assistantEnabled) "Assistant Android configuré" else "Définir Senshinia comme assistant")
                 }
                 Text(
-                    "Pour garder le réveil actif écran éteint sur POCO/HyperOS : active Paramètres > Applications > Démarrage automatique en arrière-plan > Senshinia. Dans les réglages Batterie/Économiseur de batterie de Senshinia, choisis aussi « Aucune restriction ». Garde le service actif et ne force pas l'arrêt de l'application.",
+                    "Pour la veille écran éteint sur POCO : démarrage automatique et batterie sans restriction.",
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 11.sp
-                )
-                Text(
-                    "Sur POCO, le raccourci système habituel est l'appui maintenu sur Marche/Arrêt. Le double appui des écouteurs est géré séparément.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 11.sp
+                    fontSize = 10.sp
                 )
             }
         }
@@ -4234,87 +4226,110 @@ private fun ToolsPage(
         Card(
             Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = Color(0xFF141D2A)),
-            shape = RoundedCornerShape(20.dp)
+            shape = RoundedCornerShape(17.dp)
         ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("COMMANDES MUSICALES", color = Color.White, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
-                Text(
-                    if (mediaControlAccessEnabled) {
-                        "Accès aux notifications activé. Senshinia peut lire l'état du lecteur et transmettre les commandes musicales."
-                    } else {
-                        "L'accès aux notifications permet à Senshinia de lire l'état du lecteur. Les commandes des boutons média restent disponibles séparément."
-                    },
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 12.sp
-                )
-                OutlinedButton(onClick = onOpenMediaAccessSettings, modifier = Modifier.fillMaxWidth()) {
-                    Text(if (mediaControlAccessEnabled) "Gérer l'accès aux notifications" else "Activer l'accès aux notifications")
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text("Commandes musicales", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                    Text(
+                        if (mediaControlAccessEnabled) "Accès aux notifications activé" else "Accès aux notifications requis",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 11.sp
+                    )
                 }
-                Text(
-                    "La veille « Senshin » utilise le microphone du téléphone et reste indépendante de la musique et des écouteurs. Aucune pause automatique ne sera envoyée quand une voix est entendue.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 11.sp
-                )
+                TextButton(onClick = onOpenMediaAccessSettings) {
+                    Text(if (mediaControlAccessEnabled) "Gérer" else "Activer")
+                }
             }
         }
 
         Card(
             Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = Color(0xFF141D2A)),
-            shape = RoundedCornerShape(20.dp)
+            shape = RoundedCornerShape(17.dp)
         ) {
-            Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                Text("SPOTIFY PREMIUM — BIBLIOTHÈQUE PERSONNELLE", color = Color.White, fontWeight = FontWeight.Bold)
-                Text(
-                    "Senshin synchronise tes playlists privées, reconnaît les noms prononcés approximativement et lance directement la playlist choisie. Le Client ID est un identifiant public, pas un mot de passe.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 12.sp
-                )
-                OutlinedTextField(
-                    value = spotifyClientId,
-                    onValueChange = onSpotifyClientIdChange,
-                    label = { Text("Client ID Spotify") },
-                    singleLine = true,
-                    modifier = Modifier.fillMaxWidth()
-                )
-                Text("URI de redirection à enregistrer dans Spotify Developer Dashboard : ${SpotifyPersonalLibrary.REDIRECT_URI}",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 11.sp)
-                Text("Playlists synchronisées : $spotifyPlaylistCount",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 12.sp)
-                Text(spotifySyncStatus, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
-                OutlinedButton(
-                    onClick = onSaveSpotifyClientId,
-                    enabled = spotifyClientId.isNotBlank(),
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text("Enregistrer le Client ID") }
-                Button(
-                    onClick = onConnectSpotify,
-                    enabled = spotifyClientId.isNotBlank(),
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text("Connecter Spotify pour la première fois") }
-                OutlinedButton(
-                    onClick = onSyncSpotify,
-                    enabled = spotifyClientId.isNotBlank(),
-                    modifier = Modifier.fillMaxWidth()
-                ) { Text("Synchroniser mes playlists") }
-                Text(
-                    "À faire une seule fois : créer une application dans Spotify for Developers, ajouter l'URI de redirection ci-dessus, puis saisir son Client ID ici. Spotify demandera ensuite l'accès à la bibliothèque privée et l'autorisation de contrôle de lecture.",
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    fontSize = 11.sp
-                )
+            Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(9.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().clickable { spotifyExpanded = !spotifyExpanded },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Spotify", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text("$spotifyPlaylistCount playlist(s) synchronisée(s)", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                    }
+                    Text(if (spotifyExpanded) "−" else "+", color = Color.White, fontSize = 22.sp)
+                }
+                if (spotifyExpanded) {
+                    OutlinedTextField(
+                        value = spotifyClientId,
+                        onValueChange = onSpotifyClientIdChange,
+                        label = { Text("Client ID Spotify") },
+                        singleLine = true,
+                        modifier = Modifier.fillMaxWidth()
+                    )
+                    Text(
+                        "URI de redirection : ${SpotifyPersonalLibrary.REDIRECT_URI}",
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        fontSize = 10.sp
+                    )
+                    if (spotifySyncStatus.isNotBlank()) {
+                        Text(spotifySyncStatus, color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 10.sp)
+                    }
+                    OutlinedButton(
+                        onClick = onSaveSpotifyClientId,
+                        enabled = spotifyClientId.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Enregistrer") }
+                    Button(
+                        onClick = onConnectSpotify,
+                        enabled = spotifyClientId.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Connecter Spotify") }
+                    OutlinedButton(
+                        onClick = onSyncSpotify,
+                        enabled = spotifyClientId.isNotBlank(),
+                        modifier = Modifier.fillMaxWidth()
+                    ) { Text("Synchroniser les playlists") }
+                }
             }
         }
 
-        EmergencySettingsCard(context)
-        SenshinCrashDiagnosticsCard(context)
-
-        OutlinedButton(onClick = onShareLocation, modifier = Modifier.fillMaxWidth()) {
-            Text("Partager ma position")
+        Card(
+            Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = Color(0xFF141D2A)),
+            shape = RoundedCornerShape(17.dp)
+        ) {
+            Column(Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 11.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(
+                    Modifier.fillMaxWidth().clickable { safetyExpanded = !safetyExpanded },
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.SpaceBetween
+                ) {
+                    Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text("Sécurité et diagnostics", color = Color.White, fontWeight = FontWeight.Bold, fontSize = 14.sp)
+                        Text("Urgence, contacts et rapports techniques", color = MaterialTheme.colorScheme.onSurfaceVariant, fontSize = 11.sp)
+                    }
+                    Text(if (safetyExpanded) "−" else "+", color = Color.White, fontSize = 22.sp)
+                }
+                if (safetyExpanded) {
+                    EmergencySettingsCard(context)
+                    SenshinCrashDiagnosticsCard(context)
+                }
+            }
         }
-        TextButton(onClick = onOpenAppInfo, modifier = Modifier.fillMaxWidth()) {
-            Text("Réglages Android de Senshinia")
+
+        Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            OutlinedButton(onClick = onShareLocation, modifier = Modifier.weight(1f)) {
+                Text("Partager ma position", fontSize = 11.sp)
+            }
+            OutlinedButton(onClick = onOpenAppInfo, modifier = Modifier.weight(1f)) {
+                Text("Réglages Android", fontSize = 11.sp)
+            }
         }
     }
 }
