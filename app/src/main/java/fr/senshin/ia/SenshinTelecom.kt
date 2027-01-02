@@ -6,9 +6,12 @@ import android.app.NotificationManager
 import android.app.PendingIntent
 import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.pm.PackageManager
 import android.content.Intent
 import android.net.Uri
 import android.os.Build
+import android.provider.ContactsContract
+import android.telephony.PhoneNumberUtils
 import android.os.Bundle
 import android.os.OutcomeReceiver
 import android.telecom.Call
@@ -24,6 +27,7 @@ import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import java.lang.ref.WeakReference
 
 internal object SenshinAudioRoutes {
@@ -55,6 +59,7 @@ internal object SenshinCallController {
     private const val TAG = "SenshinTelecom"
     private val liveCalls = LinkedHashMap<Int, Call>()
     private val callbacks = LinkedHashMap<Int, Call.Callback>()
+    private val contactNameCache = LinkedHashMap<String, String>()
     private var serviceRef: WeakReference<SenshinInCallService>? = null
 
     val calls = mutableStateListOf<SenshinCallUiModel>()
@@ -93,7 +98,7 @@ internal object SenshinCallController {
         } catch (error: Exception) {
             Log.e(TAG, "Impossible d'enregistrer le suivi d'appel.", error)
         }
-        val model = modelOf(call)
+        val model = modelOf(context, call)
         upsert(model)
         if (model.incoming && model.state == Call.STATE_RINGING) {
             SenshinCallNotifications.showIncoming(context, model)
@@ -117,7 +122,7 @@ internal object SenshinCallController {
 
     internal fun onCallRemoved(context: Context, call: Call) {
         val id = System.identityHashCode(call)
-        val model = modelOf(call)
+        val model = modelOf(context, call)
         try { callbacks.remove(id)?.let(call::unregisterCallback) }
         catch (error: Exception) { Log.w(TAG, "Retrait du callback d'appel impossible.", error) }
         liveCalls.remove(id)
@@ -163,9 +168,9 @@ internal object SenshinCallController {
     }
 
     private fun refresh(call: Call) {
-        val model = modelOf(call)
-        upsert(model)
         val context = serviceRef?.get() ?: return
+        val model = modelOf(context, call)
+        upsert(model)
         when {
             model.state == Call.STATE_DISCONNECTED -> SenshinCallNotifications.cancelIncoming(context, model.id)
             model.incoming && model.state == Call.STATE_RINGING ->
@@ -179,11 +184,16 @@ internal object SenshinCallController {
         if (index >= 0) calls[index] = model else calls.add(model)
     }
 
-    private fun modelOf(call: Call): SenshinCallUiModel {
+    private fun modelOf(context: Context, call: Call): SenshinCallUiModel {
         val details = call.details
         val number = details.handle?.takeIf { it.scheme == "tel" }?.schemeSpecificPart.orEmpty()
-        val display = details.callerDisplayName?.toString()?.trim().orEmpty()
-            .ifBlank { number.ifBlank { "Numéro masqué" } }
+        // Telecom often omits callerDisplayName for outgoing calls, even when the
+        // number belongs to a saved contact. Resolve the real Android contact first.
+        val contactName = resolveContactDisplayName(context, number)
+        val systemDisplayName = details.callerDisplayName?.toString()?.trim().orEmpty()
+        val display = contactName
+            ?: systemDisplayName.takeIf { it.isNotBlank() && it != number }
+            ?: number.ifBlank { "Numéro masqué" }
         val incoming = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
             details.callDirection == Call.Details.DIRECTION_INCOMING
         } else {
@@ -201,6 +211,67 @@ internal object SenshinCallController {
             disconnectCause = cause,
             canConference = runCatching { call.conferenceableCalls.isNotEmpty() }.getOrDefault(false)
         )
+    }
+
+    /**
+     * Resolve call numbers against the user's Android address book.
+     * PhoneLookup is the fast path; the fallback handles 06… versus +336… formats.
+     */
+    private fun resolveContactDisplayName(context: Context, number: String): String? {
+        if (number.isBlank() || number.filter(Char::isDigit).length < 6) return null
+        if (ContextCompat.checkSelfPermission(context, android.Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return null
+
+        val cacheKey = ContactPhoneMatcher.normalize(number)
+        if (cacheKey.isBlank()) return null
+        contactNameCache[cacheKey]?.let { return it }
+
+        val lookupUri = Uri.withAppendedPath(ContactsContract.PhoneLookup.CONTENT_FILTER_URI, Uri.encode(number))
+        try {
+            context.contentResolver.query(
+                lookupUri,
+                arrayOf(ContactsContract.PhoneLookup.DISPLAY_NAME),
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                if (cursor.moveToFirst()) {
+                    val name = cursor.getString(0)?.trim().orEmpty()
+                    if (name.isNotBlank()) {
+                        contactNameCache[cacheKey] = name
+                        return name
+                    }
+                }
+            }
+        } catch (error: Exception) {
+            Log.w(TAG, "Recherche PhoneLookup impossible ; comparaison complète du répertoire utilisée.", error)
+        }
+
+        try {
+            context.contentResolver.query(
+                ContactsContract.CommonDataKinds.Phone.CONTENT_URI,
+                arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER),
+                null,
+                null,
+                null
+            )?.use { cursor ->
+                val nameColumn = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME)
+                val numberColumn = cursor.getColumnIndexOrThrow(ContactsContract.CommonDataKinds.Phone.NUMBER)
+                while (cursor.moveToNext()) {
+                    val candidateName = cursor.getString(nameColumn)?.trim().orEmpty()
+                    val candidateNumber = cursor.getString(numberColumn)?.trim().orEmpty()
+                    if (candidateName.isBlank() || candidateNumber.isBlank()) continue
+                    val matches = runCatching { PhoneNumberUtils.compare(context, number, candidateNumber) }.getOrDefault(false) ||
+                        ContactPhoneMatcher.matches(number, candidateNumber)
+                    if (matches) {
+                        contactNameCache[cacheKey] = candidateName
+                        return candidateName
+                    }
+                }
+            }
+        } catch (error: Exception) {
+            Log.e(TAG, "Comparaison des numéros avec les contacts Android impossible.", error)
+        }
+        return null
     }
 
     fun answer(id: Int) {

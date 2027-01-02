@@ -1,3 +1,15 @@
+## Senshinia 1.10.49 — affichage des noms de contacts pendant les appels (2 janvier 2027)
+
+- Correctif sur `feature/native-dialer-foundation` uniquement : le contrôleur Telecom ne se limite plus à `Call.Details.callerDisplayName`, souvent vide pour les appels sortants.
+- Résolution du numéro via `ContactsContract.PhoneLookup`, puis comparaison du répertoire avec `PhoneNumberUtils.compare` et normalisation des formats français `06…` / `+336…` / `00336…`.
+- Le nom trouvé est affiché sur l'écran d'appel et transmis aux notifications/appels entrants/manqués via le même modèle Telecom.
+- Permission `READ_CONTACTS` vérifiée avant toute lecture ; si le contact n'est pas résolu, affichage de repli sur le numéro inchangé.
+- Tests unitaires ajoutés pour les formats nationaux/internationaux, les espaces et les numéros différents.
+- Version candidate `1.10.49` / code `117`. Build CI à contrôler ; le test final sur le POCO X7 Pro/HyperOS reste nécessaire pour confirmer le rendu sur l'appareil.
+- Aucun changement des autres écrans, aucun rôle Téléphone par défaut activé, aucun appel d'urgence utilisé en test.
+
+---
+
 ## Candidat 1.10.43 — 2 janvier 2027
 
 - Version `1.10.43` / code 111 sur `feature/native-dialer-foundation`.
