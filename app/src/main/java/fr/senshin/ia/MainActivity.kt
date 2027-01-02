@@ -2864,7 +2864,7 @@ private fun SenshinScreen(context: Context) {
                     // Recreate the Android recognizer after repeated empty captures.
                     // This clears engines that remain alive but stop returning useful
                     // hypotheses, without forcing a full Senshinia activity restart.
-                    if (automaticSpeechRetryCount >= 2 && automaticSpeechRetryCount < 5) {
+                    if (automaticSpeechRetryCount == 1) {
                         recreateSpeechRecognizer()
                         retryConversationCapture("$message Je réinitialise aussi le moteur vocal.", 1_000L)
                     } else {
