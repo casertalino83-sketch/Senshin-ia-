@@ -749,117 +749,178 @@ internal fun SenshinAssistantPage(
     onStopSpeaking: () -> Unit
 ) {
     var draft by remember { mutableStateOf("") }
+    var showConversation by remember { mutableStateOf(false) }
+
     Column(
         Modifier.fillMaxSize()
-            .background(SenshinPalette.background)
-            .padding(horizontal = 16.dp, vertical = 13.dp),
-        verticalArrangement = Arrangement.spacedBy(11.dp)
+            .background(
+                Brush.verticalGradient(
+                    listOf(Color(0xFF080B14), SenshinPalette.background, Color(0xFF0D1726))
+                )
+            )
+            .padding(horizontal = 18.dp, vertical = 14.dp),
+        verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
             Text("Assistant", color = SenshinPalette.text, fontSize = 25.sp, fontWeight = FontWeight.Bold)
             Text("Conversation vocale et écrite", color = SenshinPalette.muted, fontSize = 12.sp)
         }
+
         Card(
             Modifier.fillMaxWidth(),
             colors = CardDefaults.cardColors(containerColor = SenshinPalette.surface),
-            shape = RoundedCornerShape(13.dp)
+            shape = RoundedCornerShape(15.dp),
+            border = androidx.compose.foundation.BorderStroke(1.dp, SenshinPalette.border.copy(alpha = 0.75f))
         ) {
             Row(
-                Modifier.fillMaxWidth().padding(11.dp),
+                Modifier.fillMaxWidth().padding(horizontal = 13.dp, vertical = 11.dp),
                 verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                horizontalArrangement = Arrangement.spacedBy(9.dp)
             ) {
-                Box(Modifier.size(8.dp).background(if (listening) SenshinPalette.accent else SenshinPalette.success, CircleShape))
+                Box(
+                    Modifier.size(8.dp).background(
+                        if (listening) SenshinPalette.accent else SenshinPalette.success,
+                        CircleShape
+                    )
+                )
                 Text(
-                    status.ifBlank { if (listening) "Micro actif — parle maintenant" else "Assistant disponible" },
+                    status.ifBlank {
+                        if (listening) "Micro actif — parle maintenant" else "Senshinia est prête"
+                    },
                     Modifier.weight(1f),
                     color = SenshinPalette.muted,
                     fontSize = 11.sp,
                     maxLines = 2,
                     overflow = TextOverflow.Ellipsis
                 )
-                if (speaking) Text("Parle", color = SenshinPalette.accentSoft, fontSize = 10.sp, fontWeight = FontWeight.Bold)
-            }
-        }
-        Column(
-            Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
-            verticalArrangement = Arrangement.spacedBy(9.dp)
-        ) {
-            messages.forEach { (fromUser, message) ->
-                Row(
-                    Modifier.fillMaxWidth(),
-                    horizontalArrangement = if (fromUser) Arrangement.End else Arrangement.Start
-                ) {
-                    Card(
-                        Modifier.fillMaxWidth(0.88f),
-                        colors = CardDefaults.cardColors(
-                            containerColor = if (fromUser) Color(0xFF48202D) else SenshinPalette.card
-                        ),
-                        shape = RoundedCornerShape(
-                            topStart = 16.dp,
-                            topEnd = 16.dp,
-                            bottomStart = if (fromUser) 16.dp else 5.dp,
-                            bottomEnd = if (fromUser) 5.dp else 16.dp
-                        )
-                    ) {
-                        Text(
-                            message,
-                            Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
-                            color = SenshinPalette.text,
-                            fontSize = 13.sp,
-                            lineHeight = 18.sp
-                        )
-                    }
+                if (speaking) {
+                    Text("Parle", color = SenshinPalette.accentSoft, fontSize = 10.sp, fontWeight = FontWeight.Bold)
                 }
             }
         }
-        Row(
-            Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
+
+        Column(
+            Modifier.fillMaxWidth().weight(if (showConversation) 0.46f else 1f),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.Center
         ) {
-            OutlinedTextField(
-                value = draft,
-                onValueChange = { draft = it },
-                modifier = Modifier.weight(1f),
-                singleLine = true,
-                placeholder = { Text("Écrire à Senshinia…", color = SenshinPalette.muted) },
-                colors = OutlinedTextFieldDefaults.colors(
-                    focusedBorderColor = SenshinPalette.accent,
-                    unfocusedBorderColor = SenshinPalette.border,
-                    focusedTextColor = SenshinPalette.text,
-                    unfocusedTextColor = SenshinPalette.text,
-                    cursorColor = SenshinPalette.accent
+            Box(
+                Modifier.size(if (showConversation) 142.dp else 178.dp)
+                    .background(
+                        Brush.radialGradient(
+                            listOf(Color(0xFF47202F), Color(0xFF1A1D2B), Color(0xFF101725))
+                        ),
+                        CircleShape
+                    )
+                    .border(1.dp, SenshinPalette.accent.copy(alpha = 0.48f), CircleShape)
+                    .clickable(onClick = onToggleVoice),
+                contentAlignment = Alignment.Center
+            ) {
+                Box(
+                    Modifier.fillMaxSize(0.88f)
+                        .border(1.dp, Color(0xFF713044).copy(alpha = 0.72f), CircleShape)
                 )
+                SenshinEyeOrb(Modifier.size(if (showConversation) 112.dp else 145.dp))
+            }
+
+            Spacer(Modifier.height(13.dp))
+            Text(
+                if (listening) "MICRO ACTIF — TOUCHE POUR COUPER" else "MICRO COUPÉ — TOUCHE POUR PARLER",
+                color = if (listening) SenshinPalette.success else SenshinPalette.muted,
+                fontSize = 10.sp,
+                fontWeight = FontWeight.Bold,
+                letterSpacing = 1.1.sp,
+                textAlign = TextAlign.Center
             )
-            Button(
-                onClick = onToggleVoice,
-                modifier = Modifier.size(49.dp),
-                shape = CircleShape,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = if (listening) SenshinPalette.accent else SenshinPalette.card,
-                    contentColor = Color.White
+            Spacer(Modifier.height(12.dp))
+            OutlinedButton(
+                onClick = { showConversation = !showConversation },
+                modifier = Modifier.fillMaxWidth(),
+                shape = RoundedCornerShape(14.dp),
+                colors = ButtonDefaults.outlinedButtonColors(contentColor = SenshinPalette.text)
+            ) {
+                Text(
+                    if (showConversation) "Masquer la conversation" else "Afficher la conversation",
+                    fontWeight = FontWeight.SemiBold
                 )
-            ) { Text("◉", fontSize = 19.sp) }
-            Button(
-                onClick = {
-                    val text = draft.trim()
-                    if (text.isNotBlank()) {
-                        onSendMessage(text)
-                        draft = ""
-                    }
-                },
-                enabled = draft.isNotBlank(),
-                modifier = Modifier.size(49.dp),
-                shape = CircleShape,
-                contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
-                colors = ButtonDefaults.buttonColors(
-                    containerColor = SenshinPalette.accent,
-                    contentColor = Color.White
-                )
-            ) { Text("➤", fontSize = 18.sp) }
+            }
         }
+
+        if (showConversation) {
+            Column(
+                Modifier.weight(1f).fillMaxWidth().verticalScroll(rememberScrollState()),
+                verticalArrangement = Arrangement.spacedBy(9.dp)
+            ) {
+                messages.forEach { (fromUser, message) ->
+                    Row(
+                        Modifier.fillMaxWidth(),
+                        horizontalArrangement = if (fromUser) Arrangement.End else Arrangement.Start
+                    ) {
+                        Card(
+                            Modifier.fillMaxWidth(0.88f),
+                            colors = CardDefaults.cardColors(
+                                containerColor = if (fromUser) Color(0xFF48202D) else SenshinPalette.card
+                            ),
+                            shape = RoundedCornerShape(
+                                topStart = 16.dp,
+                                topEnd = 16.dp,
+                                bottomStart = if (fromUser) 16.dp else 5.dp,
+                                bottomEnd = if (fromUser) 5.dp else 16.dp
+                            )
+                        ) {
+                            Text(
+                                message,
+                                Modifier.padding(horizontal = 13.dp, vertical = 10.dp),
+                                color = SenshinPalette.text,
+                                fontSize = 13.sp,
+                                lineHeight = 18.sp
+                            )
+                        }
+                    }
+                }
+            }
+
+            Row(
+                Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                OutlinedTextField(
+                    value = draft,
+                    onValueChange = { draft = it },
+                    modifier = Modifier.weight(1f),
+                    singleLine = true,
+                    placeholder = { Text("Écrire à Senshinia…", color = SenshinPalette.muted) },
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = SenshinPalette.accent,
+                        unfocusedBorderColor = SenshinPalette.border,
+                        focusedTextColor = SenshinPalette.text,
+                        unfocusedTextColor = SenshinPalette.text,
+                        cursorColor = SenshinPalette.accent
+                    )
+                )
+                Button(
+                    onClick = {
+                        val text = draft.trim()
+                        if (text.isNotBlank()) {
+                            onSendMessage(text)
+                            draft = ""
+                        }
+                    },
+                    enabled = draft.isNotBlank(),
+                    modifier = Modifier.size(49.dp),
+                    shape = CircleShape,
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = SenshinPalette.accent,
+                        contentColor = Color.White
+                    )
+                ) {
+                    Text("➤", fontSize = 18.sp)
+                }
+            }
+        }
+
         if (speaking) {
             OutlinedButton(onClick = onStopSpeaking, modifier = Modifier.fillMaxWidth()) {
                 Text("Arrêter la réponse vocale", color = SenshinPalette.text)
@@ -867,7 +928,6 @@ internal fun SenshinAssistantPage(
         }
     }
 }
-
 
 private data class SenshinRecentCallRow(
     val id: Long,
