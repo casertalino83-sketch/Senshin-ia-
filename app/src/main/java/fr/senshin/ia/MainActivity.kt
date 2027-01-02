@@ -4320,6 +4320,25 @@ private fun ToolsPage(
                     Text(if (safetyExpanded) "−" else "+", color = Color.White, fontSize = 22.sp)
                 }
                 if (safetyExpanded) {
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
+                        OutlinedButton(
+                            onClick = {
+                                try {
+                                    context.startActivity(
+                                        Intent(
+                                            Settings.ACTION_MANAGE_APP_USE_FULL_SCREEN_INTENT,
+                                            Uri.parse("package:${context.packageName}")
+                                        )
+                                    )
+                                } catch (_: Exception) {
+                                    onOpenAppInfo()
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) {
+                            Text("Vérifier l'affichage plein écran des appels")
+                        }
+                    }
                     EmergencySettingsCard(context)
                     SenshinCrashDiagnosticsCard(context)
                 }
