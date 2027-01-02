@@ -2645,6 +2645,7 @@ private fun SenshinScreen(context: Context) {
         }
     }
     var isListening by remember { mutableStateOf(false) }
+    var isStartingSpeechCapture by remember { mutableStateOf(false) }
     // Set only when Android launched SenshinIA over another foreground app.
     // Keep it through multi-step replies and consume it after the final TTS utterance.
     var returnToPreviousAppAfterVoiceTurn by remember { mutableStateOf(false) }
@@ -2679,6 +2680,7 @@ private fun SenshinScreen(context: Context) {
         speechWatchdogToken += 1
         voiceSessionActive = false
         isListening = false
+        isStartingSpeechCapture = false
         automaticSpeechRetryCount = 0
         val canResumeWakeWord = wakeWordEnabled &&
             !microphoneManuallyDisabled &&
@@ -2705,14 +2707,17 @@ private fun SenshinScreen(context: Context) {
         // Allow five recovery captures after the first attempt. Returning to
         // wake-word standby too early forced the user to repeat "Senshin" or
         // reopen the app after ordinary SpeechRecognizer timeouts.
-        if (automaticSpeechRetryCount >= 5) {
-            android.util.Log.e("SenshinSpeech", "Cinq reprises de reconnaissance épuisées ; retour à la veille vocale sans fermer l'application.")
+        if (automaticSpeechRetryCount >= 2) {
+            android.util.Log.e("SenshinSpeech", "Deux reprises vocales épuisées ; arrêt de la capture et attente d'une action de l'utilisateur.")
             returnConversationToWakeStandby()
+            status = "Je n'ai pas entendu. Touche l'œil pour réessayer."
+            chat.add(ChatMessage(false, status))
             return
         }
         automaticSpeechRetryCount += 1
         val attempt = automaticSpeechRetryCount
-        status = "$statusMessage (réécoute $attempt/5)."
+        status = if (attempt == 1) "Je relance l'écoute une fois…"
+            else "Dernière tentative d'écoute…"
         val expectedGeneration = voiceCaptureGeneration
         aiScope.launch {
             kotlinx.coroutines.delay(delayMs)
@@ -2728,7 +2733,7 @@ private fun SenshinScreen(context: Context) {
 
         wakeMicStartRetries += 1
         val attempt = wakeMicStartRetries
-        if (attempt > 5) {
+        if (attempt > 2) {
             activity.failPendingWakeConversation(detail)
             voiceSessionActive = false
             isListening = false
@@ -2739,7 +2744,8 @@ private fun SenshinScreen(context: Context) {
             return
         }
 
-        status = "Réinitialisation du moteur vocal et libération du microphone… tentative $attempt/5."
+        status = if (attempt == 1) "Je réinitialise le microphone…"
+            else "Dernière tentative de démarrage du microphone…"
         recreateSpeechRecognizer()
         aiScope.launch {
             kotlinx.coroutines.delay(350L * attempt)
@@ -2762,7 +2768,7 @@ private fun SenshinScreen(context: Context) {
             kotlinx.coroutines.delay(delayMs)
             if (expectedToken != speechWatchdogToken ||
                 expectedCapture != activeSpeechCaptureGeneration ||
-                !voiceSessionActive || !isListening
+                !voiceSessionActive || (!isListening && !isStartingSpeechCapture)
             ) return@launch
 
             android.util.Log.w(
@@ -2770,6 +2776,7 @@ private fun SenshinScreen(context: Context) {
                 "Aucun callback vocal exploitable dans le délai prévu ; redémarrage du moteur."
             )
             isListening = false
+            isStartingSpeechCapture = false
             val pendingWakeId = (context as? MainActivity)?.pendingWakeRequestId ?: 0L
             if (pendingWakeId > 0L) {
                 retryPendingWakeMicrophoneStart(failureMessage)
@@ -2784,6 +2791,7 @@ private fun SenshinScreen(context: Context) {
         speechRecognizer?.setRecognitionListener(object : RecognitionListener {
             override fun onReadyForSpeech(params: Bundle?) {
                 isListening = true
+                isStartingSpeechCapture = false
                 wakeMicStartRetries = 0
                 voiceRecognitionFailures = 0
                 status = "MICRO ACTIF — PARLE MAINTENANT"
@@ -2816,6 +2824,7 @@ private fun SenshinScreen(context: Context) {
                 activeSpeechCaptureGeneration += 1
                 speechWatchdogToken += 1
                 isListening = false
+                isStartingSpeechCapture = false
                 android.util.Log.w(
                     "SenshinSpeech",
                     "SpeechRecognizer a renvoyé le code $error ; session active=$voiceSessionActive, échecs=$voiceRecognitionFailures."
@@ -2903,6 +2912,7 @@ private fun SenshinScreen(context: Context) {
                 activeSpeechCaptureGeneration += 1
                 speechWatchdogToken += 1
                 isListening = false
+                isStartingSpeechCapture = false
                 // A cancelled capture must never be treated as a fresh user command.
                 if (!voiceSessionActive) return
                 voiceRecognitionFailures = 0
@@ -3082,15 +3092,16 @@ private fun SenshinScreen(context: Context) {
             speak(status)
             return
         }
-        if (isListening) return
+        if (isListening || isStartingSpeechCapture) return
         val captureGeneration = activeSpeechCaptureGeneration + 1
         activeSpeechCaptureGeneration = captureGeneration
         voiceCaptureGeneration += 1
         val pendingWakeStart = (context as? MainActivity)?.pendingWakeRequestId?.let { it > 0L } == true
         try {
-            isListening = true
-            recognizer.startListening(speechIntent())
+            isListening = false
+            isStartingSpeechCapture = true
             status = "Activation du microphone…"
+            recognizer.startListening(speechIntent())
             armSpeechCaptureWatchdog(
                 captureGeneration,
                 if (pendingWakeStart) 12_000L else 22_000L,
@@ -3100,6 +3111,7 @@ private fun SenshinScreen(context: Context) {
             activeSpeechCaptureGeneration += 1
             speechWatchdogToken += 1
             isListening = false
+            isStartingSpeechCapture = false
             (context as? MainActivity)?.failPendingWakeConversation("Autorisation du microphone refusée.")
             status = "Senshin n'a pas l'autorisation d'utiliser le microphone."
             voiceSessionActive = false
@@ -3107,6 +3119,7 @@ private fun SenshinScreen(context: Context) {
             activeSpeechCaptureGeneration += 1
             speechWatchdogToken += 1
             isListening = false
+            isStartingSpeechCapture = false
             val pendingWake = (context as? MainActivity)?.pendingWakeRequestId ?: 0L
             if (pendingWake > 0L) {
                 retryPendingWakeMicrophoneStart("Le service vocal est resté occupé après plusieurs tentatives.")
@@ -3117,6 +3130,7 @@ private fun SenshinScreen(context: Context) {
             activeSpeechCaptureGeneration += 1
             speechWatchdogToken += 1
             isListening = false
+            isStartingSpeechCapture = false
             val pendingWake = (context as? MainActivity)?.pendingWakeRequestId ?: 0L
             if (pendingWake > 0L) {
                 retryPendingWakeMicrophoneStart(
@@ -3135,7 +3149,7 @@ private fun SenshinScreen(context: Context) {
     }
     // The wake word is the only spoken trigger. Once Vosk releases the microphone,
     // start Android recognition directly: no TTS prompt and no app-generated beep.
-    retrySpeechCapture = { if (voiceSessionActive && !isListening) listenNow() }
+    retrySpeechCapture = { if (voiceSessionActive && !isListening && !isStartingSpeechCapture) listenNow() }
 
     val permissionLauncher = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->
         if (granted) listenNow()
@@ -3211,6 +3225,7 @@ private fun SenshinScreen(context: Context) {
         }
     }
     fun startListening(mode: String = "command") {
+        val microphoneWasManuallyDisabled = microphoneManuallyDisabled
         voiceCaptureGeneration += 1
         automaticSpeechRetryCount = 0
         wakeOnlyRecognitionRetries = 0
@@ -3230,9 +3245,9 @@ private fun SenshinScreen(context: Context) {
         voiceRecognitionFailures = 0
         // requestWakeConversation() already stops and releases the wake AudioRecord.
         // Do not send a second PAUSE command during the critical microphone handoff.
-        if (wakeWordEnabled && !wakeHandoffPending) WakeWordService.pause(context)
+        if (wakeWordEnabled && !wakeHandoffPending && !microphoneWasManuallyDisabled) WakeWordService.pause(context)
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            if (wakeWordEnabled) {
+            if (wakeWordEnabled && !microphoneWasManuallyDisabled && !wakeHandoffPending) {
                 // The hotword recognizer and SpeechRecognizer must never compete for
                 // the same microphone. Wait until WakeWordService has synchronously
                 // closed AudioRecord and published that ownership has been released.
@@ -3293,7 +3308,7 @@ private fun SenshinScreen(context: Context) {
         }
     }
 
-    fun stopVoiceSession() {
+    fun stopVoiceSession(muteMicrophone: Boolean = false) {
         returnToPreviousAppAfterVoiceTurn = false
         (context as? MainActivity)?.clearPendingWakeReturnIntent()
         activeSpeechCaptureGeneration += 1
@@ -3302,14 +3317,16 @@ private fun SenshinScreen(context: Context) {
         pendingCall = null
         voiceCaptureGeneration += 1 // cancel delayed retries before stopping the recognizer
         automaticSpeechRetryCount = 0
-        microphoneManuallyDisabled = false
-        prefs.edit().putBoolean(KEY_MICROPHONE_MUTED, false).apply()
+        microphoneManuallyDisabled = muteMicrophone
+        prefs.edit().putBoolean(KEY_MICROPHONE_MUTED, muteMicrophone).apply()
+        if (muteMicrophone) context.stopService(Intent(context, WakeWordService::class.java))
         voiceSessionActive = false
         voiceRecognitionFailures = 0
         pendingMicrophoneMode = "command"
         preparingVoiceCommandReply = false
         userRequestedSpeechStop = false
         isListening = false
+        isStartingSpeechCapture = false
         deferredActionAfterSpeech = null
         // Invalidate the current TTS callback so stopping the conversation cannot
         // silently re-arm SpeechRecognizer through afterTtsCallback.
@@ -3321,12 +3338,13 @@ private fun SenshinScreen(context: Context) {
         } catch (_: Exception) {
             // The session is already marked inactive, so a late recognizer callback is ignored.
         }
-        val canResumeWakeWord = wakeWordEnabled &&
+        val canResumeWakeWord = wakeWordEnabled && !microphoneManuallyDisabled &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED &&
             !isPhoneCallActive(context) &&
             !context.getSharedPreferences("senshin_local_data", Context.MODE_PRIVATE)
                 .getBoolean("recorder_active", false)
         status = when {
+            muteMicrophone -> "Micro désactivé. Touche l'œil pour le réactiver."
             cancelledCallConfirmation && canResumeWakeWord ->
                 "Confirmation d'appel annulée. Le mode réveil reste actif : dis « Senshin » pour reprendre."
             canResumeWakeWord ->
@@ -3522,7 +3540,7 @@ private fun SenshinScreen(context: Context) {
                         latestProcessMessage(message, false, emptyList(), null)
                     },
                     onToggleVoice = {
-                        if (voiceSessionActive || isListening) stopVoiceSession()
+                        if (voiceSessionActive || isListening || isStartingSpeechCapture) stopVoiceSession(muteMicrophone = true)
                         else startListening("command")
                     },
                     onStopSpeaking = { stopAssistantSpeech() }
