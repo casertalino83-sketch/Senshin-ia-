@@ -2,6 +2,9 @@ package fr.senshin.ia
 
 import android.content.Context
 import android.content.Intent
+import android.app.role.RoleManager
+import android.os.Build
+import android.provider.Settings
 import android.net.Uri
 import android.provider.ContactsContract
 import android.provider.CallLog
@@ -33,6 +36,8 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -71,7 +76,9 @@ internal data class SenshinContactRow(val name: String, val phone: String)
 private enum class PhoneHomeSection(val title: String, val symbol: String) {
     FAVORITES("Favoris", "☆"),
     RECENTS("Récents", "◷"),
-    CONTACTS("Contacts", "♙")
+    CONTACTS("Contacts", "♙"),
+    KEYPAD("Clavier", "▦"),
+    SETTINGS("Options", "⚙")
 }
 
 @Composable
@@ -336,12 +343,29 @@ internal fun SenshinPhoneDashboard(
     var dialedNumber by remember { mutableStateOf("") }
     var favoriteNumbers by remember { mutableStateOf(prefs.getStringSet("favorite_numbers", emptySet())?.toSet().orEmpty()) }
     var search by remember { mutableStateOf("") }
+    val roleManager = remember(context) {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) context.getSystemService(RoleManager::class.java) else null
+    }
+    var isDefaultDialer by remember(roleManager) {
+        mutableStateOf(runCatching { roleManager?.isRoleHeld(RoleManager.ROLE_DIALER) == true }.getOrDefault(false))
+    }
+    val roleRequestLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.StartActivityForResult()
+    ) {
+        isDefaultDialer = runCatching {
+            roleManager?.isRoleHeld(RoleManager.ROLE_DIALER) == true
+        }.getOrDefault(false)
+        onStatus(
+            if (isDefaultDialer) "Senshin IA est maintenant l'application Téléphone par défaut."
+            else "Senshin IA n'a pas été sélectionnée. Ton application Téléphone actuelle reste active."
+        )
+    }
 
     LaunchedEffect(initialNumber) {
         if (initialNumber != null) {
             if (initialNumber.isNotBlank()) {
                 dialedNumber = initialNumber
-                section = PhoneHomeSection.FAVORITES
+                section = PhoneHomeSection.KEYPAD
             }
             onInitialNumberConsumed()
         }
@@ -353,17 +377,55 @@ internal fun SenshinPhoneDashboard(
         favoriteNumbers = updated
         prefs.edit().putStringSet("favorite_numbers", updated).apply()
     }
-    fun startSystemDialer(number: String) {
-        if (number.isBlank()) {
+
+    fun openSystemSetting(action: String, failureMessage: String) {
+        try {
+            context.startActivity(Intent(action).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+        } catch (_: Exception) {
+            onStatus(failureMessage)
+        }
+    }
+
+    fun requestDefaultDialer() {
+        try {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q &&
+                roleManager?.isRoleAvailable(RoleManager.ROLE_DIALER) == true
+            ) {
+                roleRequestLauncher.launch(roleManager.createRequestRoleIntent(RoleManager.ROLE_DIALER))
+            } else {
+                openSystemSetting(
+                    Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS,
+                    "Impossible d'ouvrir les applications par défaut Android."
+                )
+            }
+        } catch (_: Exception) {
+            openSystemSetting(
+                Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS,
+                "Impossible d'ouvrir les applications par défaut Android."
+            )
+        }
+    }
+
+    fun startCall(number: String) {
+        val target = number.trim()
+        if (target.isBlank()) {
             onStatus("Saisis un numéro ou choisis un contact.")
             return
         }
-        try {
-            if (SenshinCallController.placeOutgoingCall(context, number)) {
-                onStatus("Appel transmis à Android Telecom.")
-                return
+        if (isDefaultDialer) {
+            if (SenshinCallController.placeOutgoingCall(context, target)) {
+                onStatus("Demande d'appel transmise à Android Telecom.")
+            } else {
+                onStatus("Android n'a pas accepté l'appel. Le numéro reste affiché : vérifie la SIM, le réseau et les autorisations.")
             }
-            context.startActivity(Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null)).addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
+            return
+        }
+        try {
+            context.startActivity(
+                Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", target, null))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            )
+            onStatus("Numéro transmis au téléphone Android. Appuie sur Appeler pour lancer la communication.")
         } catch (_: Exception) {
             onStatus("Le composeur Android n'a pas pu être ouvert.")
         }
@@ -374,12 +436,16 @@ internal fun SenshinPhoneDashboard(
             .background(Brush.verticalGradient(listOf(Color(0xFF070B13), SenshinPalette.background, Color(0xFF0C1726))))
             .verticalScroll(rememberScrollState())
             .padding(horizontal = 17.dp, vertical = 14.dp),
-        verticalArrangement = Arrangement.spacedBy(15.dp)
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.SpaceBetween) {
+        Row(
+            Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.SpaceBetween
+        ) {
             Column(verticalArrangement = Arrangement.spacedBy(3.dp)) {
-                Text("TÉLÉPHONE", color = SenshinPalette.muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.8.sp)
-                Text("Appels", color = SenshinPalette.text, fontSize = 27.sp, fontWeight = FontWeight.Bold)
+                Text("SENSHIN IA · TÉLÉPHONE", color = SenshinPalette.muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.6.sp)
+                Text("Téléphone", color = SenshinPalette.text, fontSize = 27.sp, fontWeight = FontWeight.Bold)
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 Box(
@@ -392,11 +458,72 @@ internal fun SenshinPhoneDashboard(
                         .border(1.dp, SenshinPalette.border, CircleShape)
                         .clickable {
                             try {
-                                context.startActivity(Intent(Intent.ACTION_INSERT).setType("vnd.android.cursor.dir/contact").addFlags(Intent.FLAG_ACTIVITY_NEW_TASK))
-                            } catch (_: Exception) { onStatus("Impossible d'ouvrir la création de contact.") }
+                                context.startActivity(
+                                    Intent(Intent.ACTION_INSERT)
+                                        .setType("vnd.android.cursor.dir/contact")
+                                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                                )
+                            } catch (_: Exception) {
+                                onStatus("Impossible d'ouvrir la création de contact.")
+                            }
                         },
                     contentAlignment = Alignment.Center
                 ) { Text("+", color = SenshinPalette.text, fontSize = 23.sp) }
+            }
+        }
+
+        Card(
+            Modifier.fillMaxWidth(),
+            colors = CardDefaults.cardColors(containerColor = if (isDefaultDialer) Color(0xFF102B29) else Color(0xFF241A25)),
+            shape = RoundedCornerShape(18.dp),
+            border = androidx.compose.foundation.BorderStroke(
+                1.dp,
+                if (isDefaultDialer) SenshinPalette.success.copy(alpha = 0.5f) else SenshinPalette.accent.copy(alpha = 0.5f)
+            )
+        ) {
+            Row(
+                Modifier.fillMaxWidth().padding(13.dp),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                Box(
+                    Modifier.size(36.dp).background(if (isDefaultDialer) Color(0xFF1F5C4B) else Color(0xFF5C2939), CircleShape),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(if (isDefaultDialer) "✓" else "☎", color = Color.White, fontSize = 17.sp, fontWeight = FontWeight.Bold)
+                }
+                Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
+                    Text(
+                        if (isDefaultDialer) "Composeur Senshinia actif" else "Composeur Android actuel",
+                        color = SenshinPalette.text,
+                        fontSize = 12.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        if (isDefaultDialer)
+                            "Senshin IA reçoit les appels gérés par Telecom."
+                        else
+                            "Senshin IA n'est pas encore l'application Téléphone par défaut.",
+                        color = SenshinPalette.muted,
+                        fontSize = 10.sp,
+                        lineHeight = 14.sp
+                    )
+                }
+                Button(
+                    onClick = {
+                        if (isDefaultDialer) {
+                            openSystemSetting(
+                                Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS,
+                                "Impossible d'ouvrir la gestion des applications par défaut."
+                            )
+                        } else requestDefaultDialer()
+                    },
+                    colors = ButtonDefaults.buttonColors(containerColor = SenshinPalette.accent),
+                    shape = RoundedCornerShape(12.dp),
+                    contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 9.dp)
+                ) {
+                    Text(if (isDefaultDialer) "Gérer" else "Définir", color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold)
+                }
             }
         }
 
@@ -409,48 +536,78 @@ internal fun SenshinPhoneDashboard(
                 val selected = section == item
                 Box(
                     Modifier.weight(1f)
-                        .background(if (selected) Color(0xFF263448) else Color.Transparent, RoundedCornerShape(12.dp))
-                        .clickable { section = item }.padding(vertical = 11.dp),
+                        .background(if (selected) Color(0xFF263448) else Color.Transparent, RoundedCornerShape(11.dp))
+                        .clickable { section = item }.padding(vertical = 10.dp),
                     contentAlignment = Alignment.Center
                 ) {
-                    Text(item.title, color = if (selected) SenshinPalette.text else SenshinPalette.muted, fontSize = 11.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium)
+                    Column(horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        Text(item.symbol, color = if (selected) SenshinPalette.accentSoft else SenshinPalette.muted, fontSize = 15.sp)
+                        Text(item.title, color = if (selected) SenshinPalette.text else SenshinPalette.muted, fontSize = 9.sp, fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium, maxLines = 1)
+                    }
                 }
             }
         }
 
-        if (section == PhoneHomeSection.RECENTS) {
-            SenshinRecentCallsPage(context = context, onDial = { number -> startSystemDialer(number) })
-        } else {
-            if (section == PhoneHomeSection.CONTACTS) {
+        when (section) {
+            PhoneHomeSection.RECENTS -> {
+                SenshinRecentCallsPage(context = context, onDial = { number -> startCall(number) })
+            }
+            PhoneHomeSection.CONTACTS -> {
                 OutlinedTextField(
-                    value = search, onValueChange = { search = it },
-                    modifier = Modifier.fillMaxWidth(), singleLine = true,
-                    placeholder = { Text("Rechercher un contact", color = SenshinPalette.muted) },
+                    value = search,
+                    onValueChange = { search = it },
+                    modifier = Modifier.fillMaxWidth(),
+                    singleLine = true,
+                    placeholder = { Text("Rechercher un contact ou un numéro", color = SenshinPalette.muted) },
                     shape = RoundedCornerShape(15.dp),
                     colors = OutlinedTextFieldDefaults.colors(
-                        focusedBorderColor = SenshinPalette.accent, unfocusedBorderColor = SenshinPalette.border,
-                        focusedTextColor = SenshinPalette.text, unfocusedTextColor = SenshinPalette.text,
+                        focusedBorderColor = SenshinPalette.accent,
+                        unfocusedBorderColor = SenshinPalette.border,
+                        focusedTextColor = SenshinPalette.text,
+                        unfocusedTextColor = SenshinPalette.text,
                         cursorColor = SenshinPalette.accent
                     )
                 )
                 val visible = contacts.filter { it.name.contains(search, true) || it.phone.contains(search) }
                 if (visible.isEmpty()) {
-                    SenshinPhoneEmptyState("Aucun contact trouvé", "Vérifie l'autorisation Contacts ou modifie ta recherche.")
+                    SenshinPhoneEmptyState("Aucun contact trouvé", "Autorise l'accès aux contacts dans Senshin IA ou modifie ta recherche.")
                 } else {
-                    visible.take(40).forEach { contact ->
-                        SenshinContactCard(contact, favoriteNumbers.contains(contact.phone), { setFavorite(contact.phone) }, { startSystemDialer(contact.phone) })
+                    visible.take(100).forEach { contact ->
+                        SenshinContactCard(
+                            contact,
+                            favoriteNumbers.contains(contact.phone),
+                            { setFavorite(contact.phone) },
+                            { startCall(contact.phone) }
+                        )
                     }
                 }
-            } else {
-                if (section == PhoneHomeSection.FAVORITES && favoriteNumbers.isNotEmpty()) {
-                    val favorites = contacts.filter { it.phone in favoriteNumbers }
-                    if (favorites.isNotEmpty()) {
-                        Text("FAVORIS", color = SenshinPalette.muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
-                        favorites.take(4).forEach { contact ->
-                            SenshinContactCard(contact, true, { setFavorite(contact.phone) }, { startSystemDialer(contact.phone) })
-                        }
+            }
+            PhoneHomeSection.FAVORITES -> {
+                val favorites = contacts.filter { it.phone in favoriteNumbers }
+                Text("NUMÉROS FAVORIS", color = SenshinPalette.muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                if (favorites.isEmpty()) {
+                    SenshinPhoneEmptyState(
+                        "Tes favoris apparaîtront ici",
+                        "Ouvre Contacts, puis touche l'étoile à côté d'un numéro pour l'ajouter."
+                    )
+                } else {
+                    favorites.forEach { contact ->
+                        SenshinContactCard(contact, true, { setFavorite(contact.phone) }, { startCall(contact.phone) })
                     }
                 }
+                Button(
+                    onClick = { section = PhoneHomeSection.KEYPAD },
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = SenshinPalette.accent),
+                    shape = RoundedCornerShape(16.dp)
+                ) { Text("⌨  Composer un numéro", color = Color.White, fontWeight = FontWeight.Bold) }
+                Text(
+                    "Les appels récents et les appels manqués sont accessibles dans l'onglet Récents.",
+                    color = SenshinPalette.muted,
+                    fontSize = 10.sp
+                )
+            }
+            PhoneHomeSection.KEYPAD -> {
                 Card(
                     Modifier.fillMaxWidth(),
                     colors = CardDefaults.cardColors(containerColor = Color.Transparent),
@@ -458,25 +615,30 @@ internal fun SenshinPhoneDashboard(
                     border = androidx.compose.foundation.BorderStroke(1.dp, SenshinPalette.border)
                 ) {
                     Column(
-                        Modifier.fillMaxWidth().background(Brush.verticalGradient(listOf(Color(0xFF172437), Color(0xFF0F1927))))
+                        Modifier.fillMaxWidth()
+                            .background(Brush.verticalGradient(listOf(Color(0xFF172437), Color(0xFF0F1927))))
                             .padding(horizontal = 18.dp, vertical = 17.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(13.dp)
+                        verticalArrangement = Arrangement.spacedBy(12.dp)
                     ) {
                         Text("NOUVEL APPEL", color = SenshinPalette.muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.7.sp)
                         Text(
                             dialedNumber.ifBlank { "Saisir un numéro" },
                             color = if (dialedNumber.isBlank()) SenshinPalette.muted else SenshinPalette.text,
-                            fontSize = 25.sp, fontWeight = FontWeight.Medium, letterSpacing = 1.3.sp,
-                            textAlign = TextAlign.Center, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)
+                            fontSize = 26.sp,
+                            fontWeight = FontWeight.Medium,
+                            letterSpacing = 1.2.sp,
+                            textAlign = TextAlign.Center,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis,
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 7.dp)
                         )
                         val keys = listOf("1", "2", "3", "4", "5", "6", "7", "8", "9", "*", "0", "#")
                         keys.chunked(3).forEach { rowKeys ->
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(17.dp)) {
+                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(15.dp)) {
                                 rowKeys.forEach { key ->
                                     Box(
-                                        Modifier.weight(1f).height(57.dp)
+                                        Modifier.weight(1f).height(56.dp)
                                             .background(Color(0xFF202E40), CircleShape)
                                             .border(1.dp, Color(0xFF3A4B61).copy(alpha = 0.65f), CircleShape)
                                             .clickable { dialedNumber += key },
@@ -487,24 +649,119 @@ internal fun SenshinPhoneDashboard(
                                 }
                             }
                         }
-                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(18.dp)) {
-                            Box(
-                                Modifier.size(48.dp).background(Color(0xFF263448), CircleShape).clickable { dialedNumber = dialedNumber.dropLast(1) },
-                                contentAlignment = Alignment.Center
-                            ) { Text("⌫", color = SenshinPalette.text, fontSize = 20.sp) }
-                            Box(
-                                Modifier.size(66.dp).background(Brush.linearGradient(listOf(Color(0xFFFF6578), SenshinPalette.accent, Color(0xFFB92442))), CircleShape)
-                                    .clickable { startSystemDialer(dialedNumber) },
-                                contentAlignment = Alignment.Center
-                            ) { Text("☎", color = Color.White, fontSize = 27.sp) }
-                            Box(
-                                Modifier.size(48.dp).background(Color(0xFF263448), CircleShape).clickable { dialedNumber = "" },
-                                contentAlignment = Alignment.Center
+                        TextButton(onClick = { dialedNumber = if (dialedNumber.isEmpty()) "+" else "$dialedNumber+" }) {
+                            Text("+  Ajouter l'indicatif international", color = SenshinPalette.accentSoft, fontSize = 11.sp)
+                        }
+                        Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                            Button(
+                                onClick = { dialedNumber = dialedNumber.dropLast(1) },
+                                modifier = Modifier.size(49.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF263448)),
+                                shape = CircleShape,
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)
+                            ) { Text("⌫", color = SenshinPalette.text, fontSize = 19.sp) }
+                            Button(
+                                onClick = { startCall(dialedNumber) },
+                                modifier = Modifier.weight(1f).height(55.dp),
+                                enabled = dialedNumber.isNotBlank(),
+                                colors = ButtonDefaults.buttonColors(
+                                    containerColor = SenshinPalette.accent,
+                                    disabledContainerColor = Color(0xFF45313B)
+                                ),
+                                shape = RoundedCornerShape(18.dp)
+                            ) { Text("☎  Appeler", color = Color.White, fontSize = 15.sp, fontWeight = FontWeight.Bold) }
+                            Button(
+                                onClick = { dialedNumber = "" },
+                                modifier = Modifier.size(49.dp),
+                                colors = ButtonDefaults.buttonColors(containerColor = Color(0xFF263448)),
+                                shape = CircleShape,
+                                contentPadding = androidx.compose.foundation.layout.PaddingValues(0.dp)
                             ) { Text("C", color = SenshinPalette.text, fontSize = 14.sp, fontWeight = FontWeight.Bold) }
                         }
                     }
                 }
+                Text(
+                    if (isDefaultDialer)
+                        "Appels transmis directement à Android Telecom. Le réseau, la SIM et les services d'urgence restent gérés par Android et l'opérateur."
+                    else
+                        "Pour appeler, Senshinia transmet le numéro à ton application Téléphone actuelle.",
+                    color = SenshinPalette.muted,
+                    fontSize = 10.sp,
+                    lineHeight = 15.sp
+                )
             }
+            PhoneHomeSection.SETTINGS -> {
+                Text("RÉGLAGES TÉLÉPHONIQUES", color = SenshinPalette.muted, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+                PhoneOptionCard(
+                    "Application Téléphone par défaut",
+                    if (isDefaultDialer) "Senshin IA est sélectionnée." else "Choisir Senshin IA dans le dialogue système Android.",
+                    "Définir",
+                    onClick = { requestDefaultDialer() }
+                )
+                PhoneOptionCard(
+                    "Paramètres d'appel opérateur",
+                    "Renvoi, double appel, messagerie et options disponibles selon la SIM et l'opérateur.",
+                    "Ouvrir",
+                    onClick = {
+                        openSystemSetting(Settings.ACTION_CALL_SETTINGS, "Les paramètres d'appel ne sont pas disponibles sur cette version Android.")
+                    }
+                )
+                PhoneOptionCard(
+                    "SIM et réseau mobile",
+                    "Gestion des cartes SIM, du réseau et de la SIM utilisée pour appeler.",
+                    "Ouvrir",
+                    onClick = {
+                        openSystemSetting(Settings.ACTION_WIRELESS_SETTINGS, "Impossible d'ouvrir les paramètres réseau.")
+                    }
+                )
+                PhoneOptionCard(
+                    "Applications par défaut",
+                    "Permet de revenir à ton ancien téléphone à tout moment.",
+                    "Gérer",
+                    onClick = {
+                        openSystemSetting(Settings.ACTION_MANAGE_DEFAULT_APPS_SETTINGS, "Impossible d'ouvrir les applications par défaut.")
+                    }
+                )
+                PhoneOptionCard(
+                    "Messages",
+                    "Ouvrir ton application SMS habituelle. Senshinia ne la remplace pas.",
+                    "Ouvrir",
+                    onClick = onOpenMessages
+                )
+                Text(
+                    "Certaines fonctions (Wi-Fi Calling, renvoi, double appel, messagerie vocale visuelle, enregistrement) dépendent de l'opérateur ou du firmware. Senshinia ouvre leurs réglages système lorsqu'ils existent ; elle ne simule pas leur disponibilité.",
+                    color = SenshinPalette.muted,
+                    fontSize = 10.sp,
+                    lineHeight = 15.sp
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun PhoneOptionCard(
+    title: String,
+    description: String,
+    action: String,
+    onClick: () -> Unit
+) {
+    Card(
+        Modifier.fillMaxWidth().clickable(onClick = onClick),
+        colors = CardDefaults.cardColors(containerColor = SenshinPalette.surface),
+        shape = RoundedCornerShape(17.dp),
+        border = androidx.compose.foundation.BorderStroke(1.dp, SenshinPalette.border)
+    ) {
+        Row(
+            Modifier.fillMaxWidth().padding(13.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp)
+        ) {
+            Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(4.dp)) {
+                Text(title, color = SenshinPalette.text, fontSize = 12.sp, fontWeight = FontWeight.Bold)
+                Text(description, color = SenshinPalette.muted, fontSize = 10.sp, lineHeight = 14.sp)
+            }
+            Text(action, color = SenshinPalette.accentSoft, fontSize = 11.sp, fontWeight = FontWeight.Bold)
         }
     }
 }

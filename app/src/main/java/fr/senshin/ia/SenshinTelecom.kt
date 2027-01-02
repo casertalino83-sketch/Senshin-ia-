@@ -227,6 +227,13 @@ internal object SenshinCallController {
         }.onFailure { lastError.value = "Mise en attente indisponible : ${it.message.orEmpty()}" }
     }
 
+    fun switchToCall(id: Int) {
+        val call = liveCalls[id] ?: return
+        if (call.state != Call.STATE_HOLDING) return
+        runCatching { call.unhold() }
+            .onFailure { lastError.value = "Impossible de reprendre cet appel : ${it.message.orEmpty()}" }
+    }
+
     fun conference(id: Int) {
         val call = liveCalls[id] ?: return
         val otherCall = runCatching { call.conferenceableCalls.firstOrNull() }.getOrNull()

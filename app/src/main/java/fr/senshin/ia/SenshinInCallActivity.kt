@@ -19,6 +19,8 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.horizontalScroll
+import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Button
@@ -86,10 +88,19 @@ class SenshinInCallActivity : ComponentActivity() {
 
 @Composable
 private fun SenshinInCallScreen(onOpenDialer: () -> Unit, onClose: () -> Unit) {
-    val call = SenshinCallController.calls.firstOrNull { it.state == Call.STATE_RINGING }
-        ?: SenshinCallController.calls.firstOrNull { it.state == Call.STATE_ACTIVE }
-        ?: SenshinCallController.calls.firstOrNull { it.state == Call.STATE_DIALING || it.state == Call.STATE_CONNECTING }
-        ?: SenshinCallController.calls.firstOrNull { it.state == Call.STATE_HOLDING }
+    val liveCalls = SenshinCallController.calls.filter { it.state != Call.STATE_DISCONNECTED }
+    val preferredCall = liveCalls.firstOrNull { it.state == Call.STATE_RINGING }
+        ?: liveCalls.firstOrNull { it.state == Call.STATE_ACTIVE }
+        ?: liveCalls.firstOrNull { it.state == Call.STATE_DIALING || it.state == Call.STATE_CONNECTING }
+        ?: liveCalls.firstOrNull { it.state == Call.STATE_HOLDING }
+    var selectedCallId by remember { mutableStateOf<Int?>(null) }
+    val call = liveCalls.firstOrNull { it.id == selectedCallId } ?: preferredCall
+
+    LaunchedEffect(liveCalls.map { it.id }) {
+        if (selectedCallId != null && liveCalls.none { it.id == selectedCallId }) {
+            selectedCallId = preferredCall?.id
+        }
+    }
     val muted by SenshinCallController.isMuted
     val currentRoute by SenshinCallController.currentAudioEndpointType
     val endpoints by SenshinCallController.audioEndpoints
@@ -152,6 +163,40 @@ private fun SenshinInCallScreen(onOpenDialer: () -> Unit, onClose: () -> Unit) {
         ) {
             Text("SENSHIN", color = SenshinPalette.text, fontSize = 13.sp, fontWeight = FontWeight.Black, letterSpacing = 2.sp)
             Text(if (ringing) "APPEL ENTRANT" else "TÉLÉPHONE", color = SenshinPalette.accentSoft, fontSize = 9.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.5.sp)
+        }
+
+        if (liveCalls.size > 1) {
+            Row(
+                Modifier.fillMaxWidth().horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                liveCalls.forEach { item ->
+                    val label = when (item.state) {
+                        Call.STATE_RINGING -> "Entrant"
+                        Call.STATE_HOLDING -> "En attente"
+                        Call.STATE_ACTIVE -> "En cours"
+                        Call.STATE_DIALING, Call.STATE_CONNECTING -> "Connexion"
+                        else -> "Appel"
+                    }
+                    Button(
+                        onClick = {
+                            selectedCallId = item.id
+                            if (item.state == Call.STATE_HOLDING) SenshinCallController.switchToCall(item.id)
+                        },
+                        colors = ButtonDefaults.buttonColors(
+                            containerColor = if (item.id == call?.id) SenshinPalette.accent.copy(alpha = 0.85f) else SenshinPalette.card
+                        ),
+                        shape = RoundedCornerShape(13.dp),
+                        contentPadding = androidx.compose.foundation.layout.PaddingValues(horizontal = 12.dp, vertical = 8.dp)
+                    ) {
+                        Text(
+                            "${item.displayName.ifBlank { item.number.ifBlank { "Numéro privé" } }} · $label",
+                            fontSize = 10.sp,
+                            maxLines = 1
+                        )
+                    }
+                }
+            }
         }
 
         Spacer(Modifier.weight(0.65f))
