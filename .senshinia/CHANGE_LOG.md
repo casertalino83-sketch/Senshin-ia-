@@ -1,3 +1,15 @@
+## 2 janvier 2027 — correctifs Assistant et fondations Téléphone (branche feature/native-dialer-foundation, candidat)
+
+- Refonte de l'onglet Assistant : grand œil central cliquable ; bascule du micro sur l'œil ; historique et saisie masqués par défaut derrière « Afficher la conversation ».
+- L'état « micro actif » attend maintenant `RecognitionListener.onReadyForSpeech` ; ajout d'un état de démarrage distinct.
+- Réductions des reprises de conversation à deux maximum ; réinitialisation du moteur avant la dernière reprise ; arrêt du TTS sur activation manuelle pour limiter l'auto-capture.
+- Correction du transfert micro : le partage AudioRecord/Vosk n'est demandé que si le modèle de réveil est réellement prêt ; la veille ne redémarre pas sans modèle vocal et permission micro.
+- Paramètres condensés, éléments avancés repliables (Spotify, sécurité/diagnostics) ; ajout du raccourci vers le réglage Android des alertes d'appel plein écran.
+- Télécom : notification persistante d'appel sortant, ouverture automatique de l'écran d'appel lorsque possible, déclaration `USE_FULL_SCREEN_INTENT`, contrôles audio limités aux routes disponibles et fusion d'appels conditionnée aux capacités Telecom.
+- Aucun rôle par défaut modifié ; aucune validation matérielle ; aucun appel vers les secours utilisé en test. Version Gradle reste 1.10.40 / code 108 en attendant la CI du candidat.
+
+---
+
 ## 1 janvier 2027 — Senshinia 1.10.40 : Messages natif et candidat Release
 
 - Bump `versionCode 108` / `versionName 1.10.40`.
