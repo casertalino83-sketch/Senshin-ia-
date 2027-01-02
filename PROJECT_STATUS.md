@@ -6,7 +6,10 @@
 - **Micro :** ne pas refondre le moteur vocal validé. Corriger uniquement la récupération d'un SpeechRecognizer indisponible, la remise à zéro après échec et le fait qu'un refus de permission Android ne soit plus enregistré comme micro manuellement désactivé.
 - **Veille :** à la reprise de MainActivity, restaurer la notification/service de réveil uniquement si l'utilisateur l'a laissé actif, que Senshinia est l'assistant Android, que le modèle et la permission sont disponibles et qu'aucune session vocale/enregistrement n'est en cours.
 - Aucun changement de rôle téléphone/SMS par défaut, aucune modification visuelle non demandée. `main` et `android-native` demeurent intacts.
-- Build, tests unitaires et artefact Preview 1.10.43 à contrôler. Tests matériels POCO X7 Pro / HyperOS restent obligatoires avant de déclarer le micro et les notifications validés.
+- **Build vérifié :** GitHub Actions #791 / run `53252784626`, conclusion **success**, commit `24c7c0b9bb4451fbfd0d701c4cd16ce7dff0de35`. Tests unitaires, `assembleDebug` et téléversement de l'artefact Preview réussis.
+- **APK Preview :** artefact `senshin-ia-preview-debug-apk`, ID `18446933409`, archive ZIP SHA-256 `eeb0b39c1c2fc32a8e1706a87b65b4ad2d112e787c2bcf85d1cf6540f927dcbc`. APK extraite `SenshinIA-Preview-1.10.43.apk`, 54 487 240 octets, SHA-256 `8cd6cb8ec4695e614c374bfe81d7e9aec284df6d443efb1678c8839dcd2ca066`. Archive et APK contrôlées ; intégrité ZIP sans erreur.
+- **Release signée :** non produite : secrets privés de signature non configurés. La livraison est l'APK Preview/debug `fr.senshin.ia.preview`, signée avec la clé stable Preview du projet.
+- **Validation appareil restante :** envoi réel avec SIM/réseau, présence dans Messages, reprise du réveil et micro restent à vérifier sur le POCO X7 Pro / HyperOS. La compilation ne prouve pas le comportement matériel. Aucun numéro d'urgence n'a été utilisé pour tester.
 
 ---
 
