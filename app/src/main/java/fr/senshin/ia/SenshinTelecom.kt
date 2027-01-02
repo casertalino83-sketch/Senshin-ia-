@@ -41,7 +41,8 @@ internal data class SenshinCallUiModel(
     val incoming: Boolean,
     val capabilities: Int,
     val connectTimeMillis: Long,
-    val disconnectCause: Int?
+    val disconnectCause: Int?,
+    val canConference: Boolean
 )
 
 internal data class SenshinAudioEndpoint(
@@ -96,6 +97,17 @@ internal object SenshinCallController {
                 try { SenshinCallAnnouncementService.start(context, model.displayName) }
                 catch (error: Exception) { Log.w(TAG, "Annonce de l'appelant indisponible.", error) }
             }
+        } else {
+            SenshinCallNotifications.showOngoing(context, model)
+            // An outgoing call was initiated from the visible Senshinia dialer. Bring
+            // the dedicated in-call screen forward; the persistent notification is
+            // the fallback when Android blocks a service-originated activity launch.
+            runCatching {
+                context.startActivity(
+                    Intent(context, SenshinInCallActivity::class.java)
+                        .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+                )
+            }.onFailure { Log.w(TAG, "Ouverture automatique de l'écran d'appel impossible ; notification conservée.", it) }
         }
     }
 
@@ -146,7 +158,15 @@ internal object SenshinCallController {
     }
 
     private fun refresh(call: Call) {
-        upsert(modelOf(call))
+        val model = modelOf(call)
+        upsert(model)
+        val context = serviceRef?.get() ?: return
+        when {
+            model.state == Call.STATE_DISCONNECTED -> SenshinCallNotifications.cancelIncoming(context, model.id)
+            model.incoming && model.state == Call.STATE_RINGING ->
+                SenshinCallNotifications.showIncoming(context, model)
+            else -> SenshinCallNotifications.showOngoing(context, model)
+        }
     }
 
     private fun upsert(model: SenshinCallUiModel) {
@@ -173,7 +193,8 @@ internal object SenshinCallController {
             incoming = incoming,
             capabilities = details.callCapabilities,
             connectTimeMillis = details.connectTimeMillis,
-            disconnectCause = cause
+            disconnectCause = cause,
+            canConference = runCatching { call.conferenceableCalls.isNotEmpty() }.getOrDefault(false)
         )
     }
 
@@ -199,6 +220,17 @@ internal object SenshinCallController {
         runCatching {
             if (call.state == Call.STATE_HOLDING) call.unhold() else call.hold()
         }.onFailure { lastError.value = "Mise en attente indisponible : ${it.message.orEmpty()}" }
+    }
+
+    fun conference(id: Int) {
+        val call = liveCalls[id] ?: return
+        val otherCall = runCatching { call.conferenceableCalls.firstOrNull() }.getOrNull()
+        if (otherCall == null) {
+            lastError.value = "Ton opérateur ne propose pas la fusion de ces deux appels."
+            return
+        }
+        runCatching { call.conference(otherCall) }
+            .onFailure { lastError.value = "Fusion des appels impossible : ${it.message.orEmpty()}" }
     }
 
     fun sendDtmf(id: Int, digit: Char) {
@@ -405,6 +437,43 @@ internal object SenshinCallNotifications {
 
     fun cancelIncoming(context: Context, id: Int) {
         runCatching { notificationManager(context).cancel(id) }
+    }
+
+    fun showOngoing(context: Context, call: SenshinCallUiModel) {
+        try {
+            ensureChannel(context)
+            val openIntent = Intent(context, SenshinInCallActivity::class.java)
+                .putExtra(EXTRA_CALL_ID, call.id)
+                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            val open = PendingIntent.getActivity(
+                context, call.id + 50_000, openIntent,
+                PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+            )
+            val stateLabel = when (call.state) {
+                Call.STATE_DIALING, Call.STATE_CONNECTING -> "Appel en cours de connexion"
+                Call.STATE_HOLDING -> "Appel en attente"
+                else -> "Appel en cours"
+            }
+            val notification = NotificationCompat.Builder(context, CHANNEL_ID)
+                .setSmallIcon(android.R.drawable.ic_menu_call)
+                .setContentTitle(call.displayName.ifBlank { "Appel en cours" })
+                .setContentText(if (call.number.isBlank()) stateLabel else "$stateLabel · ${call.number}")
+                .setCategory(NotificationCompat.CATEGORY_CALL)
+                .setPriority(NotificationCompat.PRIORITY_HIGH)
+                .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
+                .setOngoing(true)
+                .setAutoCancel(false)
+                .setContentIntent(open)
+                .addAction(
+                    android.R.drawable.ic_menu_close_clear_cancel,
+                    "Raccrocher",
+                    actionPendingIntent(context, ACTION_END, call.id)
+                )
+                .build()
+            notificationManager(context).notify(call.id, notification)
+        } catch (error: Exception) {
+            Log.e(TAG, "Notification d'appel en cours impossible.", error)
+        }
     }
 
     fun showMissedCall(context: Context, call: SenshinCallUiModel) {
