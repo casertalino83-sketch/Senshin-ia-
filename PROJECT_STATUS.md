@@ -1606,3 +1606,10 @@ Les composants ci-dessous décrivent les versions antérieures et ne sont plus p
 - Le repli est explicitement un composeur préparé, pas une confirmation de connexion ou de réponse des secours.
 - Tests unitaires purs couvrant les numéros reconnus, la normalisation et le rejet des numéros d'urgence comme contacts de test. Ces tests ne remplacent pas un essai Telecom/SIM/HyperOS sur appareil réel.
 - La sélection ROLE_DIALER reste volontaire et réversible. Ne pas considérer le SOS validé matériellement avant tests contrôlés sur POCO X7 Pro ; aucun appel réel aux numéros d'urgence ne doit être effectué pour tester.
+
+
+## Validation cohérence SOS 1.10.47 — 2 janvier 2027
+
+- Dernière référence à l'ancienne liste locale des numéros d'urgence supprimée : le filtrage des contacts de confiance utilise désormais aussi `EmergencyNumberPolicy`.
+- Les trois parcours de contact de test (appel, SMS et geste physique) utilisent la même validation stricte : numéro personnel avec au moins six chiffres, jamais un numéro d'urgence.
+- CI à exécuter sur le commit ci-dessous. Les tests unitaires valident la politique de numérotation, pas le réseau mobile, le modem, l'interface HyperOS ni le routage Telecom réel.

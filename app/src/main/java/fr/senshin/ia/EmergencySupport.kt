@@ -166,7 +166,7 @@ internal object EmergencySupport {
     @Synchronized
     fun armOneShotPhysicalTest(context: Context, number: String, label: String): Boolean {
         val safeNumber = cleanNumber(number)
-        if (safeNumber.filter(Char::isDigit).length < 6 || EmergencyNumberPolicy.isEmergency(safeNumber)) {
+        if (!EmergencyNumberPolicy.isValidPersonalTestNumber(safeNumber)) {
             notify(context, "Test refusé", "Choisis un numéro personnel valide, différent du 15, 17, 18, 112 et des autres numéros d'urgence.")
             return false
         }
@@ -235,7 +235,7 @@ internal object EmergencySupport {
 
     fun testSms(context: Context): Boolean {
         val number = cleanNumber(loadConfig(context).testPhone)
-        if (number.isBlank() || EmergencyNumberPolicy.isEmergency(number)) {
+        if (!EmergencyNumberPolicy.isValidPersonalTestNumber(number)) {
             notify(context, "Contact de test manquant", "Enregistre un numéro de test personnel, différent des numéros de secours.")
             return false
         }
@@ -245,7 +245,7 @@ internal object EmergencySupport {
     fun testCall(context: Context): Boolean {
         val config = loadConfig(context)
         val number = cleanNumber(config.testPhone)
-        if (number.filter(Char::isDigit).length < 6 || EmergencyNumberPolicy.isEmergency(number)) {
+        if (!EmergencyNumberPolicy.isValidPersonalTestNumber(number)) {
             notify(context, "Contact de test manquant", "Enregistre un numéro personnel valide, différent de tous les numéros de secours.")
             return false
         }
@@ -477,7 +477,7 @@ internal object EmergencySupport {
         dialerOpened: Boolean
     ) {
         val numbers = listOf(config.motherPhone, config.fatherPhone, config.annaPhone)
-            .map(::cleanNumber).filter { it.isNotBlank() && it !in emergencyNumbers }.distinct()
+            .map(::cleanNumber).filter { it.isNotBlank() && !EmergencyNumberPolicy.isEmergency(it) }.distinct()
         if (numbers.isEmpty()) {
             notify(context, "Contacts d'urgence non configurés", "Enregistre les numéros de ta mère, de ton père et d'Anna dans Paramètres.")
             return
