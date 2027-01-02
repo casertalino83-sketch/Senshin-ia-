@@ -1,3 +1,13 @@
+## Senshinia 1.10.42 — correctif de défilement Activité (2 janvier 2027)
+
+- Version candidate : `1.10.42` / `versionCode 110`, branche `feature/native-dialer-foundation`.
+- Correction : l'espace Activité HOME est maintenant contenu dans un `Box(Modifier.padding(innerPadding))` du Scaffold. Le `verticalScroll` existant peut défiler au-dessus de la barre de navigation ; la carte Enregistrements en bas n'est plus recouverte.
+- Le micro et la reconnaissance vocale sont laissés inchangés depuis la version 1.10.41 validée par l'utilisateur.
+- Téléphone : aucune bascule ROLE_DIALER ; audit de parité à poursuivre avant toute proposition d'application par défaut.
+- Build # à lancer/contrôler après ce commit. Aucun test physique POCO X7 Pro/HyperOS n'a encore été effectué sur ce correctif.
+
+---
+
 ## Senshinia 1.10.41 — Assistant et socle Téléphone (2 janvier 2027)
 
 - **Branche :** `feature/native-dialer-foundation` uniquement ; `android-native` reste intacte.
