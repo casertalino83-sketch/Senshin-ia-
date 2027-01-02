@@ -1,12 +1,15 @@
-## Candidat 1.10.42 — 2 janvier 2027
+## Candidat 1.10.43 — 2 janvier 2027
 
-- Version `1.10.42` / code 110 sur `feature/native-dialer-foundation`.
-- Correctif Activité : prise en compte du `innerPadding` du Scaffold autour de `SenshinActivityHub` ; navigation basse n'obstruit plus la dernière rangée Enregistrements et le scroll peut aller jusqu'au bas.
-- Le micro est gelé : aucun changement de reconnaissance vocale/micro depuis la version 1.10.41 confirmée par l'utilisateur.
-- Le téléphone peut techniquement devenir composeur par défaut via ROLE_DIALER, mais il manque encore la parité complète du dialer : multi-appels, bascule contrôlée, choix/affichage SIM, détails complets du journal et données contact avancées. Ne pas demander ROLE_DIALER avant audit et tests POCO X7 Pro / HyperOS.
-- Build et artefact de la 1.10.42 à contrôler avant transmission.
+- Version `1.10.43` / code 111 sur `feature/native-dialer-foundation`.
+- **Activité :** le correctif de défilement Enregistrements 1.10.42 est conservé sans modification.
+- **Messages :** envoi SMS vocal direct via `SmsManager` après confirmation oui/non ; l'application Messages Android reste l'application par défaut et conserve les messages envoyés via le SMS Provider. Permission `SEND_SMS` demandée à l'envoi. Aucun `ROLE_SMS` ou accès `READ_SMS`. L'API ne permet pas l'envoi de conversations RCS.
+- **Micro :** ne pas refondre le moteur vocal validé. Corriger uniquement la récupération d'un SpeechRecognizer indisponible, la remise à zéro après échec et le fait qu'un refus de permission Android ne soit plus enregistré comme micro manuellement désactivé.
+- **Veille :** à la reprise de MainActivity, restaurer la notification/service de réveil uniquement si l'utilisateur l'a laissé actif, que Senshinia est l'assistant Android, que le modèle et la permission sont disponibles et qu'aucune session vocale/enregistrement n'est en cours.
+- Aucun changement de rôle téléphone/SMS par défaut, aucune modification visuelle non demandée. `main` et `android-native` demeurent intacts.
+- Build, tests unitaires et artefact Preview 1.10.43 à contrôler. Tests matériels POCO X7 Pro / HyperOS restent obligatoires avant de déclarer le micro et les notifications validés.
 
 ---
+
 
 ## État candidat 1.10.41 — 2 janvier 2027
 
