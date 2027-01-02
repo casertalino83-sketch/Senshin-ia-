@@ -1152,3 +1152,16 @@ Dernière mise à jour : 22 décembre 2026.
 Dernière mise à jour de cette fiche : 22 décembre 2026.
 
 - Nouvel élément A5 : annonce du correspondant et demande de réponse uniquement avec les écouteurs Bluetooth précisément autorisés ; examiner ROLE_CALL_SCREENING pour l'identification, préserver le téléphone natif et valider séparément la réponse vocale (acceptRingingCall dépréciée et permission ANSWER_PHONE_CALLS). Aucun comportement d'appel n'est encore codé ou activé.
+
+
+## Téléphone Senshinia 1.10.44 — 2 janvier 2027
+
+- Version candidate `1.10.44` / `versionCode 112`, branche `feature/native-dialer-foundation` uniquement.
+- Interface téléphone reconstruite dans l'identité Senshinia : Favoris, Récents, Contacts, Clavier et Options ; bouton « Appeler » libellé et accessible ; un `ACTION_DIAL` reçu préremplit le clavier et ouvre directement l'onglet Téléphone.
+- Ajout d'une demande facultative du rôle Android `ROLE_DIALER` via le dialogue `RoleManager`, déclenchée uniquement par une action explicite dans l'interface. Aucune activation silencieuse. Le statut réel est revérifié au retour du dialogue ; l'utilisateur peut revenir au gestionnaire des applications par défaut Android.
+- Les appels sortants passent à `TelecomManager.placeCall` quand Senshinia détient le rôle ; sinon le numéro est transmis à l'application Téléphone actuelle. Les échecs Telecom restent visibles.
+- L'écran d'appel affiche un sélecteur entre les appels simultanés exposés par Telecom ; sélectionner un appel en attente déclenche `unhold()`. Les options audio, DTMF, attente et fusion restent limitées aux capacités Telecom.
+- Options : paramètres téléphoniques opérateur, SIM/réseau, applications par défaut et Messages. Les fonctions réservées à la SIM, à l'opérateur ou au firmware ne sont pas simulées.
+- Urgence : le chemin existant conserve `ACTION_DIAL` et le clic d'accessibilité vérifie toujours le numéro exact et un bouton « Appeler » visible dans le composeur choisi. Le nouveau clavier rend ce bouton accessible. Cela ne confirme ni que l'appel est connecté ni qu'un opérateur/secours a répondu.
+- **Statut de sécurité :** ne pas considérer Senshinia comme téléphone d'urgence validé avant les essais physiques POCO X7 Pro/HyperOS : entrants, refus/réponse, manqués, sortants, écran verrouillé, audio Bluetooth/haut-parleur, double appel/bascule, SIM, redémarrage et retour au téléphone natif. Aucun appel vers un numéro d'urgence ne doit être utilisé pour tester.
+- CI de cette version : à vérifier. Aucune validation matérielle n'est revendiquée.
