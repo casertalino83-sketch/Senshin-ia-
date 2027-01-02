@@ -1,3 +1,16 @@
+## Correctifs Assistant / Téléphone — 2 janvier 2027 (candidat en validation)
+
+- Travail uniquement sur `feature/native-dialer-foundation` ; branche stable `android-native` préservée.
+- Assistant : œil central = interrupteur micro ; « Afficher la conversation » déplie l'historique et la saisie ; statut réel de démarrage et d'écoute ; 2 reprises auto maximum ; le moteur est réinitialisé avant la seconde reprise ; TTS coupé si l'utilisateur ouvre le micro.
+- Correction Vosk → SpeechRecognizer : transfert micro uniquement si modèle de réveil prêt ; pas de reprise de veille sans modèle ni permission.
+- Réglages : page raccourcie et sections avancées repliables ; raccourci spécial pour alertes plein écran des appels.
+- Téléphone : appel sortant = ouverture InCall + notification persistante de secours ; alerte plein écran déclarée ; routes audio affichées selon disponibilités Telecom ; fusion possible uniquement si Telecom expose un appel fusionnable.
+- `ROLE_DIALER` n'est pas demandé. Ne pas définir Senshinia par défaut avant tests physiques POCO X7 Pro / HyperOS : appels entrants, sortants, refus/réponse, appel manqué, écran verrouillé, audio, attente, DTMF, multi-appels/fusion, multi-SIM et redémarrage.
+- Les commandes d'urgence existantes dépendent encore du composeur Android/accessibilité ; ne jamais annoncer qu'un appel d'urgence est garanti ni utiliser un numéro d'urgence pour test.
+- Version Gradle toujours 1.10.40 / code 108 ; build final et artifact du dernier commit à vérifier avant bump.
+
+---
+
 ## État de la livraison 1.10.40 — 1 janvier 2027
 
 - Branche isolée : `feature/native-dialer-foundation`; `android-native` non modifiée.
