@@ -2682,7 +2682,7 @@ private fun SenshinScreen(context: Context) {
         isListening = false
         isStartingSpeechCapture = false
         automaticSpeechRetryCount = 0
-        val canResumeWakeWord = wakeWordEnabled &&
+        val canResumeWakeWord = wakeWordEnabled && wakeModelReady &&
             !microphoneManuallyDisabled &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED &&
             !isPhoneCallActive(context) &&
@@ -3251,9 +3251,14 @@ private fun SenshinScreen(context: Context) {
         voiceRecognitionFailures = 0
         // requestWakeConversation() already stops and releases the wake AudioRecord.
         // Do not send a second PAUSE command during the critical microphone handoff.
-        if (wakeWordEnabled && !wakeHandoffPending && !microphoneWasManuallyDisabled) WakeWordService.pause(context)
-        if (ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED) {
-            if (wakeWordEnabled && !microphoneWasManuallyDisabled && !wakeHandoffPending) {
+        val recordAudioGranted =
+            ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED
+        val shouldTransferFromWakeWord =
+            wakeWordEnabled && wakeModelReady && recordAudioGranted &&
+                !microphoneWasManuallyDisabled && !wakeHandoffPending
+        if (shouldTransferFromWakeWord) WakeWordService.pause(context)
+        if (recordAudioGranted) {
+            if (shouldTransferFromWakeWord) {
                 // The hotword recognizer and SpeechRecognizer must never compete for
                 // the same microphone. Wait until WakeWordService has synchronously
                 // closed AudioRecord and published that ownership has been released.
@@ -3344,7 +3349,7 @@ private fun SenshinScreen(context: Context) {
         } catch (_: Exception) {
             // The session is already marked inactive, so a late recognizer callback is ignored.
         }
-        val canResumeWakeWord = wakeWordEnabled && !microphoneManuallyDisabled &&
+        val canResumeWakeWord = wakeWordEnabled && wakeModelReady && !microphoneManuallyDisabled &&
             ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) == PackageManager.PERMISSION_GRANTED &&
             !isPhoneCallActive(context) &&
             !context.getSharedPreferences("senshin_local_data", Context.MODE_PRIVATE)
