@@ -82,7 +82,6 @@ internal object EmergencySupport {
     private const val NOTIFICATION_ID = 2790
     private const val DUPLICATE_GUARD_MS = 30_000L
     private const val SILENT_HELP_NUMBER = "114"
-    private val emergencyNumbers = setOf("15", "17", "18", "112", "114", "115", "119", "191", "196", "197", "116000", "116117")
 
     private data class ArmedPhysicalTest(
         val number: String,
@@ -145,10 +144,29 @@ internal object EmergencySupport {
         return true
     }
 
+    /**
+     * Single fallback path used when Telecom rejects an emergency request or the
+     * optional accessibility service is unavailable. It never auto-presses Call.
+     */
+    private fun openEmergencyDialerFallback(context: Context, number: String): Boolean {
+        return try {
+            context.startActivity(
+                Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", number, null))
+                    .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
+            )
+            Log.w(TAG, "Composeur de secours ouvert sur le numéro d'urgence ; l'utilisateur doit vérifier et lancer l'appel.")
+            true
+        } catch (error: Exception) {
+            Log.e(TAG, "Ouverture du composeur de secours impossible.", error)
+            notifyEmergencyDialerAction(context, number)
+            false
+        }
+    }
+
     @Synchronized
     fun armOneShotPhysicalTest(context: Context, number: String, label: String): Boolean {
         val safeNumber = cleanNumber(number)
-        if (safeNumber.filter(Char::isDigit).length < 6 || safeNumber in emergencyNumbers) {
+        if (safeNumber.filter(Char::isDigit).length < 6 || EmergencyNumberPolicy.isEmergency(safeNumber)) {
             notify(context, "Test refusé", "Choisis un numéro personnel valide, différent du 15, 17, 18, 112 et des autres numéros d'urgence.")
             return false
         }
@@ -217,7 +235,7 @@ internal object EmergencySupport {
 
     fun testSms(context: Context): Boolean {
         val number = cleanNumber(loadConfig(context).testPhone)
-        if (number.isBlank() || number in emergencyNumbers) {
+        if (number.isBlank() || EmergencyNumberPolicy.isEmergency(number)) {
             notify(context, "Contact de test manquant", "Enregistre un numéro de test personnel, différent des numéros de secours.")
             return false
         }
@@ -227,7 +245,7 @@ internal object EmergencySupport {
     fun testCall(context: Context): Boolean {
         val config = loadConfig(context)
         val number = cleanNumber(config.testPhone)
-        if (number.filter(Char::isDigit).length < 6 || number in emergencyNumbers) {
+        if (number.filter(Char::isDigit).length < 6 || EmergencyNumberPolicy.isEmergency(number)) {
             notify(context, "Contact de test manquant", "Enregistre un numéro personnel valide, différent de tous les numéros de secours.")
             return false
         }
@@ -251,8 +269,8 @@ internal object EmergencySupport {
         emergency: Boolean
     ): Boolean {
         val safeNumber = cleanNumber(number)
-        val valid = if (emergency) safeNumber in emergencyNumbers
-            else safeNumber.filter(Char::isDigit).length >= 6 && safeNumber !in emergencyNumbers
+        val valid = if (emergency) EmergencyNumberPolicy.isEmergency(safeNumber)
+            else safeNumber.filter(Char::isDigit).length >= 6 && !EmergencyNumberPolicy.isEmergency(safeNumber)
         if (!valid || !isEmergencyKeyServiceEnabled(context)) return false
         armedDialerCall = ArmedDialerCall(
             number = safeNumber,
@@ -310,12 +328,20 @@ internal object EmergencySupport {
      */
     fun startEmergencyCall(context: Context, number: String, label: String): Boolean {
         val safeNumber = cleanNumber(number)
-        if (safeNumber !in emergencyNumbers) return false
+        if (!EmergencyNumberPolicy.isEmergency(safeNumber)) return false
         val telecomResult = placeEmergencyCallThroughTelecomWhenDefault(context, safeNumber)
         return when (telecomResult) {
             true -> true
-            false -> false
-            null -> startAccessibilityDialerCall(context, safeNumber, label, emergency = true)
+            false -> openEmergencyDialerFallback(context, safeNumber)
+            null -> {
+                // Accessibility automation is optional. If it is disabled or fails,
+                // never abandon the SOS: open the exact-number system dialer instead.
+                if (startAccessibilityDialerCall(context, safeNumber, label, emergency = true)) {
+                    true
+                } else {
+                    openEmergencyDialerFallback(context, safeNumber)
+                }
+            }
         }
     }
 
@@ -338,8 +364,7 @@ internal object EmergencySupport {
             Log.i(TAG, "Demande d'appel d'urgence transmise via TelecomManager.placeCall.")
             true
         } catch (error: Exception) {
-            Log.e(TAG, "Telecom a refusé la demande d'appel d'urgence.", error)
-            notifyEmergencyDialerAction(context, number)
+            Log.e(TAG, "Telecom a refusé la demande d'appel d'urgence ; ouverture du composeur de secours.", error)
             false
         }
     }
@@ -553,7 +578,7 @@ internal object EmergencySupport {
     }
 
     private fun cleanNumber(value: String): String =
-        value.filterIndexed { index, char -> char.isDigit() || (char == '+' && index == 0) }
+        EmergencyNumberPolicy.normalize(value)
 
     private fun sendSms(context: Context, number: String, message: String): Boolean {
         if (ContextCompat.checkSelfPermission(context, Manifest.permission.SEND_SMS) != PackageManager.PERMISSION_GRANTED) {
@@ -581,21 +606,11 @@ internal object EmergencySupport {
 
     private fun placeCall(context: Context, number: String): Boolean {
         val clean = cleanNumber(number)
-        if (clean in emergencyNumbers) {
+        if (EmergencyNumberPolicy.isEmergency(clean)) {
             val telecomResult = placeEmergencyCallThroughTelecomWhenDefault(context, clean)
-            if (telecomResult != null) return telecomResult
-
-            // If Senshinia is not the selected dialer, leave the emergency decision
-            // to Android's currently configured Phone application.
-            val dialIntent = Intent(Intent.ACTION_DIAL, Uri.fromParts("tel", clean, null))
-                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP)
-            return try {
-                context.startActivity(dialIntent)
-                true
-            } catch (error: Exception) {
-                Log.e(TAG, "Ouverture du composeur natif pour le numéro d'urgence impossible.", error)
-                notifyEmergencyDialerAction(context, clean)
-                false
+            return when (telecomResult) {
+                true -> true
+                false, null -> openEmergencyDialerFallback(context, clean)
             }
         }
         return try {

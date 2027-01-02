@@ -21,8 +21,7 @@ internal fun placePhoneCall(context: Context, number: String): Boolean {
     }
     if (clean.isBlank()) return false
 
-    val emergencyNumbers = setOf("15", "17", "18", "112", "114", "115", "119", "191", "196", "197", "116000", "116117")
-    if (clean in emergencyNumbers) {
+    if (EmergencyNumberPolicy.isEmergency(clean)) {
         Log.i("SenshinPhone", "Demande d'appel d'urgence envoyée au gestionnaire Android selon le rôle Téléphone actuel.")
         return EmergencySupport.startEmergencyCall(context, clean, "urgence $clean")
     }

@@ -1988,3 +1988,12 @@ Le dépôt GitHub est public. Ce journal n'est pas secret et ne doit contenir au
 - APK extrait et vérifié : `SenshinIA-Preview-1.10.45.apk`, 54 520 008 octets, SHA-256 `1da7b690fe218bab26253ff00faf9e96a8524ff97830e68d4fbc33f2254c01e6`.
 - Release signée ignorée, car la clé/secrets privés de publication ne sont pas configurés. Il s'agit d'une version Preview debug.
 - Aucun essai physique POCO X7 Pro/HyperOS n'a été exécuté ; les appels entrants/sortants, audio, SIM et SOS restent à vérifier sur l'appareil. Ne pas déclencher un véritable appel aux secours pour tester.
+
+
+## Durcissement SOS / téléphone 1.10.46 — 2 janvier 2027
+
+- Centralisation de la liste des numéros d'urgence et de leur normalisation dans `EmergencyNumberPolicy`, utilisée à la fois par le routeur vocal et le module SOS/téléphone afin d'éviter les listes divergentes.
+- Si `TelecomManager.placeCall` refuse un appel d'urgence alors que Senshinia détient ROLE_DIALER, ouverture du composeur sur le numéro exact en repli ; aucun double appel ni clic automatique dans ce repli. Si l'automatisation d'accessibilité est absente ou échoue lorsque Senshinia n'est pas le composeur par défaut, ouverture également du composeur exact au lieu d'abandonner.
+- Le repli est explicitement un composeur préparé, pas une confirmation de connexion ou de réponse des secours.
+- Tests unitaires purs couvrant les numéros reconnus, la normalisation et le rejet des numéros d'urgence comme contacts de test. Ces tests ne remplacent pas un essai Telecom/SIM/HyperOS sur appareil réel.
+- La sélection ROLE_DIALER reste volontaire et réversible. Ne pas considérer le SOS validé matériellement avant tests contrôlés sur POCO X7 Pro ; aucun appel réel aux numéros d'urgence ne doit être effectué pour tester.
