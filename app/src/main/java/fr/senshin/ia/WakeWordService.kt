@@ -87,7 +87,9 @@ class WakeWordService : Service() {
         fun resume(context: Context) {
             val prefs = context.getSharedPreferences("senshin_local_data", Context.MODE_PRIVATE)
             if (!prefs.getBoolean("wake_word_enabled", false) ||
-                prefs.getBoolean("microphone_manually_muted", false)
+                prefs.getBoolean("microphone_manually_muted", false) ||
+                !WakeWordModel.isReady(context) ||
+                ContextCompat.checkSelfPermission(context, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED
             ) {
                 Log.d("SenshiniaWake", "Reprise ignorée : le mode réveil est désactivé ou le micro est coupé manuellement.")
                 return
