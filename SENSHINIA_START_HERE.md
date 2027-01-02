@@ -1,3 +1,16 @@
+## Senshinia 1.10.41 — Assistant et socle Téléphone (2 janvier 2027)
+
+- **Branche :** `feature/native-dialer-foundation` uniquement ; `android-native` reste intacte.
+- **Version candidate :** `1.10.41` / `versionCode 109`. Le workflow #772 / run `53248475582` a validé les tests et la compilation Preview du code avant ce simple bump de version. Vérifier le nouveau run après bump et son artifact avant distribution.
+- **Assistant :** l'œil central active/coupe le micro ; le bouton « Afficher la conversation » ouvre/masque l'historique et la saisie ; l'état « actif » n'est affiché qu'après `onReadyForSpeech`.
+- **Voix :** au plus deux reprises automatiques ; le moteur est recréé avant la dernière reprise ; le TTS est interrompu si l'utilisateur réactive le micro. Le transfert Vosk/SpeechRecognizer est évité si le modèle de veille n'est pas prêt. Aucun test matériel POCO X7 Pro/HyperOS n'a encore confirmé le micro.
+- **Réglages :** page condensée ; Spotify et Sécurité/diagnostics repliables ; bouton vers le réglage Android des alertes d'appel plein écran.
+- **Téléphone :** appel sortant ouvre l'écran InCall quand Android l'autorise et garde une notification persistante pour revenir à l'appel ; `USE_FULL_SCREEN_INTENT` déclaré ; audio Bluetooth/haut-parleur seulement si Telecom les annonce disponibles ; bouton « Fusionner » seulement si Telecom expose un appel fusionnable.
+- **Limites obligatoires :** aucun rôle `ROLE_DIALER` demandé ; appel entrant/sortant, écran verrouillé, multi-SIM, audio et redémarrage restent à valider sur l'appareil avant tout remplacement du téléphone système. La commande d'urgence existante reste liée au composeur Android/accessibilité ; ne pas la présenter comme garantie. Aucun numéro d'urgence ne doit être utilisé pour tester.
+- **Signature :** l'APK Preview utilise `fr.senshin.ia.preview` et s'installe à côté de l'application principale. La build Release signée est sautée tant que la clé privée originale n'est pas fournie/configurée.
+
+---
+
 ## Correctifs Assistant / Téléphone — 2 janvier 2027 (candidat en validation)
 
 - Les changements restent sur `feature/native-dialer-foundation` ; `android-native` reste intacte.
