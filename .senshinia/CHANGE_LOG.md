@@ -1,3 +1,12 @@
+## 2 janvier 2027 — Senshinia 1.10.42 : correctif de défilement Activité
+
+- Bump `versionCode 110` / `versionName 1.10.42`.
+- L'écran `SenshinActivityHub` conserve son `verticalScroll`, mais il est désormais enveloppé par `Box(Modifier.padding(innerPadding))` comme les onglets Accueil et Téléphone. La marge de la barre de navigation inférieure est correctement soustraite, permettant d'atteindre complètement la carte Enregistrements.
+- Aucun changement au moteur vocal/micro.
+- Build CI et APK Preview à contrôler. Aucun appel vers un numéro d'urgence utilisé en test.
+
+---
+
 ## 2 janvier 2027 — Senshinia 1.10.41 candidate : Assistant et téléphone
 
 - Bump `versionCode 109` / `versionName 1.10.41` pour permettre l'installation de la nouvelle Preview par-dessus la Preview précédente.
