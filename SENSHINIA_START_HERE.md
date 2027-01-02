@@ -1,3 +1,15 @@
+## Senshinia 1.10.43 — envoi SMS, reprise micro et veille (2 janvier 2027)
+
+- Version candidate : `1.10.43` / `versionCode 111`, branche `feature/native-dialer-foundation` uniquement.
+- **Messages :** conserver l'application Messages Android actuelle comme application SMS par défaut. Après dictée du destinataire et du texte, Senshin demande une confirmation vocale oui/non, puis envoie le SMS via `SmsManager` sans ouvrir de brouillon ni exiger un second appui sur Envoyer. Android enregistre le SMS envoyé dans le SMS Provider lorsque Senshinia n'est pas l'application SMS par défaut ; le message doit donc apparaître dans la conversation Messages habituelle. Senshinia ne demande ni `ROLE_SMS` ni `READ_SMS`. Une permission `SEND_SMS` est demandée au premier envoi confirmé. Cette API couvre les SMS classiques, pas l'envoi RCS de Google Messages.
+- **Micro :** un refus de permission Android n'est plus enregistré comme une désactivation manuelle de l'utilisateur. Si aucun moteur SpeechRecognizer n'est présent, Senshinia tente de le recréer avant d'abandonner ; la fin des tentatives de transfert réinitialise aussi l'état « activation du micro ».
+- **Notification de réveil :** au retour dans l'application, Senshinia demande la reprise du service de veille uniquement si la préférence, le rôle Assistant, le modèle et la permission micro sont valides et qu'aucune conversation/enregistrement n'est en cours. Le garde-notification périodique du service est conservé.
+- **Activité :** le correctif de défilement 1.10.42 est conservé sans réécriture de l'interface ni de l'onglet Enregistrements.
+- **Non-régression :** `main` et `android-native` restent intactes. Aucun rôle Téléphone ou SMS par défaut n'est activé. Les autres écrans, services, Spotify, rondes, notes, enregistrements et appels restent hors périmètre de refonte.
+- **Validation :** compilation CI et artefact Preview à contrôler. Les tests de réseau/SIM, résultat SMS, reprise après fermeture et microphone réel doivent encore être confirmés sur POCO X7 Pro / HyperOS. Aucun SMS réel ni numéro d'urgence ne doit être utilisé pour un test.
+ 
+---
+
 ## Senshinia 1.10.42 — correctif de défilement Activité (2 janvier 2027)
 
 - Version candidate : `1.10.42` / `versionCode 110`, branche `feature/native-dialer-foundation`.
