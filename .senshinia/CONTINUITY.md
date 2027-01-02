@@ -1,3 +1,13 @@
+## Continuité 1.10.42 — défilement de l'espace Activité (2 janvier 2027)
+
+- Version candidate 1.10.42 / code 110.
+- Corrigé l'oubli du `innerPadding` du Scaffold autour de `SenshinActivityHub`. La barre de navigation inférieure ne doit plus recouvrir la rangée « Enregistrements » ; le contenu défile dans la hauteur visible.
+- Ne pas modifier le moteur micro/veille dans cette livraison : il a été explicitement validé par l'utilisateur en 1.10.41.
+- Téléphone par défaut toujours bloqué : compléter multi-appels, SIM/PhoneAccount, détail du journal, contacts, écran verrouillé et tests opérateur/appareil avant ROLE_DIALER.
+- Build et artefact 1.10.42 à vérifier après le bump de version.
+
+---
+
 ## Continuité 1.10.41 — correctifs Assistant et fondations d'appel (2 janvier 2027)
 
 - Branche isolée `feature/native-dialer-foundation` ; ne pas fusionner dans `android-native`.
