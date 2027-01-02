@@ -1,3 +1,16 @@
+## 2 janvier 2027 — Senshinia 1.10.41 candidate : Assistant et téléphone
+
+- Bump `versionCode 109` / `versionName 1.10.41` pour permettre l'installation de la nouvelle Preview par-dessus la Preview précédente.
+- Assistant : œil central cliquable pour activer/couper le micro ; conversation et saisie masquées par défaut derrière « Afficher la conversation ».
+- Capture : état de démarrage séparé de l'écoute réelle confirmée par Android ; deux reprises automatiques maximum ; recréation du moteur vocal avant la dernière reprise ; interruption du TTS sur activation manuelle.
+- Transfert micro : éviter une attente de libération Vosk si le modèle de réveil n'est pas prêt ; empêcher la reprise du service de veille sans modèle ni permission.
+- Réglages : vue condensée, Spotify et Sécurité/diagnostics repliables ; accès à l'autorisation Android d'alerte plein écran.
+- Télécom : notification persistante d'appel sortant, écran d'appel lancé quand possible, `USE_FULL_SCREEN_INTENT` déclaré, choix des sorties audio selon Telecom, fusion proposée seulement pour les appels fusionnables.
+- CI #772 / run `53248475582` : tests et compilation Preview passés avant le bump de version. Vérifier le run déclenché par le commit de version et l'artefact final.
+- Aucun rôle par défaut modifié ; aucune validation physique POCO X7 Pro/HyperOS ; aucun appel vers un numéro d'urgence utilisé en test.
+
+---
+
 ## 2 janvier 2027 — correctifs Assistant et fondations Téléphone (branche feature/native-dialer-foundation, candidat)
 
 - Refonte de l'onglet Assistant : grand œil central cliquable ; bascule du micro sur l'œil ; historique et saisie masqués par défaut derrière « Afficher la conversation ».
