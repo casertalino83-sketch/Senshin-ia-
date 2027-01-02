@@ -73,14 +73,13 @@ internal object EmergencySupport {
     private const val SECURE_PREFS = "senshin_secure_local"
     private const val CONFIG_KEY = "emergency_contacts_gcm"
     private const val NORMAL_PREFS = "senshin_local_data"
-    private const val LAST_TRIGGER_AT = "emergency_last_trigger_at"
     private const val LAST_HEADSET_EVENT = "headset_last_key_event"
     private const val LAST_HEADSET_EVENTS = "headset_key_event_history"
     private val headsetDiagnosticLock = Any()
     private const val CHANNEL_ID = "senshin_emergency_status_v2"
     private const val LEGACY_CHANNEL_ID = "senshin_emergency_status"
     private const val NOTIFICATION_ID = 2790
-    private const val DUPLICATE_GUARD_MS = 30_000L
+    private val emergencyTriggerGate = EmergencyTriggerGate(2_500L)
     private const val SILENT_HELP_NUMBER = "114"
 
     private data class ArmedPhysicalTest(
@@ -427,13 +426,10 @@ internal object EmergencySupport {
         }
 
     private fun trigger(context: Context, silent: Boolean, source: String) {
-        val prefs = context.getSharedPreferences(NORMAL_PREFS, Context.MODE_PRIVATE)
-        val now = System.currentTimeMillis()
-        if (now - prefs.getLong(LAST_TRIGGER_AT, 0L) < DUPLICATE_GUARD_MS) {
-            Log.w(TAG, "Déclenchement ignoré : protection contre les doublons.")
+        if (!emergencyTriggerGate.accept(android.os.SystemClock.elapsedRealtime())) {
+            Log.w(TAG, "Événement SOS doublon ignoré dans la fenêtre anti-rebond de 2,5 secondes.")
             return
         }
-        prefs.edit().putLong(LAST_TRIGGER_AT, now).apply()
         SenshinDeviceActions.pauseAllActiveMedia(context)
         val config = loadConfig(context)
 

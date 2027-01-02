@@ -17,3 +17,18 @@ internal object EmergencyNumberPolicy {
         return normalized.filter(Char::isDigit).length >= 6 && !isEmergency(normalized)
     }
 }
+
+
+/** Short, process-local debounce. A later SOS can always be retried. */
+internal class EmergencyTriggerGate(private val duplicateWindowMs: Long = 2_500L) {
+    private var lastAcceptedAt = Long.MIN_VALUE
+
+    @Synchronized
+    fun accept(nowElapsedMs: Long): Boolean {
+        if (lastAcceptedAt != Long.MIN_VALUE && nowElapsedMs >= lastAcceptedAt &&
+            nowElapsedMs - lastAcceptedAt < duplicateWindowMs
+        ) return false
+        lastAcceptedAt = nowElapsedMs
+        return true
+    }
+}

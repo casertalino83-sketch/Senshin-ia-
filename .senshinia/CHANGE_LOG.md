@@ -2004,3 +2004,11 @@ Le dépôt GitHub est public. Ce journal n'est pas secret et ne doit contenir au
 - Dernière référence à l'ancienne liste locale des numéros d'urgence supprimée : le filtrage des contacts de confiance utilise désormais aussi `EmergencyNumberPolicy`.
 - Les trois parcours de contact de test (appel, SMS et geste physique) utilisent la même validation stricte : numéro personnel avec au moins six chiffres, jamais un numéro d'urgence.
 - CI à exécuter sur le commit ci-dessous. Les tests unitaires valident la politique de numérotation, pas le réseau mobile, le modem, l'interface HyperOS ni le routage Telecom réel.
+
+
+## Anti-rebond SOS 1.10.48 — 2 janvier 2027
+
+- Suppression du verrou SOS persistant de 30 secondes : il pouvait empêcher une seconde tentative légitime après un premier déclenchement qui n'aurait pas abouti.
+- Remplacement par un anti-rebond en mémoire de 2,5 secondes basé sur l'horloge monotone Android. Il absorbe les doubles événements quasi simultanés, mais autorise une nouvelle tentative ensuite et après redémarrage du processus.
+- Tests unitaires ajoutés pour vérifier la fenêtre courte et la possibilité de retenter.
+- Cette modification n'est pas une preuve d'appel connecté ; la CI et les vérifications réelles du routage restent distinctes.

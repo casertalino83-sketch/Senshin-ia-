@@ -26,3 +26,21 @@ class EmergencyNumberPolicyTest {
         assertTrue(EmergencyNumberPolicy.normalize("+33 (0)6 12-34.56/78") == "+330612345678")
     }
 }
+
+
+class EmergencyTriggerGateTest {
+    @Test fun blocksOnlyNearSimultaneousDuplicateEvents() {
+        val gate = EmergencyTriggerGate(2_500L)
+        assertTrue(gate.accept(10_000L))
+        assertFalse(gate.accept(11_000L))
+        assertFalse(gate.accept(12_499L))
+        assertTrue(gate.accept(12_500L))
+    }
+
+    @Test fun allowsRetryAfterProcessLocalDebounceWindow() {
+        val gate = EmergencyTriggerGate(2_500L)
+        assertTrue(gate.accept(100L))
+        assertTrue(gate.accept(2_600L))
+        assertTrue(gate.accept(5_100L))
+    }
+}
