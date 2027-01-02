@@ -1,3 +1,13 @@
+## Candidat 1.10.42 — 2 janvier 2027
+
+- Version `1.10.42` / code 110 sur `feature/native-dialer-foundation`.
+- Correctif Activité : prise en compte du `innerPadding` du Scaffold autour de `SenshinActivityHub` ; navigation basse n'obstruit plus la dernière rangée Enregistrements et le scroll peut aller jusqu'au bas.
+- Le micro est gelé : aucun changement de reconnaissance vocale/micro depuis la version 1.10.41 confirmée par l'utilisateur.
+- Le téléphone peut techniquement devenir composeur par défaut via ROLE_DIALER, mais il manque encore la parité complète du dialer : multi-appels, bascule contrôlée, choix/affichage SIM, détails complets du journal et données contact avancées. Ne pas demander ROLE_DIALER avant audit et tests POCO X7 Pro / HyperOS.
+- Build et artefact de la 1.10.42 à contrôler avant transmission.
+
+---
+
 ## État candidat 1.10.41 — 2 janvier 2027
 
 - Branche `feature/native-dialer-foundation` uniquement ; `android-native` préservée.
