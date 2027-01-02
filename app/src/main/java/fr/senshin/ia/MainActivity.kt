@@ -3534,7 +3534,10 @@ private fun SenshinScreen(context: Context) {
                 SenshinTab.ASSISTANT -> SenshinAssistantPage(
                     messages = chat.map { it.fromUser to it.text },
                     status = status,
-                    listening = isListening || voiceSessionActive,
+                    listening = isListening,
+                    starting = isStartingSpeechCapture || (voiceSessionActive && !isListening),
+                    wakeWordActive = wakeWordEnabled && !microphoneManuallyDisabled && !voiceSessionActive,
+                    microphoneMuted = microphoneManuallyDisabled,
                     speaking = assistantSpeaking,
                     onSendMessage = { message ->
                         latestProcessMessage(message, false, emptyList(), null)
