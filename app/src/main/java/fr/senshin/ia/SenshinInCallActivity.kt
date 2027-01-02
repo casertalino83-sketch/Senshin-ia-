@@ -87,10 +87,13 @@ class SenshinInCallActivity : ComponentActivity() {
 @Composable
 private fun SenshinInCallScreen(onOpenDialer: () -> Unit, onClose: () -> Unit) {
     val call = SenshinCallController.calls.firstOrNull { it.state == Call.STATE_RINGING }
-        ?: SenshinCallController.calls.firstOrNull { it.state != Call.STATE_DISCONNECTED }
+        ?: SenshinCallController.calls.firstOrNull { it.state == Call.STATE_ACTIVE }
+        ?: SenshinCallController.calls.firstOrNull { it.state == Call.STATE_DIALING || it.state == Call.STATE_CONNECTING }
+        ?: SenshinCallController.calls.firstOrNull { it.state == Call.STATE_HOLDING }
     val muted by SenshinCallController.isMuted
     val currentRoute by SenshinCallController.currentAudioEndpointType
     val endpoints by SenshinCallController.audioEndpoints
+    val supportedRouteMask by SenshinCallController.supportedAudioRouteMask
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var showKeypad by remember(call?.id) { androidx.compose.runtime.mutableStateOf(false) }
 
@@ -119,8 +122,16 @@ private fun SenshinInCallScreen(onOpenDialer: () -> Unit, onClose: () -> Unit) {
     val elapsed = if (call.connectTimeMillis > 0L) (now - call.connectTimeMillis).coerceAtLeast(0L) else 0L
     val duration = "%02d:%02d".format(elapsed / 60_000L, (elapsed / 1_000L) % 60L)
     val holdSupported = call.capabilities and Call.Details.CAPABILITY_SUPPORT_HOLD != 0
-    val speakerAvailable = endpoints.any { it.type == SenshinAudioRoutes.SPEAKER } || Build.VERSION.SDK_INT < 34
-    val bluetoothAvailable = endpoints.any { it.type == SenshinAudioRoutes.BLUETOOTH } || Build.VERSION.SDK_INT < 34
+    val speakerAvailable = if (Build.VERSION.SDK_INT >= 34) {
+        endpoints.any { it.type == SenshinAudioRoutes.SPEAKER }
+    } else {
+        supportedRouteMask and CallAudioState.ROUTE_SPEAKER != 0
+    }
+    val bluetoothAvailable = if (Build.VERSION.SDK_INT >= 34) {
+        endpoints.any { it.type == SenshinAudioRoutes.BLUETOOTH }
+    } else {
+        supportedRouteMask and CallAudioState.ROUTE_BLUETOOTH != 0
+    }
     val routeSpeaker = currentRoute == SenshinAudioRoutes.SPEAKER
     val routeBluetooth = currentRoute == SenshinAudioRoutes.BLUETOOTH
 
