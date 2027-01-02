@@ -1,3 +1,15 @@
+## Continuité 1.10.43 — SMS, micro et notification de réveil (2 janvier 2027)
+
+- Branche de travail : `feature/native-dialer-foundation` uniquement ; garder `main` et `android-native` intactes.
+- Version candidate : `1.10.43` / code 111.
+- Messages : `SenshinMessagesLauncher.sendSms()` utilise `SmsManager` et le callback d'envoi de chaque segment. Après confirmation vocale oui/non, envoi sans ouvrir Messages. Le rôle SMS reste inchangé ; Messages reste l'application par défaut et Android persiste le SMS envoyé dans le SMS Provider. Nouvelle permission `SEND_SMS` à demander au premier envoi. Pas d'accès `READ_SMS`. Les conversations RCS ne sont pas envoyables via cette API.
+- Micro : un refus de permission Android ne met plus `microphone_manually_muted` à true. Si SpeechRecognizer est momentanément null, recréer le moteur et laisser Compose raccorder son listener avant de retenter ; réinitialiser explicitement `isStartingSpeechCapture` quand les reprises de transfert sont épuisées.
+- Réveil : `MainActivity.onResume()` vérifie les préférences persistantes, rôle Assistant, modèle, permission, pause de transfert et état du dictaphone avant de demander `WakeWordService.resume()`. Ne jamais relancer le micro si une conversation ou un enregistrement est en cours.
+- Activité/Enregistrements : garder le correctif `innerPadding` de 1.10.42 ; aucune modification d'écran requise dans cette livraison.
+- Ne pas activer `ROLE_SMS` ni `ROLE_DIALER`. Ne pas prétendre avoir testé le matériel. Après CI : installer l'APK Preview par-dessus la Preview existante puis tester un SMS de test vers son propre numéro, l'autorisation SMS, le callback réseau, le retrait/retour de l'app, la notification de veille et le microphone sur POCO X7 Pro / HyperOS. Aucun appel de test vers un numéro d'urgence.
+
+---
+
 ## Continuité 1.10.42 — défilement de l'espace Activité (2 janvier 2027)
 
 - Version candidate 1.10.42 / code 110.
