@@ -3648,6 +3648,7 @@ private fun SenshinScreen(context: Context) {
                         onStatus = { status = it },
                         initialNumber = pendingDialNumber,
                         onInitialNumberConsumed = { mainActivity?.consumePendingDialNumber() },
+                        roleRefreshToken = mainActivity?.resumeCounter ?: 0,
                         onOpenMessages = {
                             status = if (SenshinMessagesLauncher.openInbox(context)) {
                                 "Application Messages ouverte."

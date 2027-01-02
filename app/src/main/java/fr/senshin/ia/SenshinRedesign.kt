@@ -336,7 +336,8 @@ internal fun SenshinPhoneDashboard(
     onStatus: (String) -> Unit,
     initialNumber: String? = null,
     onInitialNumberConsumed: () -> Unit = {},
-    onOpenMessages: () -> Unit = {}
+    onOpenMessages: () -> Unit = {},
+    roleRefreshToken: Int = 0
 ) {
     val prefs = remember { context.getSharedPreferences("senshin_phone_ui", Context.MODE_PRIVATE) }
     var section by remember { mutableStateOf(PhoneHomeSection.FAVORITES) }
@@ -359,6 +360,12 @@ internal fun SenshinPhoneDashboard(
             if (isDefaultDialer) "Senshin IA est maintenant l'application Téléphone par défaut."
             else "Senshin IA n'a pas été sélectionnée. Ton application Téléphone actuelle reste active."
         )
+    }
+
+    LaunchedEffect(roleRefreshToken) {
+        isDefaultDialer = runCatching {
+            roleManager?.isRoleHeld(RoleManager.ROLE_DIALER) == true
+        }.getOrDefault(false)
     }
 
     LaunchedEffect(initialNumber) {
@@ -550,7 +557,7 @@ internal fun SenshinPhoneDashboard(
 
         when (section) {
             PhoneHomeSection.RECENTS -> {
-                SenshinRecentCallsPage(context = context, onDial = { number -> startCall(number) })
+                SenshinRecentCallsPage(context = context, onDial = { number -> startCall(number) }, refreshToken = roleRefreshToken)
             }
             PhoneHomeSection.CONTACTS -> {
                 OutlinedTextField(
@@ -1257,7 +1264,8 @@ private fun loadSenshinRecentCalls(context: Context, limit: Int = 60): List<Sens
 @Composable
 private fun SenshinRecentCallsPage(
     context: Context,
-    onDial: (String) -> Unit
+    onDial: (String) -> Unit,
+    refreshToken: Int = 0
 ) {
     var refresh by remember { mutableStateOf(0) }
     var calls by remember { mutableStateOf<List<SenshinRecentCallRow>>(emptyList()) }
@@ -1271,7 +1279,7 @@ private fun SenshinRecentCallsPage(
         refresh++
     }
 
-    androidx.compose.runtime.LaunchedEffect(refresh, hasPermission) {
+    androidx.compose.runtime.LaunchedEffect(refresh, hasPermission, refreshToken) {
         calls = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
             loadSenshinRecentCalls(context)
         }
