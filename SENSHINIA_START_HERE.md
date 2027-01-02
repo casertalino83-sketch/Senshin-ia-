@@ -1,3 +1,13 @@
+## Senshinia 1.10.50 — sortie du clavier DTMF pendant un appel (2 janvier 2027)
+
+- Correctif ciblé sur `feature/native-dialer-foundation` : l'écran du clavier DTMF affiche maintenant un bouton visible **« Retour aux commandes d'appel »** pour retrouver Muet, Clavier, Haut-parleur, Bluetooth, Attente et Nouvel appel.
+- Le bouton Retour Android ferme d'abord le clavier DTMF et reste sur l'écran de l'appel. Il ne raccroche pas et ne ferme pas l'activité d'appel.
+- Le bouton rouge « Raccrocher » reste la seule commande de fin d'appel dans l'écran Senshinia.
+- Version candidate `1.10.50` / code `118`. Tests et compilation Preview à contrôler dans GitHub Actions.
+- Vérification matérielle encore requise sur POCO X7 Pro / HyperOS : ouvrir le clavier pendant un appel ordinaire, envoyer une touche DTMF, revenir par le bouton intégré puis par Retour Android, confirmer que l'appel reste actif et que les commandes réapparaissent.
+
+---
+
 ## Senshinia 1.10.49 — affichage des noms de contacts pendant les appels (2 janvier 2027)
 
 - Correctif sur `feature/native-dialer-foundation` uniquement : le contrôleur Telecom ne se limite plus à `Call.Details.callerDisplayName`, souvent vide pour les appels sortants.

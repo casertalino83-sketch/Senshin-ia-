@@ -7,6 +7,7 @@ import android.telecom.Call
 import android.telecom.CallAudioState
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
+import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -108,6 +109,11 @@ private fun SenshinInCallScreen(onOpenDialer: () -> Unit, onClose: () -> Unit) {
     val supportedRouteMask by SenshinCallController.supportedAudioRouteMask
     var now by remember { mutableLongStateOf(System.currentTimeMillis()) }
     var showKeypad by remember(call?.id) { androidx.compose.runtime.mutableStateOf(false) }
+
+    // Android Back closes the DTMF keypad first; it must never leave the active call screen.
+    BackHandler(enabled = showKeypad) {
+        showKeypad = false
+    }
 
     LaunchedEffect(call?.id, call?.state) {
         while (call != null && call.state in setOf(Call.STATE_ACTIVE, Call.STATE_DIALING, Call.STATE_CONNECTING, Call.STATE_HOLDING)) {
@@ -268,6 +274,17 @@ private fun SenshinInCallScreen(onOpenDialer: () -> Unit, onClose: () -> Unit) {
             }
         } else {
             if (showKeypad) {
+                Button(
+                    onClick = { showKeypad = false },
+                    modifier = Modifier.fillMaxWidth().height(48.dp).padding(bottom = 4.dp),
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = SenshinPalette.accent,
+                        contentColor = Color.White
+                    ),
+                    shape = RoundedCornerShape(14.dp)
+                ) {
+                    Text("Retour aux commandes d'appel", fontSize = 14.sp, fontWeight = FontWeight.SemiBold)
+                }
                 val digits = listOf("1","2","3","4","5","6","7","8","9","*","0","#")
                 digits.chunked(3).forEach { row ->
                     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(10.dp)) {
