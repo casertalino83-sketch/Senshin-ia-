@@ -1,3 +1,17 @@
+## État candidat 1.10.41 — 2 janvier 2027
+
+- Branche `feature/native-dialer-foundation` uniquement ; `android-native` préservée.
+- Version candidate mise à jour en `1.10.41` / code 109 pour installer l'APK Preview comme mise à jour de la précédente Preview.
+- Assistant : œil = interrupteur micro ; « Afficher la conversation » déplie le fil et la saisie ; état actif après confirmation Android ; 2 reprises auto maximum et redémarrage du moteur avant la dernière ; TTS interrompu sur réactivation manuelle.
+- Vosk/SpeechRecognizer : ne pas lancer le transfert si le modèle de veille n'est pas prêt ; ne pas relancer la veille sans modèle et permission.
+- Réglages : sections avancées repliables (Spotify, sécurité/diagnostics) ; accès aux alertes plein écran Android.
+- Téléphone : appels sortants avec écran InCall et notification persistante ; déclaration `USE_FULL_SCREEN_INTENT` ; routes audio vérifiées via Telecom ; fusion seulement si disponible.
+- CI #772 / run `53248475582` : tests et compilation Preview réussis avant le bump ; le nouveau run après bump doit être validé avant partage de l'APK.
+- Pas de demande `ROLE_DIALER`. Ne pas définir Senshinia comme téléphone par défaut avant tests physiques POCO : entrant, sortant, appels manqués, écran verrouillé, audio, attente, DTMF, double appel/fusion, SIM et redémarrage.
+- La commande d'urgence dépend toujours du composeur Android/accessibilité ; aucun appel d'urgence réel n'est utilisé pour les essais.
+
+---
+
 ## Correctifs Assistant / Téléphone — 2 janvier 2027 (candidat en validation)
 
 - Travail uniquement sur `feature/native-dialer-foundation` ; branche stable `android-native` préservée.
