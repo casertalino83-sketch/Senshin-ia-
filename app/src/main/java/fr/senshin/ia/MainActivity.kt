@@ -3576,7 +3576,8 @@ private fun SenshinScreen(context: Context) {
                     )
                 }
                 SenshinTab.ACTIVITY -> when (activitySection) {
-                    ActivitySection.HOME -> SenshinActivityHub(
+                    ActivitySection.HOME -> Box(Modifier.padding(innerPadding)) {
+                        SenshinActivityHub(
                         roundsActive = active,
                         nextRoundTarget = nextRoundTarget,
                         notesCount = notes.size,
@@ -3587,7 +3588,8 @@ private fun SenshinScreen(context: Context) {
                         onOpenNotes = { activitySection = ActivitySection.NOTES },
                         onOpenRecordings = { activitySection = ActivitySection.RECORDINGS },
                         onOpenTasks = { activitySection = ActivitySection.TASKS }
-                    )
+                        )
+                    }
                     ActivitySection.ROUNDS -> RoundsDashboard(
                         modifier = Modifier.padding(innerPadding),
                         active = active,
